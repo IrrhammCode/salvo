@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   ExternalLink,
   Globe,
   MessageSquare,
@@ -18,7 +19,12 @@ import { EvidenceEmailPanel } from "@/components/EvidenceEmailPanel";
 import { HonestyChecklist } from "@/components/HonestyChecklist";
 import { ScoreBreakdownPanel } from "@/components/ScoreBreakdownPanel";
 import type { AngleMemoryStore } from "@/lib/angle-memory";
-import { assignWeeklySlots } from "@/lib/csv";
+import {
+  assignWeeklySlots,
+  buildOutboundCsv,
+  triggerCsvDownload,
+} from "@/lib/csv";
+import { stripSignalMarkers } from "@/lib/evidence-markup";
 import type { SavedWeeklyBatch } from "@/lib/demo-workspace";
 import type {
   BatchRowResult,
@@ -120,6 +126,56 @@ export function WeeklyPlanBoard({
     } catch {
       // Clipboard may be unavailable in some contexts; ignore cleanly
     }
+  };
+
+  const qualifiedRows = useMemo(
+    () =>
+      rows
+        .filter((r) => r.status === "done" && r.verdict !== "skip")
+        .sort((a, b) => b.icpScore - a.icpScore),
+    [rows],
+  );
+
+  const markedContactedToday = grouped.today.filter((r) => {
+    const status = memoryStore.outcomes[r.domain.toLowerCase()]?.status;
+    return status === "contacted" || status === "replied";
+  }).length;
+  const tuesdayProgressPct =
+    grouped.today.length > 0
+      ? Math.round((markedContactedToday / grouped.today.length) * 100)
+      : 0;
+
+  const handleExportCsv = () => {
+    if (qualifiedRows.length === 0) return;
+    const csv = buildOutboundCsv(qualifiedRows, slots);
+    triggerCsvDownload(
+      csv,
+      `salvo-weekly-plan-no-skips-${new Date().toISOString().slice(0, 10)}.csv`,
+    );
+  };
+
+  const handleCopyQualified = () => {
+    if (qualifiedRows.length === 0) return;
+    const text = qualifiedRows
+      .map((r) => {
+        const slot = slots[r.id] === "today" ? "TODAY (TUE)" : "THURSDAY";
+        return [
+          `=== ${r.companyName} (${r.domain}) · ${r.icpScore}/100 · ${slot} ===`,
+          `Subject: ${r.emailSubject}`,
+          stripSignalMarkers(r.emailBody),
+          r.followupDay3
+            ? `\n[Day 3 Follow-Up]\n${stripSignalMarkers(r.followupDay3)}`
+            : "",
+          r.followupDay7
+            ? `\n[Day 7 Follow-Up]\n${stripSignalMarkers(r.followupDay7)}`
+            : "",
+          r.linkedinDm ? `\n[LinkedIn DM]\n${r.linkedinDm}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n");
+      })
+      .join("\n\n");
+    void copyText("wk-copy-qualified", text);
   };
 
   if (!batch || rows.length === 0) {
@@ -268,11 +324,72 @@ export function WeeklyPlanBoard({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-ink-muted">
+          <span className="rounded-md border border-border bg-surface px-2 py-1 font-mono tabular-nums text-ink-muted">
             {grouped.today.length} Tue · {grouped.thursday.length} Thu ·{" "}
             {grouped.skip.length} skip
           </span>
+          <button
+            type="button"
+            onClick={handleCopyQualified}
+            disabled={qualifiedRows.length === 0}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink transition hover:border-ink disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {copiedKey === "wk-copy-qualified" ? (
+              <>
+                <Check className="h-3 w-3 text-emerald-600" />
+                Copied {qualifiedRows.length} qualified
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" />
+                Copy Qualified
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={qualifiedRows.length === 0}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-ink px-2.5 py-1.5 text-[11px] font-semibold text-canvas transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="h-3 w-3" />
+            Export CSV (No Skips)
+          </button>
         </div>
+      </div>
+
+      {/* Tuesday execution progress — strictly from real local outcome marks */}
+      <div className="rounded-xl border border-border bg-surface px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-mono text-[10px] font-medium uppercase tracking-wider text-ink-subtle">
+              Tuesday execution
+            </span>
+            <span className="font-mono text-xs tabular-nums text-ink">
+              {markedContactedToday} of {grouped.today.length} Tuesday shots
+              marked contacted
+            </span>
+          </div>
+          <span className="font-mono text-[11px] font-medium tabular-nums text-ink-muted">
+            {tuesdayProgressPct}%
+          </span>
+        </div>
+        <div
+          role="progressbar"
+          aria-label="Tuesday shots marked contacted"
+          aria-valuemin={0}
+          aria-valuemax={grouped.today.length}
+          aria-valuenow={markedContactedToday}
+          className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle"
+        >
+          <div
+            className="h-full rounded-full bg-accent transition-all"
+            style={{ width: `${tuesdayProgressPct}%` }}
+          />
+        </div>
+        <p className="mt-1.5 font-mono text-[10px] text-ink-subtle">
+          Strictly from your local Contacted / Replied marks — nothing seeded.
+        </p>
       </div>
 
       <div className="grid gap-3 lg:grid-cols-3">

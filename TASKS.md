@@ -56,7 +56,8 @@
     - **Populated state (1+ real local batches):** 4 honest KPI cards (`Batches Run`, `Accounts Judged`, `Worth Your Tuesday`, `Contacted / Replied` — strictly computed from real `localStorage` runs/marks), a prominent **"Continue This Week's Batch"** banner card (jumps straight to Weekly Plan or Researcher), **Local Angle Performance** card (only shown when real outcomes are marked), and **Recent Weekly Batches** table (showing preset/offer, date, elapsed time, Top 3 vs Skips count, 1-click `Open in Researcher`, `Open Weekly Plan`, and `Delete`).
     - Verify both empty and populated states in Chromium (`1280×800` + `375×812`) and commit.
 
-- [ ] **T06 — Weekly Plan Execution Board (`/app` Weekly Plan · `WeeklyPlanBoard.tsx`)**
+- [x] **T06 — Weekly Plan Execution Board (`/app` Weekly Plan · `WeeklyPlanBoard.tsx`)**
+  - Evidence: header adds batch summary, `X of Y Tuesday shots marked contacted` progress bar from real local marks, Copy Qualified + Export CSV (No Skips) verified marker-free & skip-free; drawer tabs/evidence/score/audit/DM + Contacted logging updates progress 2/3→3/3 and persists on reload; typecheck/build/test 10/10/taste PASS; Chromium 1280×800 & 375×812: 0 overflow, 0 console errors.
   - Turn Weekly Plan into a true **Tuesday/Thursday founder selling cockpit**:
     - Clean header showing active batch summary, execution progress bar strictly from real local marks (`X of Y Tuesday shots marked contacted`), and 1-click **Export CSV (No Skips)** + **Copy Qualified** buttons directly on the Weekly Plan view.
     - Spacious 3-column desktop board (**Today · Tuesday**, **Thursday Wave**, **Skip Entirely**) + clean stacked/tabbed mobile layout at `375px`.
