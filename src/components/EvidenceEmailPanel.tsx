@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Check, Copy, Link2, Loader2, Mail } from "lucide-react";
 import {
   extractReferencedSignalIds,
@@ -39,6 +39,7 @@ export function EvidenceEmailPanel({
   const [activeTab, setActiveTab] = useState<TouchTab>("day0");
   const [hoveredSignalId, setHoveredSignalId] = useState<number | null>(null);
   const [pinnedSignalId, setPinnedSignalId] = useState<number | null>(null);
+  const cardRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
   const activeSignalId = hoveredSignalId ?? pinnedSignalId;
 
@@ -72,7 +73,14 @@ export function EvidenceEmailPanel({
   const hasFollowups = verdict !== "skip" && (cleanDay3.length > 0 || cleanDay7.length > 0);
 
   const togglePin = (id: number) => {
-    setPinnedSignalId((prev) => (prev === id ? null : id));
+    const next = pinnedSignalId === id ? null : id;
+    setPinnedSignalId(next);
+    if (next !== null) {
+      // Bring the matching Evidence Card into view on smaller screens / long pages
+      requestAnimationFrame(() => {
+        cardRefs.current[next]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    }
   };
 
   const handleCopyActive = () => {
@@ -298,12 +306,15 @@ export function EvidenceEmailPanel({
               return (
                 <div
                   key={sig.id}
+                  ref={(el) => {
+                    cardRefs.current[sig.id] = el;
+                  }}
                   onMouseEnter={() => setHoveredSignalId(sig.id)}
                   onMouseLeave={() => setHoveredSignalId(null)}
                   onClick={() => togglePin(sig.id)}
                   className={`cursor-pointer rounded-md border p-2.5 text-xs transition ${
                     isHighlighted
-                      ? "border-accent bg-accent-soft/75 ring-2 ring-accent/25"
+                      ? "border-accent bg-accent-soft ring-2 ring-accent/40 shadow-[0_1px_3px_rgba(229,77,31,0.18)]"
                       : "border-border bg-surface hover:border-border-strong"
                   }`}
                 >

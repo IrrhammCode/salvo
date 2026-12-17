@@ -8,6 +8,7 @@ import {
   Calendar,
   Check,
   ChevronRight,
+  CircleHelp,
   Copy,
   Download,
   ExternalLink,
@@ -16,13 +17,16 @@ import {
   LayoutList,
   Loader2,
   MessageSquare,
+  Pencil,
   Play,
+  Plus,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
   Sparkles,
   Square,
   Trash2,
+  X,
   Zap,
 } from "lucide-react";
 import { BatchReangleBar } from "@/components/BatchReangleBar";
@@ -231,6 +235,8 @@ export function SalvoWorkspace() {
   const [manualNotes, setManualNotes] = useState<Record<string, string>>({});
   const [reanglingRowId, setReanglingRowId] = useState<string | null>(null);
   const [exportFilter, setExportFilter] = useState<"qualified" | "all">("qualified");
+  const [inputsOpen, setInputsOpen] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
 
   // Stage 2: Editorial Verdict Layer
   const [verdict, setVerdict] = useState<BatchVerdict | null>(null);
@@ -470,6 +476,8 @@ export function SalvoWorkspace() {
       setBatchReangling(false);
       setReangleTargetAngle(null);
       setSortMode("input");
+      // Auto-collapse the input form once results are active so HUD + Verdict lead the viewport
+      setInputsOpen(false);
 
       const initialRows: BatchRowResult[] = domainList.map((domain, index) => ({
         id: `${index}-${domain}`,
@@ -993,6 +1001,54 @@ export function SalvoWorkspace() {
     setVerdictLoading(false);
   };
 
+  // "New week": clear results and return to the cold-visit command bar (inputs kept for editing)
+  const handleNewWeek = () => {
+    runIdRef.current += 1;
+    abortRef.current?.abort();
+    reangleAbortRef.current?.abort();
+    verdictAbortRef.current?.abort();
+    stopTimer();
+    stopReangleTimer();
+    rowsRef.current = [];
+    setRows([]);
+    setSelectedRowId(null);
+    setVerdict(null);
+    setVerdictLoading(false);
+    setAngleSnapshots({});
+    setBatchReangling(false);
+    setReangleTargetAngle(null);
+    setReangleElapsedMs(0);
+    setReangleTokens(0);
+    setGlobalError(null);
+    setManualNotes({});
+    setSortMode("input");
+    setViewMode("matrix");
+    setInputsOpen(false);
+    setActivePresetId(null);
+    setTelemetry({
+      running: false,
+      startedAt: null,
+      elapsedMs: 0,
+      totalTokens: 0,
+      aggregateTokensPerSec: 0,
+      completedRows: 0,
+      blockedRows: 0,
+      totalRows: 0,
+      model: null,
+      usedFallback: false,
+    });
+  };
+
+  // Close the "How it works" popover on Esc
+  useEffect(() => {
+    if (!howOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setHowOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [howOpen]);
+
   const applyPreset = (preset: PresetBatch, autoRun: boolean) => {
     const domainsText = preset.domains.join("\n");
     setActivePresetId(preset.id);
@@ -1294,6 +1350,26 @@ export function SalvoWorkspace() {
     ? memoryStore.outcomes[selectedRow.domain.toLowerCase()]?.status ?? "none"
     : "none";
 
+  const activePreset = FOUNDER_PRESETS.find((p) => p.id === activePresetId) ?? null;
+  const showCollapsedBar = rows.length > 0 && !inputsOpen;
+
+  const globalErrorBanner = globalError ? (
+    <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-900">
+      <div className="flex items-center gap-2">
+        <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+        <span>{globalError}</span>
+      </div>
+      <button
+        type="button"
+        onClick={() => void runBatch()}
+        className="inline-flex cursor-pointer items-center gap-1 rounded border border-red-300 bg-white px-2.5 py-1 font-medium text-red-900 hover:bg-red-50"
+      >
+        <RotateCcw className="h-3 w-3" />
+        Retry
+      </button>
+    </div>
+  ) : null;
+
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
       {/* Slim Header — solid crisp surface, zero glassmorphism */}
@@ -1328,9 +1404,24 @@ export function SalvoWorkspace() {
                 <Trash2 className="h-3 w-3 text-ink-subtle" />
               </button>
             )}
+            <span
+              title="No login, no database — drafts and local memory stay in your browser"
+              className="hidden rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-[11px] text-ink-muted lg:inline-flex"
+            >
+              Demo · local
+            </span>
             <span className="hidden rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-[11px] text-ink-muted md:inline-flex">
               {activeModelDisplay}
             </span>
+            <button
+              type="button"
+              onClick={() => setHowOpen(true)}
+              aria-label="How it works"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-ink-muted transition hover:border-ink hover:text-ink"
+            >
+              <CircleHelp className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">How it works</span>
+            </button>
             {health && (
               <span
                 className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium ${
@@ -1428,7 +1519,96 @@ export function SalvoWorkspace() {
           </section>
         )}
 
-        {/* Command Input Bar */}
+        {/* Command Bar — full form on cold visit / while editing; auto-collapses to a summary bar once results are active */}
+        {showCollapsedBar ? (
+          <section
+            aria-label="Workspace summary"
+            className="rounded-xl border border-border bg-surface px-3.5 py-2.5 shadow-[0_1px_2px_rgba(17,17,16,0.03)]"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="shrink-0 rounded border border-accent-border bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-accent">
+                  {activePreset ? activePreset.tag : "Custom batch"}
+                </span>
+                <span
+                  className="hidden min-w-0 truncate text-xs text-ink-muted sm:inline"
+                  title={offer}
+                >
+                  {offer}
+                </span>
+                <span className="font-mono text-[11px] tabular-nums text-ink-subtle">
+                  {parsedDomains.length} accounts · {getAngleOption(batchAngle).label}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {FOUNDER_PRESETS.map((preset) => {
+                  const isSelected = activePresetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={telemetry.running}
+                      onClick={() => applyPreset(preset, true)}
+                      title={`Run ${preset.name} preset`}
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                        isSelected
+                          ? "border-accent-border bg-accent-soft text-accent"
+                          : "border-border bg-canvas text-ink-muted hover:border-ink hover:text-ink"
+                      }`}
+                    >
+                      <Play className="h-2.5 w-2.5 fill-current" />
+                      {preset.name}
+                    </button>
+                  );
+                })}
+
+                <span className="mx-0.5 hidden h-4 w-px bg-border sm:inline-block" />
+
+                <button
+                  type="button"
+                  onClick={() => setInputsOpen(true)}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 text-[11px] font-medium text-ink-muted transition hover:border-ink hover:text-ink"
+                >
+                  <Pencil className="h-3 w-3" />
+                  Edit inputs
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleNewWeek}
+                  title="Clear results and start a fresh week"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 text-[11px] font-medium text-ink-muted transition hover:border-ink hover:text-ink"
+                >
+                  <Plus className="h-3 w-3" />
+                  New week
+                </button>
+
+                {telemetry.running ? (
+                  <button
+                    type="button"
+                    onClick={handleStop}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-ink bg-ink px-2.5 py-1 text-[11px] font-semibold text-canvas transition hover:bg-ink/90"
+                  >
+                    <Square className="h-2.5 w-2.5 fill-current" />
+                    Stop
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void runBatch()}
+                    disabled={parsedDomains.length === 0 || offer.trim().length < 10}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Re-run
+                  </button>
+                )}
+              </div>
+            </div>
+            {globalErrorBanner}
+          </section>
+        ) : (
         <section className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_2px_rgba(17,17,16,0.03)] sm:p-5">
           {/* Compact Preset Strip (shown once a batch has started so user can swap presets in 1 click) */}
           {rows.length > 0 && (
@@ -1458,9 +1638,19 @@ export function SalvoWorkspace() {
                 })}
               </div>
 
-              <span className="hidden font-mono text-[11px] text-ink-subtle sm:inline">
-                Cmd + Enter to run
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="hidden font-mono text-[11px] text-ink-subtle sm:inline">
+                  Cmd + Enter to run
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setInputsOpen(false)}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[11px] text-ink-muted transition hover:border-ink hover:text-ink"
+                >
+                  <X className="h-3 w-3" />
+                  Hide inputs
+                </button>
+              </div>
             </div>
           )}
 
@@ -1597,23 +1787,9 @@ export function SalvoWorkspace() {
             </div>
           </div>
 
-          {globalError && (
-            <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-900">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
-                <span>{globalError}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => void runBatch()}
-                className="inline-flex cursor-pointer items-center gap-1 rounded border border-red-300 bg-white px-2.5 py-1 font-medium text-red-900 hover:bg-red-50"
-              >
-                <RotateCcw className="h-3 w-3" />
-                Retry
-              </button>
-            </div>
-          )}
+          {globalErrorBanner}
         </section>
+        )}
 
         {/* Live Telemetry HUD */}
         {rows.length > 0 && (
@@ -2294,6 +2470,82 @@ export function SalvoWorkspace() {
           </section>
         )}
       </main>
+
+      {/* "How it works" lightweight dialog — Esc or click outside closes */}
+      {howOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setHowOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="how-it-works-title"
+            className="w-full max-w-lg rounded-xl border border-border bg-surface p-5 shadow-[0_8px_24px_rgba(17,17,16,0.12)]"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-accent">
+                  How it works
+                </div>
+                <h2
+                  id="how-it-works-title"
+                  className="mt-1 text-base font-semibold tracking-tight text-ink"
+                >
+                  Ten accounts, judged and drafted in ~5 seconds
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHowOpen(false)}
+                aria-label="Close"
+                className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-canvas text-ink-muted transition hover:border-ink hover:text-ink"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <ol className="mt-4 space-y-3">
+              {[
+                {
+                  title: "10-way parallel crawl (3s cap)",
+                  body: "Each domain's homepage plus up to 2 subpages (pricing, careers, services, blog, about). SSRF-guarded, hard 3.0s budget per domain — one blocked site never stalls the other nine.",
+                },
+                {
+                  title: "Fireworks Nexus Ultra-fast SSE",
+                  body: 'model "nexus" routes to deepseek-v4p1-flash-1214-ultrafast with reasoning_effort "none". The moment a site\'s crawl lands, its row starts streaming live tokens.',
+                },
+                {
+                  title: "Code-summed explainable score",
+                  body: 'Segment Fit /30 + Budget Signal /25 + Timing Signal /25 + Contact Access /20 — summed in TypeScript, never trusted from the model. Missing evidence reads "No signal found".',
+                },
+                {
+                  title: "Zero-recrawl ~2s batch re-angle",
+                  body: "Switch angle across all qualified drafts in parallel from the cached crawl text — no second crawl — then compare which angle produced stronger grounded hooks.",
+                },
+              ].map((step, idx) => (
+                <li key={step.title} className="flex items-start gap-3">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-ink font-mono text-[10px] font-semibold tabular-nums text-canvas">
+                    {idx + 1}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-ink">{step.title}</div>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
+                      {step.body}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+
+            <p className="mt-4 border-t border-border pt-3 text-[11px] leading-relaxed text-ink-muted">
+              No login, no database, no sending. Salvo ends at drafts, a Tuesday/Thursday weekly plan, and CSV export. Local outcome memory lives only in your browser.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Footer */}
       <footer className="border-t border-border bg-canvas py-4">
