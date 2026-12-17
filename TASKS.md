@@ -34,7 +34,8 @@
     - **1-Click Judge Demo Access** (`#demo`): 2 crisp founder cards (**Irham · Services Founder**, **Alex · SaaS Founder**) that set the demo profile and launch directly into `/app`.
     - Inspect rendered screenshots in Chromium at `1440×900`, `1280×800`, and `375×812`. Fix every spacing, typography, alignment, or overflow flaw. Commit cleanly.
 
-- [ ] **T03 — 1-Click Demo Login (`/login`) & Profile Switching Polish**
+- [x] **T03 — 1-Click Demo Login (`/login`) & Profile Switching Polish**
+  - Evidence: editorial 2-col `/login` with per-profile "Pre-loads on entry" + Active now badge + `?next=` sanitized to `/app...`; typecheck/build/test 10/10/taste PASS; Chromium 1280×800 & 375×812: 0 console errors, 0 overflow, switching Alex↔Irham updates badge/greeting/presets and preserves both saved batches.
   - Make `/login` look like a genuine, confident, minimal startup sign-in page — zero password friction, zero fake forms pretending to send OTPs.
   - Clearly present both 1-click Demo Founder accounts (**Irham · Services Founder** selling HVAC/plumbing automation, **Alex · SaaS Founder** selling dev-tool GTM intelligence) with what each profile pre-loads, a clean "Back to landing" link, and an honest footnote explaining local browser storage & instant reset.
   - Support `?next=/app...` cleanly and verify switching accounts updates active badge, greeting, and default presets everywhere without losing saved batch history. Verify in Chromium (`1280×800` + `375×812`) and commit.

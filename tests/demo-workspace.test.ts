@@ -10,6 +10,7 @@ import {
   loadDemoWorkspace,
   profileIdForPreset,
   resetDemoWorkspace,
+  sanitizeNextPath,
   saveBatchToHistory,
   switchDemoProfile,
   updateProfileDefaults,
@@ -126,6 +127,26 @@ test("demo founder profiles: Irham (services) and Alex (saas) with exact contrac
     assert.equal(profile.defaultOffer, preset.offer);
     assert.equal(profile.defaultTargetPersona, preset.targetPersona);
   }
+});
+
+test("sanitizeNextPath only allows in-app /app destinations", () => {
+  assert.equal(sanitizeNextPath(null), "/app");
+  assert.equal(sanitizeNextPath(undefined), "/app");
+  assert.equal(sanitizeNextPath(""), "/app");
+  assert.equal(sanitizeNextPath("/app"), "/app");
+  assert.equal(sanitizeNextPath("/app/"), "/app/");
+  assert.equal(
+    sanitizeNextPath("/app?preset=founder-saas&autorun=1"),
+    "/app?preset=founder-saas&autorun=1",
+  );
+  assert.equal(sanitizeNextPath("  /app?preset=founder-services  "), "/app?preset=founder-services");
+  // Reject everything outside /app
+  assert.equal(sanitizeNextPath("/login"), "/app");
+  assert.equal(sanitizeNextPath("/application"), "/app");
+  assert.equal(sanitizeNextPath("//evil.example/app"), "/app");
+  assert.equal(sanitizeNextPath("https://evil.example/app"), "/app");
+  assert.equal(sanitizeNextPath("/app\\..\\evil"), "/app");
+  assert.equal(sanitizeNextPath("/app?x=https://evil.example"), "/app");
 });
 
 test("cold visit starts on the default demo profile with no fake history", () => {

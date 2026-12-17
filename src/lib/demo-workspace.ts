@@ -24,6 +24,8 @@ export interface DemoProfile {
   focus: string;
   presetId: "founder-services" | "founder-saas";
   presetTag: string;
+  /** Human-readable list of what selecting this profile pre-loads. */
+  preloads: string[];
   defaultOffer: string;
   defaultTargetPersona: string;
 }
@@ -38,6 +40,11 @@ export const DEMO_PROFILES: DemoProfile[] = [
     focus: "Selling HVAC & Plumbing website + missed-call automation",
     presetId: "founder-services",
     presetTag: "Preset 1 · Services Founder",
+    preloads: [
+      "Preset 1 · 10 HVAC & plumbing sites (2 natural skips)",
+      "Offer pre-filled · buyer: Owner / General Manager",
+      "Weekly Plan, Day-3/Day-7 drafts & CSV export ready",
+    ],
     defaultOffer:
       "I rebuild local HVAC & plumbing websites with instant online booking, SMS missed-call text-back, and automated estimate follow-ups so owner-operators stop losing $8k+ install jobs to slow callbacks.",
     defaultTargetPersona: "Owner / General Manager",
@@ -51,6 +58,11 @@ export const DEMO_PROFILES: DemoProfile[] = [
     focus: "Selling dev-tool docs-to-pipeline intelligence",
     presetId: "founder-saas",
     presetTag: "Preset 2 · SaaS Founder",
+    preloads: [
+      "Preset 2 · 10 dev-tool sites (2 natural skips)",
+      "Offer pre-filled · buyer: Founder or Head of Growth",
+      "Weekly Plan, Day-3/Day-7 drafts & CSV export ready",
+    ],
     defaultOffer:
       "We help lean dev-tool teams turn high-intent docs and pricing traffic into qualified founder-led demos with sub-5-second account research and technical outreach — no SDR headcount.",
     defaultTargetPersona: "Founder or Head of Growth",
@@ -71,6 +83,22 @@ export function profileIdForPreset(presetId: string | null | undefined): DemoPro
 
 export function isDemoProfileId(value: unknown): value is DemoProfileId {
   return value === "services" || value === "saas";
+}
+
+/**
+ * Only allow post-login redirects into the in-app workspace ("/app" plus an
+ * optional query string). Anything else — external URLs, protocol-relative
+ * paths, other routes — falls back to "/app".
+ */
+export function sanitizeNextPath(next: string | null | undefined): string {
+  if (!next) return "/app";
+  const trimmed = next.trim();
+  if (!trimmed.startsWith("/app")) return "/app";
+  if (trimmed.startsWith("//") || trimmed.includes("\\") || trimmed.includes("://")) {
+    return "/app";
+  }
+  if (trimmed.length > 4 && trimmed[4] !== "/" && trimmed[4] !== "?") return "/app";
+  return trimmed;
 }
 
 export interface ProfileDefaults {
