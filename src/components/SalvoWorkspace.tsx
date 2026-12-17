@@ -84,7 +84,10 @@ function buildAngleSnapshot(
   tokensPerSec: number,
 ): AngleRunSnapshot {
   const doneRows = rows.filter((r) => r.status === "done");
-  const evaluated = doneRows.map((row) => ({
+  // Compare angles only across accounts worth contacting: Skip rows intentionally
+  // carry no follow-up drafts, so counting them would skew grounded/craft metrics.
+  const qualifiedRows = doneRows.filter((r) => r.verdict !== "skip");
+  const evaluated = qualifiedRows.map((row) => ({
     row,
     quality: computeDeterministicHookQuality(row.emailBody, row.signals),
   }));
@@ -112,9 +115,9 @@ function buildAngleSnapshot(
   const angleOption = getAngleOption(angle);
   const spamFreeCount = evaluated.filter((e) => e.quality.spamFlagCount === 0).length;
   const whyAngleWorks =
-    doneRows.length === 0
-      ? "No completed accounts to compare."
-      : `${groundedRowsCount}/${doneRows.length} emails cite a live site signal; ${spamFreeCount}/${doneRows.length} pass all spam-risk checks.`;
+    qualifiedRows.length === 0
+      ? "No qualified accounts to compare."
+      : `${groundedRowsCount}/${qualifiedRows.length} qualified emails cite a live site signal; ${spamFreeCount}/${qualifiedRows.length} pass all spam-risk checks.`;
 
   const rowDrafts: AngleRunSnapshot["rowDrafts"] = {};
   for (const row of doneRows) {
@@ -138,7 +141,7 @@ function buildAngleSnapshot(
     tokens,
     tokensPerSec,
     groundedRowsCount,
-    totalRowsCount: doneRows.length,
+    totalRowsCount: qualifiedRows.length,
     avgSpecificity,
     strongestDomain: strongest?.row.domain || "",
     strongestCompany: strongest?.row.companyName || "",
@@ -626,7 +629,7 @@ export function SalvoWorkspace() {
               const partial = extractPartialRowFields(payload.rawPreview || "");
               updateRows((prev) =>
                 prev.map((row) =>
-                  row.id === payload.rowId
+                  row.id === payload.rowId && row.status !== "done"
                     ? {
                         ...row,
                         status: "streaming",
@@ -1715,11 +1718,11 @@ export function SalvoWorkspace() {
         {rows.length > 0 && (
           <section className="grid gap-5 lg:grid-cols-12">
             {/* Left: Matrix / Weekly Rhythm Switcher */}
-            <div className="flex flex-col gap-3 lg:col-span-7">
+            <div className="flex min-w-0 flex-col gap-3 lg:col-span-7">
               {/* View Mode + Sort + Export Bar */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3.5 py-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex rounded-lg border border-border bg-canvas p-0.5 text-xs">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <div className="inline-flex max-w-full flex-wrap rounded-lg border border-border bg-canvas p-0.5 text-xs">
                     <button
                       type="button"
                       onClick={() => setViewMode("matrix")}
@@ -1995,7 +1998,7 @@ export function SalvoWorkspace() {
             </div>
 
             {/* Right: Account Inspector */}
-            <div className="flex flex-col rounded-xl border border-border bg-surface lg:col-span-5">
+            <div className="flex min-w-0 flex-col rounded-xl border border-border bg-surface lg:col-span-5">
               {selectedRow ? (
                 <div className="flex flex-1 flex-col">
                   {/* Inspector Header */}
@@ -2014,11 +2017,11 @@ export function SalvoWorkspace() {
                           href={`https://${selectedRow.domain}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="mt-0.5 inline-flex max-w-full items-center gap-1 break-all font-mono text-xs text-ink-subtle hover:text-ink"
+                          className="mt-0.5 inline-flex max-w-full items-center gap-1 font-mono text-xs text-ink-subtle hover:text-ink"
                         >
-                          <Globe className="h-3 w-3" />
-                          {selectedRow.domain}
-                          <ExternalLink className="h-3 w-3" />
+                          <Globe className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{selectedRow.domain}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0" />
                         </a>
                       </div>
 

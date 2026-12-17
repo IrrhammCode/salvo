@@ -32,8 +32,9 @@ const GENERIC_OPENERS: Array<{ pattern: RegExp; label: string }> = [
 ];
 
 // Template placeholders that must never survive into a send-ready draft
+// (matches "[Your Name]", "[Founder Name]", "[Name]", "[Company Name]", "[Email]", etc.)
 const PLACEHOLDER_PATTERN =
-  /\[\s*(?:your|my|the)?\s*(?:name|first name|company|business|website|domain)\s*\]/i;
+  /\[\s*(?:[A-Za-z]+\s+){0,2}(?:name|company|business|website|domain|role|title|email|phone)\s*\]/i;
 
 const HYPE_WORDS = [
   "revolutionary",
