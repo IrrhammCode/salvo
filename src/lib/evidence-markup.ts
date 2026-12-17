@@ -56,11 +56,8 @@ export function parseEmailEvidenceSegments(
 ): EmailSegment[] {
   if (!rawEmailBody) return [];
 
-  // Strip incomplete trailing marker tokens while streaming
-  const sanitized = rawEmailBody
-    .replace(/\[\[sig:\d*$/g, "")
-    .replace(/\[\[\/sig$/g, "")
-    .replace(/\[\[$/g, "");
+  // Strip any incomplete trailing marker tokens while streaming (e.g. "[[", "[[sig:1]", "[[/si")
+  const sanitized = rawEmailBody.replace(/\[\[[^\]]*\]?$/g, "");
 
   const segments: EmailSegment[] = [];
   let lastIndex = 0;

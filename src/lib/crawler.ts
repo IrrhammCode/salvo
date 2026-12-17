@@ -1,10 +1,15 @@
+import { normalizeDomainInput, parseDomainList } from "./domains";
 import type { CrawledPage, CrawlResult, CrawlSourceType } from "./types";
+
+export { normalizeDomainInput, parseDomainList };
 
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-const HOMEPAGE_TIMEOUT_MS = 3000;
-const SUBPAGE_TIMEOUT_MS = 2000;
+const HOMEPAGE_TIMEOUT_MS = 2600;
+const SUBPAGE_TIMEOUT_MS = 1600;
+const TOTAL_CRAWL_BUDGET_MS = 3000;
+const MIN_SUBPAGE_BUDGET_MS = 500;
 const MAX_SUBPAGES = 2;
 
 const BLOCK_SIGNATURES = [
@@ -20,72 +25,9 @@ const BLOCK_SIGNATURES = [
   /incapsula incident id/i,
 ];
 
-const PRIVATE_HOST_PATTERNS = [
-  /^localhost$/i,
-  /^127\./,
-  /^10\./,
-  /^192\.168\./,
-  /^169\.254\./,
-  /^0\./,
-  /^172\.(1[6-9]|2\d|3[0-1])\./,
-  /^\[?::1\]?$/,
-  /\.local$/i,
-  /\.internal$/i,
-];
-
-export function normalizeDomainInput(raw: string): string | null {
-  const trimmed = raw.trim().replace(/^['"`\s]+|['"`\s,]+$/g, "");
-  if (!trimmed) return null;
-
-  let candidate = trimmed;
-  if (!/^https?:\/\//i.test(candidate)) {
-    candidate = `https://${candidate}`;
-  }
-
-  try {
-    const parsed = new URL(candidate);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return null;
-    }
-    const hostname = parsed.hostname.toLowerCase().replace(/^www\./, "");
-    if (!hostname.includes(".") || hostname.length < 3 || hostname.length > 253) {
-      return null;
-    }
-    if (PRIVATE_HOST_PATTERNS.some((rx) => rx.test(hostname))) {
-      return null;
-    }
-    return hostname;
-  } catch {
-    return null;
-  }
-}
-
-export function parseDomainList(input: string, maxDomains = 10): string[] {
-  const tokens = input
-    .split(/[\n,;]+/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-  const unique: string[] = [];
-  const seen = new Set<string>();
-
-  for (const token of tokens) {
-    const normalized = normalizeDomainInput(token);
-    if (normalized && !seen.has(normalized)) {
-      seen.add(normalized);
-      unique.push(normalized);
-      if (unique.length >= maxDomains) break;
-    }
-  }
-
-  return unique;
-}
-
 function guessCompanyName(domain: string, pageTitle?: string): string {
   if (pageTitle) {
-    const cleaned = pageTitle
-      .split(/[|\-–—·:]/)[0]
-      ?.trim();
+    const cleaned = pageTitle.split(/[|\-–—·:]/)[0]?.trim();
     if (cleaned && cleaned.length >= 2 && cleaned.length <= 42) {
       return cleaned;
     }
@@ -142,7 +84,6 @@ function extractTitleAndMeta(html: string): { title: string; description: string
 function htmlToCleanText(html: string, maxChars: number): string {
   const { title, description } = extractTitleAndMeta(html);
 
-  // Extract headings explicitly so high-signal positioning headlines survive truncation
   const headings: string[] = [];
   const headingRegex = /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi;
   let match: RegExpExecArray | null;
@@ -155,7 +96,6 @@ function htmlToCleanText(html: string, maxChars: number): string {
     }
   }
 
-  // Strip non-visible / noisy blocks
   const stripped = html
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
@@ -179,8 +119,7 @@ function htmlToCleanText(html: string, maxChars: number): string {
   if (headings.length > 0) parts.push(`Headings: ${headings.join(" | ")}`);
   if (bodyLines.length > 0) parts.push(`Body:\n${bodyLines.join("\n")}`);
 
-  const combined = parts.join("\n").trim();
-  return combined.slice(0, maxChars);
+  return parts.join("\n").trim().slice(0, maxChars);
 }
 
 interface CandidateSubpage {
@@ -292,12 +231,24 @@ async function fetchHtml(
       },
     });
 
+    // Re-validate final redirect destination against SSRF guard
+    const finalUrl = res.url || url;
+    if (!normalizeDomainInput(finalUrl)) {
+      return {
+        ok: false,
+        status: res.status,
+        finalUrl,
+        html: "",
+        blockedReason: "Redirected to a disallowed host",
+      };
+    }
+
     const contentType = res.headers.get("content-type") || "";
     if (res.status === 403 || res.status === 429 || res.status === 401) {
       return {
         ok: false,
         status: res.status,
-        finalUrl: res.url || url,
+        finalUrl,
         html: "",
         blockedReason: `Bot protection or access denied (HTTP ${res.status})`,
       };
@@ -307,7 +258,7 @@ async function fetchHtml(
       return {
         ok: false,
         status: res.status,
-        finalUrl: res.url || url,
+        finalUrl,
         html: "",
         blockedReason: `Site returned HTTP ${res.status}`,
       };
@@ -317,17 +268,16 @@ async function fetchHtml(
       return {
         ok: false,
         status: res.status,
-        finalUrl: res.url || url,
+        finalUrl,
         html: "",
         blockedReason: `Non-HTML response (${contentType || "unknown"})`,
       };
     }
 
-    // Read up to 220KB so massive pages don't stall parsing
     const reader = res.body?.getReader();
     if (!reader) {
       const html = await res.text();
-      return { ok: true, status: res.status, finalUrl: res.url || url, html };
+      return { ok: true, status: res.status, finalUrl, html };
     }
 
     const chunks: Uint8Array[] = [];
@@ -364,7 +314,7 @@ async function fetchHtml(
       return {
         ok: false,
         status: res.status,
-        finalUrl: res.url || url,
+        finalUrl,
         html: "",
         blockedReason: "Blocked by bot/challenge wall (Cloudflare/WAF)",
       };
@@ -373,7 +323,7 @@ async function fetchHtml(
     return {
       ok: true,
       status: res.status,
-      finalUrl: res.url || url,
+      finalUrl,
       html,
     };
   } catch (err) {
@@ -396,10 +346,24 @@ async function fetchHtml(
 
 export async function crawlDomain(rawDomain: string): Promise<CrawlResult> {
   const startedAt = performance.now();
-  const domain = normalizeDomainInput(rawDomain) || rawDomain.trim();
+  const domain = normalizeDomainInput(rawDomain);
+
+  if (!domain) {
+    return {
+      domain: rawDomain.trim(),
+      normalizedUrl: "",
+      status: "error",
+      errorReason: "Invalid or disallowed domain",
+      companyNameGuess: rawDomain.trim(),
+      pages: [],
+      combinedText: "",
+      crawlMs: 0,
+    };
+  }
+
   const normalizedUrl = `https://${domain}`;
 
-  // Try https://domain; only retry https://www.domain on immediate DNS/TLS connection errors (not timeouts)
+  // Try https://domain; only retry https://www.domain on immediate DNS/TLS failures (not timeouts)
   let homeFetch = await fetchHtml(normalizedUrl, HOMEPAGE_TIMEOUT_MS);
   if (
     !homeFetch.ok &&
@@ -407,7 +371,11 @@ export async function crawlDomain(rawDomain: string): Promise<CrawlResult> {
     !/timed out/i.test(homeFetch.blockedReason || "") &&
     !domain.startsWith("www.")
   ) {
-    homeFetch = await fetchHtml(`https://www.${domain}`, HOMEPAGE_TIMEOUT_MS);
+    const remainingRetry = Math.max(
+      900,
+      TOTAL_CRAWL_BUDGET_MS - Math.round(performance.now() - startedAt),
+    );
+    homeFetch = await fetchHtml(`https://www.${domain}`, remainingRetry);
   }
 
   if (!homeFetch.ok) {
@@ -457,29 +425,37 @@ export async function crawlDomain(rawDomain: string): Promise<CrawlResult> {
     },
   ];
 
-  // Fetch up to 2 high-signal subpages in parallel without slowing the batch
-  const candidates = discoverSubpages(homeFetch.html, homeFetch.finalUrl);
-  if (candidates.length > 0) {
-    const subResults = await Promise.allSettled(
-      candidates.map(async (sub) => {
-        const res = await fetchHtml(sub.url, SUBPAGE_TIMEOUT_MS);
-        if (!res.ok) return null;
-        const { title } = extractTitleAndMeta(res.html);
-        const text = htmlToCleanText(res.html, 1050);
-        if (text.length < 70) return null;
-        return {
-          url: res.finalUrl,
-          source: sub.source,
-          title: title || sub.source,
-          excerpt: text,
-          charCount: text.length,
-        } satisfies CrawledPage;
-      }),
-    );
+  // Respect strict total crawl budget so slow domains never stall the 5-second batch demo
+  const elapsedAfterHome = Math.round(performance.now() - startedAt);
+  const subpageBudget = Math.min(
+    SUBPAGE_TIMEOUT_MS,
+    TOTAL_CRAWL_BUDGET_MS - elapsedAfterHome,
+  );
 
-    for (const item of subResults) {
-      if (item.status === "fulfilled" && item.value) {
-        pages.push(item.value);
+  if (subpageBudget >= MIN_SUBPAGE_BUDGET_MS) {
+    const candidates = discoverSubpages(homeFetch.html, homeFetch.finalUrl);
+    if (candidates.length > 0) {
+      const subResults = await Promise.allSettled(
+        candidates.map(async (sub) => {
+          const res = await fetchHtml(sub.url, subpageBudget);
+          if (!res.ok) return null;
+          const { title } = extractTitleAndMeta(res.html);
+          const text = htmlToCleanText(res.html, 1050);
+          if (text.length < 70) return null;
+          return {
+            url: res.finalUrl,
+            source: sub.source,
+            title: title || sub.source,
+            excerpt: text,
+            charCount: text.length,
+          } satisfies CrawledPage;
+        }),
+      );
+
+      for (const item of subResults) {
+        if (item.status === "fulfilled" && item.value) {
+          pages.push(item.value);
+        }
       }
     }
   }

@@ -42,10 +42,12 @@ export function EvidenceEmailPanel({
 
   const activeSignalId = hoveredSignalId ?? pinnedSignalId;
 
+  const effectiveTab: TouchTab = verdict === "skip" ? "day0" : activeTab;
+
   const activeRawText =
-    activeTab === "day0"
+    effectiveTab === "day0"
       ? emailBody
-      : activeTab === "day3"
+      : effectiveTab === "day3"
         ? followupDay3
         : followupDay7;
 
@@ -74,12 +76,12 @@ export function EvidenceEmailPanel({
   };
 
   const handleCopyActive = () => {
-    if (activeTab === "day0") {
+    if (effectiveTab === "day0") {
       onCopyText(
         `email-${rowId}-day0`,
         emailSubject ? `Subject: ${emailSubject}\n\n${cleanEmailBody}` : cleanEmailBody,
       );
-    } else if (activeTab === "day3") {
+    } else if (effectiveTab === "day3") {
       onCopyText(`email-${rowId}-day3`, cleanDay3);
     } else {
       onCopyText(`email-${rowId}-day7`, cleanDay7);
@@ -99,7 +101,7 @@ export function EvidenceEmailPanel({
     onCopyText(`seq-${rowId}`, parts.join("\n\n"));
   };
 
-  const activeCopyKey = `email-${rowId}-${activeTab}`;
+  const activeCopyKey = `email-${rowId}-${effectiveTab}`;
 
   return (
     <div className="space-y-4">
@@ -113,7 +115,7 @@ export function EvidenceEmailPanel({
                 type="button"
                 onClick={() => setActiveTab("day0")}
                 className={`cursor-pointer rounded px-2 py-0.5 font-medium transition ${
-                  activeTab === "day0"
+                  effectiveTab === "day0"
                     ? "bg-surface text-ink shadow-xs"
                     : "text-ink-subtle hover:text-ink"
                 }`}
@@ -125,7 +127,7 @@ export function EvidenceEmailPanel({
                 disabled={verdict === "skip"}
                 onClick={() => setActiveTab("day3")}
                 className={`cursor-pointer rounded px-2 py-0.5 font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                  activeTab === "day3"
+                  effectiveTab === "day3"
                     ? "bg-surface text-ink shadow-xs"
                     : "text-ink-subtle hover:text-ink"
                 }`}
@@ -137,7 +139,7 @@ export function EvidenceEmailPanel({
                 disabled={verdict === "skip"}
                 onClick={() => setActiveTab("day7")}
                 className={`cursor-pointer rounded px-2 py-0.5 font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                  activeTab === "day7"
+                  effectiveTab === "day7"
                     ? "bg-surface text-ink shadow-xs"
                     : "text-ink-subtle hover:text-ink"
                 }`}
@@ -197,16 +199,16 @@ export function EvidenceEmailPanel({
           </div>
         )}
 
-        {activeTab === "day0" && emailSubject && (
+        {effectiveTab === "day0" && emailSubject && (
           <div className="mb-2 border-b border-border pb-2 text-xs">
             <span className="font-mono text-ink-subtle">Subject: </span>
             <span className="font-semibold text-ink">{emailSubject}</span>
           </div>
         )}
 
-        {activeTab !== "day0" && (
+        {effectiveTab !== "day0" && (
           <div className="mb-2 border-b border-border pb-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
-            {activeTab === "day3"
+            {effectiveTab === "day3"
               ? "Day 3 follow-up · Fresh grounded angle (never 'just bumping')"
               : "Day 7 follow-up · Low-friction close"}
           </div>

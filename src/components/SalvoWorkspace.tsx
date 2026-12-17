@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  ArrowDownWideNarrow,
   ArrowUpRight,
   Calendar,
   Check,
@@ -39,6 +40,7 @@ import {
   type AngleMemoryStore,
 } from "@/lib/angle-memory";
 import { assignWeeklySlots, buildOutboundCsv, triggerCsvDownload } from "@/lib/csv";
+import { parseDomainListWithMeta } from "@/lib/domains";
 import {
   computeDeterministicHookQuality,
   stripSignalMarkers,
@@ -63,25 +65,6 @@ interface HealthState {
   fireworksConfigured: boolean;
   defaultModel: string;
   defaultModelShort: string;
-}
-
-function normalizeClientDomainPreview(raw: string): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const part of raw.split(/[\n,;]+/)) {
-    const cleaned = part
-      .trim()
-      .replace(/^https?:\/\//i, "")
-      .replace(/^www\./i, "")
-      .split("/")[0]
-      .toLowerCase();
-    if (cleaned.includes(".") && cleaned.length >= 3 && !seen.has(cleaned)) {
-      seen.add(cleaned);
-      out.push(cleaned);
-      if (out.length >= 10) break;
-    }
-  }
-  return out;
 }
 
 function formatManualTimeLabel(rowCount: number): string {
@@ -187,7 +170,15 @@ function VerdictBadge({ verdict }: { verdict: BatchRowResult["verdict"] }) {
   );
 }
 
-function ScorePill({ score, verdict }: { score: number; verdict: BatchRowResult["verdict"] }) {
+function ScorePill({
+  score,
+  verdict,
+  equation,
+}: {
+  score: number;
+  verdict: BatchRowResult["verdict"];
+  equation?: string;
+}) {
   const barColor =
     verdict === "contact"
       ? "bg-emerald-600"
@@ -196,16 +187,26 @@ function ScorePill({ score, verdict }: { score: number; verdict: BatchRowResult[
         : "bg-stone-400";
 
   return (
-    <div className="flex items-center gap-2">
-      <span className="w-7 font-mono text-sm font-semibold tabular-nums text-ink">
-        {score}
-      </span>
-      <div className="h-1.5 w-14 overflow-hidden rounded-full bg-surface-subtle">
-        <div
-          className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-          style={{ width: `${Math.max(4, Math.min(100, score))}%` }}
-        />
+    <div className="flex flex-col items-end gap-0.5">
+      <div className="flex items-center gap-2">
+        <span className="w-7 text-right font-mono text-sm font-semibold tabular-nums text-ink">
+          {score}
+        </span>
+        <div className="h-1.5 w-14 overflow-hidden rounded-full bg-surface-subtle">
+          <div
+            className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+            style={{ width: `${Math.max(4, Math.min(100, score))}%` }}
+          />
+        </div>
       </div>
+      {equation && (
+        <span
+          className="hidden font-mono text-[10px] tabular-nums text-ink-subtle sm:inline"
+          title="Segment + Budget + Timing + Contact Access"
+        >
+          {equation}
+        </span>
+      )}
     </div>
   );
 }
@@ -218,6 +219,7 @@ export function SalvoWorkspace() {
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [batchAngle, setBatchAngle] = useState<AngleId>("default");
   const [viewMode, setViewMode] = useState<"matrix" | "weekly">("matrix");
+  const [sortMode, setSortMode] = useState<"input" | "ranked">("input");
 
   const [rows, setRows] = useState<BatchRowResult[]>([]);
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
@@ -262,6 +264,8 @@ export function SalvoWorkspace() {
 
   const abortRef = useRef<AbortController | null>(null);
   const reangleAbortRef = useRef<AbortController | null>(null);
+  const verdictAbortRef = useRef<AbortController | null>(null);
+  const runIdRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
   const reangleRafRef = useRef<number | null>(null);
   const startedAtRef = useRef<number>(0);
@@ -272,7 +276,6 @@ export function SalvoWorkspace() {
     rowsRef.current = rows;
   }, [rows]);
 
-  // Hydrate health + local-first angle memory on mount
   useEffect(() => {
     fetch("/api/health")
       .then((res) => res.json())
@@ -290,6 +293,7 @@ export function SalvoWorkspace() {
     return () => {
       abortRef.current?.abort();
       reangleAbortRef.current?.abort();
+      verdictAbortRef.current?.abort();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       if (reangleRafRef.current) cancelAnimationFrame(reangleRafRef.current);
     };
@@ -300,10 +304,11 @@ export function SalvoWorkspace() {
     [memoryStore],
   );
 
-  const parsedDomains = useMemo(
-    () => normalizeClientDomainPreview(domainsInput),
+  const domainMeta = useMemo(
+    () => parseDomainListWithMeta(domainsInput, 10),
     [domainsInput],
   );
+  const parsedDomains = domainMeta.domains;
 
   const selectedRow = useMemo(
     () => rows.find((r) => r.id === selectedRowId) ?? rows[0] ?? null,
@@ -324,6 +329,16 @@ export function SalvoWorkspace() {
     }
     return { today, thursday, skip };
   }, [rows, weeklySlots]);
+
+  const displayedRows = useMemo(() => {
+    if (sortMode === "input" || telemetry.running) return rows;
+    return [...rows].sort((a, b) => {
+      const aDone = a.status === "done" ? 1 : 0;
+      const bDone = b.status === "done" ? 1 : 0;
+      if (bDone !== aDone) return bDone - aDone;
+      return b.icpScore - a.icpScore;
+    });
+  }, [rows, sortMode, telemetry.running]);
 
   const stopTimer = useCallback(() => {
     if (rafRef.current) {
@@ -373,10 +388,18 @@ export function SalvoWorkspace() {
       currentOffer: string,
       angle: AngleId,
       localMemoryNote?: string | null,
+      expectedRunId?: number,
     ) => {
       if (currentRows.length === 0) return;
+
+      verdictAbortRef.current?.abort();
+      const controller = new AbortController();
+      verdictAbortRef.current = controller;
+
+      const activeRunId = expectedRunId ?? runIdRef.current;
       setVerdict(buildFallbackVerdict(currentRows, angle));
       setVerdictLoading(true);
+
       try {
         const res = await fetch("/api/verdict", {
           method: "POST",
@@ -387,15 +410,19 @@ export function SalvoWorkspace() {
             rows: currentRows,
             localMemoryNote: localMemoryNote || undefined,
           }),
+          signal: controller.signal,
         });
-        if (res.ok) {
+        if (res.ok && runIdRef.current === activeRunId) {
           const data = (await res.json()) as BatchVerdict;
           setVerdict(data);
         }
-      } catch {
-        // Fallback verdict is already shown cleanly
+      } catch (err) {
+        if ((err as Error).name === "AbortError") return;
+        // Fallback verdict is already displayed cleanly
       } finally {
-        setVerdictLoading(false);
+        if (runIdRef.current === activeRunId) {
+          setVerdictLoading(false);
+        }
       }
     },
     [],
@@ -412,10 +439,10 @@ export function SalvoWorkspace() {
       const effectivePersona = (overrides?.personaText ?? targetPersona).trim();
       const effectiveDomainsText = overrides?.domainsText ?? domainsInput;
       const effectiveAngle = overrides?.angleOverride ?? batchAngle;
-      const domainList = normalizeClientDomainPreview(effectiveDomainsText);
+      const { domains: domainList } = parseDomainListWithMeta(effectiveDomainsText, 10);
 
       if (domainList.length === 0) {
-        setGlobalError("Enter at least 1 valid domain (for example, linear.app).");
+        setGlobalError("Enter at least 1 valid public domain (for example, linear.app).");
         return;
       }
       if (effectiveOffer.length < 10) {
@@ -425,9 +452,11 @@ export function SalvoWorkspace() {
 
       abortRef.current?.abort();
       reangleAbortRef.current?.abort();
+      verdictAbortRef.current?.abort();
       stopTimer();
       stopReangleTimer();
 
+      const thisRunId = ++runIdRef.current;
       const controller = new AbortController();
       abortRef.current = controller;
 
@@ -437,6 +466,7 @@ export function SalvoWorkspace() {
       setAngleSnapshots({});
       setBatchReangling(false);
       setReangleTargetAngle(null);
+      setSortMode("input");
 
       const initialRows: BatchRowResult[] = domainList.map((domain, index) => ({
         id: `${index}-${domain}`,
@@ -528,6 +558,7 @@ export function SalvoWorkspace() {
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
+          if (runIdRef.current !== thisRunId) break;
 
           buffer += decoder.decode(value, { stream: true });
           const blocks = buffer.split("\n\n");
@@ -685,6 +716,7 @@ export function SalvoWorkspace() {
                 usedFallback: Boolean(payload.usedFallback),
               }));
 
+              setSortMode("ranked");
               setMemoryStore((prev) => incrementBatchRunCount(prev));
 
               const snapshot = buildAngleSnapshot(
@@ -696,7 +728,6 @@ export function SalvoWorkspace() {
               );
               setAngleSnapshots({ [effectiveAngle]: snapshot });
 
-              // Focus top-scoring qualified account automatically so inspector shows the sharpest example immediately
               const topQualified = [...rowsRef.current]
                 .filter((r) => r.status === "done" && r.verdict !== "skip")
                 .sort((a, b) => b.icpScore - a.icpScore)[0];
@@ -709,6 +740,7 @@ export function SalvoWorkspace() {
                 effectiveOffer,
                 effectiveAngle,
                 memorySummary.verdictMemoryNote,
+                thisRunId,
               );
             }
           }
@@ -742,6 +774,7 @@ export function SalvoWorkspace() {
     async (targetAngle: AngleId) => {
       if (telemetry.running || batchReangling) return;
 
+      const currentRunId = runIdRef.current;
       const cached = angleSnapshots[targetAngle];
       if (cached) {
         setBatchAngle(targetAngle);
@@ -769,6 +802,7 @@ export function SalvoWorkspace() {
           offer,
           targetAngle,
           memorySummary.verdictMemoryNote,
+          currentRunId,
         );
         return;
       }
@@ -834,6 +868,7 @@ export function SalvoWorkspace() {
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
+          if (runIdRef.current !== currentRunId) break;
 
           buffer += decoder.decode(value, { stream: true });
           const blocks = buffer.split("\n\n");
@@ -914,6 +949,7 @@ export function SalvoWorkspace() {
                 offer,
                 targetAngle,
                 memorySummary.verdictMemoryNote,
+                currentRunId,
               );
             }
           }
@@ -943,12 +979,15 @@ export function SalvoWorkspace() {
   );
 
   const handleStop = () => {
+    runIdRef.current += 1;
     abortRef.current?.abort();
     reangleAbortRef.current?.abort();
+    verdictAbortRef.current?.abort();
     stopTimer();
     stopReangleTimer();
     setTelemetry((prev) => ({ ...prev, running: false }));
     setBatchReangling(false);
+    setVerdictLoading(false);
   };
 
   const applyPreset = (preset: PresetBatch, autoRun: boolean) => {
@@ -978,6 +1017,7 @@ export function SalvoWorkspace() {
     },
   ) => {
     const nextAngle = opts.angle ?? row.angle;
+    const currentRunId = runIdRef.current;
     setReanglingRowId(row.id);
 
     const updateRows = (updater: (prev: BatchRowResult[]) => BatchRowResult[]) => {
@@ -1028,6 +1068,8 @@ export function SalvoWorkspace() {
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
+        if (runIdRef.current !== currentRunId) break;
+
         buffer += decoder.decode(value, { stream: true });
         const blocks = buffer.split("\n\n");
         buffer = blocks.pop() ?? "";
@@ -1089,6 +1131,7 @@ export function SalvoWorkspace() {
             );
           } else if (eventName === "row_done") {
             const resData = payload.result;
+            const resolvedAngle: AngleId = payload.angle || nextAngle;
             updateRows((prev) =>
               prev.map((r) =>
                 r.id === row.id
@@ -1108,7 +1151,7 @@ export function SalvoWorkspace() {
                       followupDay7: resData.followupDay7 || "",
                       linkedinDm: resData.linkedinDm || "",
                       hookSummary: resData.hookSummary,
-                      angle: payload.angle || nextAngle,
+                      angle: resolvedAngle,
                       inferenceMs: payload.inferenceMs ?? 0,
                       ttftMs: payload.ttftMs ?? 0,
                       completionTokens: payload.completionTokens ?? 0,
@@ -1119,11 +1162,29 @@ export function SalvoWorkspace() {
                   : r,
               ),
             );
+
+            // Sync recovered / updated row cleanly into cached angle snapshot so toggling angles never drops it
+            setAngleSnapshots((prev) => {
+              const existing = prev[resolvedAngle];
+              if (!existing) return prev;
+              return {
+                ...prev,
+                [resolvedAngle]: buildAngleSnapshot(
+                  resolvedAngle,
+                  rowsRef.current,
+                  existing.elapsedMs,
+                  existing.tokens,
+                  existing.tokensPerSec,
+                ),
+              };
+            });
+
             void synthesizeVerdict(
               rowsRef.current,
               offer,
               batchAngle,
               memorySummary.verdictMemoryNote,
+              currentRunId,
             );
           } else if (eventName === "row_error") {
             updateRows((prev) =>
@@ -1170,6 +1231,13 @@ export function SalvoWorkspace() {
   }, [runBatch, telemetry.running]);
 
   const doneRows = useMemo(() => rows.filter((r) => r.status === "done"), [rows]);
+  const qualifiedRows = useMemo(
+    () =>
+      doneRows
+        .filter((r) => r.verdict !== "skip")
+        .sort((a, b) => b.icpScore - a.icpScore),
+    [doneRows],
+  );
   const contactCount = useMemo(
     () => doneRows.filter((r) => r.verdict === "contact").length,
     [doneRows],
@@ -1187,16 +1255,33 @@ export function SalvoWorkspace() {
   }, []);
 
   const handleExportCsv = () => {
-    const exportRows =
-      exportFilter === "qualified"
-        ? doneRows.filter((r) => r.verdict !== "skip")
-        : doneRows;
+    const exportRows = exportFilter === "qualified" ? qualifiedRows : doneRows;
     if (exportRows.length === 0) return;
     const csv = buildOutboundCsv(exportRows, weeklySlots);
     triggerCsvDownload(
       csv,
       `salvo-this-weeks-10-${exportFilter}-${new Date().toISOString().slice(0, 10)}.csv`,
     );
+  };
+
+  const handleCopyQualified = () => {
+    if (qualifiedRows.length === 0) return;
+    const text = qualifiedRows
+      .map((r) => {
+        const slot = weeklySlots[r.id] === "today" ? "TODAY (TUE)" : "THURSDAY";
+        return [
+          `=== ${r.companyName} (${r.domain}) · ${r.icpScore}/100 · ${slot} ===`,
+          `Subject: ${r.emailSubject}`,
+          stripSignalMarkers(r.emailBody),
+          r.followupDay3 ? `\n[Day 3 Follow-Up]\n${stripSignalMarkers(r.followupDay3)}` : "",
+          r.followupDay7 ? `\n[Day 7 Follow-Up]\n${stripSignalMarkers(r.followupDay7)}` : "",
+          r.linkedinDm ? `\n[LinkedIn DM]\n${r.linkedinDm}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n");
+      })
+      .join("\n\n");
+    void copyText("copy-all-qualified", text);
   };
 
   const activeModelDisplay =
@@ -1208,8 +1293,8 @@ export function SalvoWorkspace() {
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
-      {/* Slim Header */}
-      <header className="sticky top-0 z-30 border-b border-border bg-canvas/95 backdrop-blur-sm">
+      {/* Slim Header — solid crisp surface, zero glassmorphism */}
+      <header className="sticky top-0 z-30 border-b border-border bg-canvas">
         <div className="mx-auto flex h-14 max-w-[1340px] items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <div className="flex h-7 w-7 items-center justify-center rounded-md bg-ink text-canvas">
@@ -1263,40 +1348,118 @@ export function SalvoWorkspace() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-[1340px] flex-1 flex-col gap-5 px-4 py-6 sm:px-6">
-        {/* Command Input Bar — First screen IS the product */}
-        <section className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_2px_rgba(17,17,16,0.03)] sm:p-5">
-          {/* Top Preset Strip */}
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
-                One-click founder batches
+      <main className="mx-auto flex w-full max-w-[1340px] flex-1 flex-col gap-5 px-4 py-5 sm:px-6">
+        {/* Cold-Visit Above-The-Fold Founder Framing + 1-Click Presets */}
+        {rows.length === 0 && (
+          <section className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_2px_rgba(17,17,16,0.03)] sm:p-5">
+            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+              <div className="max-w-2xl">
+                <h1 className="text-lg font-semibold tracking-tight text-ink sm:text-xl">
+                  You don&apos;t need 500 leads. You need the right 10 this week.
+                </h1>
+                <p className="mt-1 text-xs leading-relaxed text-ink-muted sm:text-sm">
+                  Paste 10 accounts and your offer. Salvo crawls live sites in parallel, tells you which 3 deserve your Tuesday and which to skip, and drafts grounded emails with Day-3/Day-7 follow-ups in ~5 seconds — no Clay budget, no SDR.
+                </p>
+              </div>
+              <span className="shrink-0 font-mono text-[11px] text-ink-subtle">
+                Click a founder preset to run live
               </span>
-              {FOUNDER_PRESETS.map((preset) => {
-                const isSelected = activePresetId === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    disabled={telemetry.running}
-                    onClick={() => applyPreset(preset, true)}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition disabled:opacity-50 ${
-                      isSelected
-                        ? "border-accent-border bg-accent-soft text-accent"
-                        : "border-border bg-canvas text-ink hover:border-border-strong"
-                    }`}
-                  >
-                    <Play className="h-3 w-3 fill-current" />
-                    {preset.name}
-                  </button>
-                );
-              })}
             </div>
 
-            <span className="hidden font-mono text-[11px] text-ink-subtle sm:inline">
-              Cmd + Enter to run
-            </span>
-          </div>
+            {memorySummary.hasData && memorySummary.bannerText && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent-border bg-accent-soft/50 px-3.5 py-2 text-xs text-ink">
+                <div className="flex items-center gap-2">
+                  <History className="h-3.5 w-3.5 shrink-0 text-accent" />
+                  <span>{memorySummary.bannerText}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClearMemory}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 font-mono text-[10px] text-ink-muted hover:text-ink"
+                >
+                  <Trash2 className="h-2.5 w-2.5" />
+                  Clear
+                </button>
+              </div>
+            )}
+
+            <div className="mt-4 grid gap-3 md:grid-cols-2">
+              {FOUNDER_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyPreset(preset, true)}
+                  className="group flex cursor-pointer flex-col items-start rounded-xl border border-border bg-canvas p-3.5 text-left transition hover:border-ink"
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-accent">
+                      {preset.tag}
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-muted group-hover:text-ink">
+                      Run 10 live
+                      <ArrowUpRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    </span>
+                  </div>
+                  <div className="mt-1 text-sm font-semibold text-ink">
+                    {preset.name}
+                  </div>
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    {preset.situation}
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {preset.domains.slice(0, 5).map((d) => (
+                      <span
+                        key={d}
+                        className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted"
+                      >
+                        {d}
+                      </span>
+                    ))}
+                    <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-subtle">
+                      +{preset.domains.length - 5} more
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Command Input Bar */}
+        <section className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_2px_rgba(17,17,16,0.03)] sm:p-5">
+          {/* Compact Preset Strip (shown once a batch has started so user can swap presets in 1 click) */}
+          {rows.length > 0 && (
+            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+                  Switch preset
+                </span>
+                {FOUNDER_PRESETS.map((preset) => {
+                  const isSelected = activePresetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={telemetry.running}
+                      onClick={() => applyPreset(preset, true)}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition disabled:opacity-50 ${
+                        isSelected
+                          ? "border-accent-border bg-accent-soft text-accent"
+                          : "border-border bg-canvas text-ink hover:border-border-strong"
+                      }`}
+                    >
+                      <Play className="h-3 w-3 fill-current" />
+                      {preset.name}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className="hidden font-mono text-[11px] text-ink-subtle sm:inline">
+                Cmd + Enter to run
+              </span>
+            </div>
+          )}
 
           <div className="grid gap-4 lg:grid-cols-12">
             {/* Left: Offer + Buyer + Starting Angle */}
@@ -1310,11 +1473,11 @@ export function SalvoWorkspace() {
                 </label>
                 <textarea
                   id="offer-input"
-                  rows={3}
+                  rows={2}
                   value={offer}
                   onChange={(e) => setOffer(e.target.value)}
                   placeholder="What are you selling this week, who is it built for, and what concrete problem does it fix?"
-                  className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2.5 text-sm leading-relaxed text-ink outline-none transition placeholder:text-ink-subtle focus:border-ink"
+                  className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-sm leading-relaxed text-ink outline-none transition placeholder:text-ink-subtle focus:border-ink"
                 />
               </div>
 
@@ -1371,30 +1534,35 @@ export function SalvoWorkspace() {
 
             {/* Right: This Week's 10 Domains */}
             <div className="flex flex-col lg:col-span-5">
-              <div className="mb-1.5 flex items-center justify-between">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
                 <label
                   htmlFor="domains-input"
                   className="text-xs font-semibold uppercase tracking-wider text-ink-muted"
                 >
                   This Week&apos;s 10 Accounts
                 </label>
-                <span className="font-mono text-[11px] tabular-nums text-ink-subtle">
-                  {parsedDomains.length} / 10
-                </span>
+                <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
+                  {domainMeta.overflowCount > 0 && (
+                    <span className="text-amber-700">
+                      +{domainMeta.overflowCount} trimmed (max 10)
+                    </span>
+                  )}
+                  <span className="text-ink-subtle">{parsedDomains.length} / 10</span>
+                </div>
               </div>
               <textarea
                 id="domains-input"
-                rows={5}
+                rows={4}
                 value={domainsInput}
                 onChange={(e) => setDomainsInput(e.target.value)}
-                placeholder={"bonfe.com\nchristophersplumbing.com\ncooperclimatecontrol.com\nroto-rooter.com"}
-                className="flex-1 resize-none rounded-lg border border-border bg-canvas px-3 py-2.5 font-mono text-xs leading-relaxed text-ink outline-none transition placeholder:text-ink-subtle focus:border-ink"
+                placeholder={"applewoodfixit.com\nchristophersplumbing.com\ncooperclimatecontrol.com\nroto-rooter.com"}
+                className="flex-1 resize-none rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-xs leading-relaxed text-ink outline-none transition placeholder:text-ink-subtle focus:border-ink"
               />
             </div>
           </div>
 
           {/* Action Row */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5">
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
             <div className="text-xs text-ink-muted">
               Replaces 15 open tabs, spreadsheets, ChatGPT, and skipped research — judged, grounded, and drafted with Day-3/Day-7 follow-ups in ~5s.
             </div>
@@ -1543,116 +1711,82 @@ export function SalvoWorkspace() {
           />
         )}
 
-        {/* Empty Teaching State — Founder-Led Sales Framing */}
-        {rows.length === 0 ? (
-          <section className="rounded-xl border border-dashed border-border-strong bg-surface p-6 sm:p-8">
-            <div className="max-w-2xl">
-              <h1 className="text-lg font-semibold tracking-tight text-ink">
-                You don&apos;t need 500 leads. You need the right 10 this week.
-              </h1>
-              <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
-                Salvo is the outbound researcher for founders who sell it themselves — pick 10 accounts, see which 3 deserve your Tuesday and which to skip, with live-site proof and Day-3/Day-7 follow-ups drafted in ~5 seconds. No Clay budget, no SDR.
-              </p>
-            </div>
-
-            {memorySummary.hasData && memorySummary.bannerText && (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent-border bg-accent-soft/50 px-3.5 py-2.5 text-xs text-ink">
-                <div className="flex items-center gap-2">
-                  <History className="h-3.5 w-3.5 shrink-0 text-accent" />
-                  <span>{memorySummary.bannerText}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleClearMemory}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 font-mono text-[10px] text-ink-muted hover:text-ink"
-                >
-                  <Trash2 className="h-2.5 w-2.5" />
-                  Clear
-                </button>
-              </div>
-            )}
-
-            <div className="mt-5 grid gap-3 md:grid-cols-2">
-              {FOUNDER_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => applyPreset(preset, true)}
-                  className="group flex cursor-pointer flex-col items-start rounded-xl border border-border bg-canvas p-4 text-left transition hover:border-ink"
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-accent">
-                      {preset.tag}
-                    </span>
-                    <ArrowUpRight className="h-4 w-4 text-ink-subtle transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink" />
-                  </div>
-                  <div className="mt-1.5 text-sm font-semibold text-ink">
-                    {preset.name}
-                  </div>
-                  <p className="mt-0.5 text-xs font-medium text-ink/80">
-                    {preset.situation}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                    {preset.summary}
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {preset.domains.slice(0, 5).map((d) => (
-                      <span
-                        key={d}
-                        className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted"
-                      >
-                        {d}
-                      </span>
-                    ))}
-                    <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-subtle">
-                      +{preset.domains.length - 5} more
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </section>
-        ) : (
-          /* Main Split Workspace: Matrix OR Weekly Rhythm + Account Inspector */
+        {/* Main Split Workspace: Matrix OR Weekly Rhythm + Account Inspector */}
+        {rows.length > 0 && (
           <section className="grid gap-5 lg:grid-cols-12">
             {/* Left: Matrix / Weekly Rhythm Switcher */}
             <div className="flex flex-col gap-3 lg:col-span-7">
-              {/* View Mode + Export Bar */}
+              {/* View Mode + Sort + Export Bar */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3.5 py-2.5">
-                <div className="inline-flex rounded-lg border border-border bg-canvas p-0.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("matrix")}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
-                      viewMode === "matrix"
-                        ? "bg-surface text-ink shadow-xs"
-                        : "text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    <LayoutList className="h-3.5 w-3.5" />
-                    Account Matrix ({rows.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("weekly")}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
-                      viewMode === "weekly"
-                        ? "bg-surface text-ink shadow-xs"
-                        : "text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    <Calendar className="h-3.5 w-3.5" />
-                    This Week&apos;s Plan
-                    {doneRows.length > 0 && (
-                      <span className="font-mono text-[10px] text-ink-subtle">
-                        ({weeklyCounts.today}/{weeklyCounts.thursday}/{weeklyCounts.skip})
-                      </span>
-                    )}
-                  </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-lg border border-border bg-canvas p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("matrix")}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
+                        viewMode === "matrix"
+                          ? "bg-surface text-ink shadow-xs"
+                          : "text-ink-muted hover:text-ink"
+                      }`}
+                    >
+                      <LayoutList className="h-3.5 w-3.5" />
+                      Matrix ({rows.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("weekly")}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
+                        viewMode === "weekly"
+                          ? "bg-surface text-ink shadow-xs"
+                          : "text-ink-muted hover:text-ink"
+                      }`}
+                    >
+                      <Calendar className="h-3.5 w-3.5" />
+                      This Week&apos;s Plan
+                      {doneRows.length > 0 && (
+                        <span className="font-mono text-[10px] text-ink-subtle">
+                          ({weeklyCounts.today}/{weeklyCounts.thursday}/{weeklyCounts.skip})
+                        </span>
+                      )}
+                    </button>
+                  </div>
+
+                  {viewMode === "matrix" && doneRows.length > 1 && !telemetry.running && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSortMode((prev) => (prev === "ranked" ? "input" : "ranked"))
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[11px] text-ink-muted hover:border-ink hover:text-ink"
+                    >
+                      <ArrowDownWideNarrow className="h-3 w-3" />
+                      {sortMode === "ranked" ? "By Fit" : "Input Order"}
+                    </button>
+                  )}
                 </div>
 
                 {doneRows.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {qualifiedRows.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleCopyQualified}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 text-xs font-medium text-ink-muted hover:border-ink hover:text-ink"
+                      >
+                        {copiedKey === "copy-all-qualified" ? (
+                          <>
+                            <Check className="h-3 w-3 text-emerald-600" />
+                            Copied {qualifiedRows.length}
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            Copy Qualified
+                          </>
+                        )}
+                      </button>
+                    )}
+
                     <div className="inline-flex rounded-md border border-border bg-canvas p-0.5 text-[11px]">
                       <button
                         type="button"
@@ -1663,7 +1797,7 @@ export function SalvoWorkspace() {
                             : "text-ink-subtle hover:text-ink"
                         }`}
                       >
-                        Exclude Skips
+                        No Skips
                       </button>
                       <button
                         type="button"
@@ -1674,7 +1808,7 @@ export function SalvoWorkspace() {
                             : "text-ink-subtle hover:text-ink"
                         }`}
                       >
-                        All ({doneRows.length})
+                        All
                       </button>
                     </div>
 
@@ -1702,12 +1836,15 @@ export function SalvoWorkspace() {
               ) : (
                 <div className="overflow-hidden rounded-xl border border-border bg-surface">
                   <div className="divide-y divide-border">
-                    {rows.map((row) => {
+                    {displayedRows.map((row) => {
                       const isSelected = selectedRow?.id === row.id;
                       const topSignal = row.signals[0];
                       const slot = weeklySlots[row.id];
                       const outcome =
                         memoryStore.outcomes[row.domain.toLowerCase()]?.status ?? "none";
+                      const scoreEq = row.scoreBreakdown
+                        ? `${row.scoreBreakdown.segmentFit.score}+${row.scoreBreakdown.budgetSignal.score}+${row.scoreBreakdown.timingSignal.score}+${row.scoreBreakdown.reachability.score}`
+                        : undefined;
 
                       return (
                         <div
@@ -1748,12 +1885,12 @@ export function SalvoWorkspace() {
                                   <>
                                     <VerdictBadge verdict={row.verdict} />
                                     {slot === "today" && (
-                                      <span className="rounded bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-emerald-800 border border-emerald-200/80">
+                                      <span className="rounded border border-emerald-200/80 bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-emerald-800">
                                         Tue
                                       </span>
                                     )}
                                     {slot === "thursday" && (
-                                      <span className="rounded bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-muted border border-border">
+                                      <span className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
                                         Thu
                                       </span>
                                     )}
@@ -1834,7 +1971,11 @@ export function SalvoWorkspace() {
                             <div className="flex shrink-0 flex-col items-end gap-1">
                               {row.status === "done" ? (
                                 <>
-                                  <ScorePill score={row.icpScore} verdict={row.verdict} />
+                                  <ScorePill
+                                    score={row.icpScore}
+                                    verdict={row.verdict}
+                                    equation={scoreEq}
+                                  />
                                   <span className="font-mono text-[10px] tabular-nums text-ink-subtle">
                                     {(row.inferenceMs / 1000).toFixed(2)}s ·{" "}
                                     {Math.round(row.tokensPerSec)} tok/s
@@ -1912,7 +2053,7 @@ export function SalvoWorkspace() {
                       </p>
                     )}
 
-                    {/* Local-First Founder Outcome Tracking (feeds Angle Memory) */}
+                    {/* Local-First Founder Outcome Tracking */}
                     {selectedRow.status === "done" && selectedRow.verdict !== "skip" && (
                       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
@@ -2033,7 +2174,6 @@ export function SalvoWorkspace() {
                     selectedRow.status === "crawling" ||
                     selectedRow.status === "queued") && (
                     <div className="flex flex-1 flex-col gap-4 p-4">
-                      {/* Stage 2: Explainable Score Breakdown */}
                       {selectedRow.scoreBreakdown && (
                         <ScoreBreakdownPanel
                           key={`score-${selectedRow.id}`}
@@ -2042,7 +2182,6 @@ export function SalvoWorkspace() {
                         />
                       )}
 
-                      {/* Single-Row Quick Angle Switcher */}
                       {selectedRow.status === "done" && (
                         <div>
                           <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
@@ -2081,7 +2220,6 @@ export function SalvoWorkspace() {
                         </div>
                       )}
 
-                      {/* Stage 3 + 4: 3-Touch Email (Email 1 / Day 3 / Day 7) + Interactive Evidence Chain */}
                       <EvidenceEmailPanel
                         key={`evidence-${selectedRow.id}`}
                         rowId={selectedRow.id}
@@ -2096,7 +2234,6 @@ export function SalvoWorkspace() {
                         onCopyText={(key, clean) => void copyText(key, clean)}
                       />
 
-                      {/* Stage 4 (E): Reply-Likelihood Honesty Checklist */}
                       {selectedRow.status === "done" && (
                         <HonestyChecklist
                           emailBody={selectedRow.emailBody}
@@ -2107,7 +2244,6 @@ export function SalvoWorkspace() {
                         />
                       )}
 
-                      {/* LinkedIn DM */}
                       <div className="rounded-lg border border-border bg-surface p-3.5">
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
