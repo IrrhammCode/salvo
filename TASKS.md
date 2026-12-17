@@ -22,7 +22,8 @@
 
 ## Phase 2 · Market-Ready Product Experience (Landing → Login → Sidebar Dashboard)
 
-- [ ] **T02 — Editorial Landing Page (`/`) Clarity & Impact Upgrade**
+- [x] **T02 — Editorial Landing Page (`/`) Clarity & Impact Upgrade**
+  - Evidence: added Before/After comparison band (5 paired rows) + fixed score-equation wrap; typecheck/build/test 9/9/taste PASS; Chromium 1440×900, 1280×800, 375×812: 0 console errors, 0 horizontal overflow, hero above fold at 1280×800.
   - Goal: A solo founder or judge landing on `/` understands Salvo's entire value in **<5 seconds** and feels genuine startup craft (Linear/Resend restraint on warm alabaster).
   - Verify & elevate:
     - Slim, crisp header: Salvo mark · `How it works` · `Demo accounts` · `Sign in` (`/login`) · Vermilion **`Open Demo App →`** (`/app`).

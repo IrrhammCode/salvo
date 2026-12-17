@@ -4,13 +4,43 @@ import {
   ArrowUpRight,
   Ban,
   CalendarDays,
+  Check,
   CheckCircle2,
   Gauge,
   Mail,
+  Minus,
   MousePointerClick,
   Zap,
 } from "lucide-react";
 import { DemoProfileLauncher } from "@/components/DemoProfileLauncher";
+
+const BEFORE_AFTER_ROWS = [
+  {
+    label: "Research",
+    before: "15 tabs open. 2.5 hours of notes for 10 accounts.",
+    after: "~5s live crawl of 10 sites — parallel, 3s cap per domain.",
+  },
+  {
+    label: "Judgment",
+    before: "Everything looks like a lead. No clear first call.",
+    after: "Top 3 Worth Your Tuesday. The rest Skip — with the reason.",
+  },
+  {
+    label: "Proof",
+    before: "Generic hooks you hope will land.",
+    after: "Click any claim to trace it to the live page.",
+  },
+  {
+    label: "Follow-ups",
+    before: "Day 3 and Day 7 slip past a busy week.",
+    after: "3-touch sequence drafted upfront. Skips get none.",
+  },
+  {
+    label: "New angle",
+    before: "Rewrite all 10 emails by hand — 45 minutes.",
+    after: "~2s whole-batch re-angle. Zero re-crawl.",
+  },
+];
 
 const PROOF_POINTS = [
   {
@@ -133,6 +163,94 @@ export default function LandingPage() {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Before vs After */}
+        <section className="border-b border-border bg-canvas">
+          <div className="mx-auto max-w-[1180px] px-4 py-14 sm:px-6">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+              <div>
+                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-ink-subtle">
+                  Before / After
+                </p>
+                <h2 className="mt-2 max-w-2xl text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">
+                  Tuesday morning, before and after Salvo.
+                </h2>
+              </div>
+              <p className="max-w-xs text-xs leading-relaxed text-ink-muted sm:text-right">
+                Same 10 accounts. The difference is judgment and the time it
+                costs you to get it.
+              </p>
+            </div>
+
+            <div className="mt-8 grid gap-3 lg:grid-cols-2">
+              {/* Before */}
+              <article className="rounded-xl border border-border bg-surface-subtle/60 p-5">
+                <div className="flex items-baseline justify-between gap-3 border-b border-border pb-3">
+                  <div>
+                    <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-subtle">
+                      The old way
+                    </div>
+                    <h3 className="mt-1 text-base font-semibold tracking-tight text-ink-muted">
+                      Fifteen tabs, no clear first call.
+                    </h3>
+                  </div>
+                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-subtle">
+                    2.5 hrs · 15 tabs
+                  </span>
+                </div>
+                <ul className="mt-1 divide-y divide-border">
+                  {BEFORE_AFTER_ROWS.map((row) => (
+                    <li key={row.label} className="flex items-start gap-3 py-3">
+                      <Minus className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stone-400" />
+                      <div className="min-w-0">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+                          {row.label}
+                        </div>
+                        <p className="mt-0.5 text-[13px] leading-relaxed text-ink-muted">
+                          {row.before}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+
+              {/* After */}
+              <article className="rounded-xl border border-border-strong bg-surface p-5 shadow-[0_1px_2px_rgba(17,17,16,0.03)]">
+                <div className="flex items-baseline justify-between gap-3 border-b border-border pb-3">
+                  <div>
+                    <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-accent">
+                      With Salvo
+                    </div>
+                    <h3 className="mt-1 text-base font-semibold tracking-tight text-ink">
+                      Ten accounts, ranked and drafted.
+                    </h3>
+                  </div>
+                  <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-ink">
+                    ~5s · 10 judged
+                  </span>
+                </div>
+                <ul className="mt-1 divide-y divide-border">
+                  {BEFORE_AFTER_ROWS.map((row) => (
+                    <li key={row.label} className="flex items-start gap-3 py-3">
+                      <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded bg-accent-soft">
+                        <Check className="h-3 w-3 text-accent" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+                          {row.label}
+                        </div>
+                        <p className="mt-0.5 text-[13px] leading-relaxed text-ink">
+                          {row.after}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </article>
             </div>
           </div>
         </section>
@@ -268,13 +386,16 @@ export default function LandingPage() {
 
                   <div className="mt-auto pt-3">
                     <div className="rounded-md border border-border bg-surface px-3 py-2.5">
-                      <div className="flex items-baseline justify-between gap-2">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
                           Score equation
                         </span>
-                        <span className="font-mono text-sm font-semibold tabular-nums text-ink">
-                          84 = 26 + 22 + 20 + 16
+                        <span className="font-mono text-[10px] text-ink-subtle">
+                          summed in code
                         </span>
+                      </div>
+                      <div className="mt-1 whitespace-nowrap font-mono text-sm font-semibold tabular-nums text-ink">
+                        84 = 26 + 22 + 20 + 16
                       </div>
                       <div className="mt-1.5 grid grid-cols-4 gap-1 font-mono text-[9px] uppercase tracking-wide text-ink-subtle">
                         <span>Segment /30</span>
