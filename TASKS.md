@@ -88,7 +88,8 @@
     - Test bot-block recovery (`goettl.com` + `resend.com`) → verify manual-note recovery works cleanly and syncs to verdict & saved batch.
     - Tune prompts (`src/lib/prompts.ts`) or client state if ANY quality roughness or timing glitch shows up. Commit cleanly.
 
-- [ ] **T09 — Repeatable Automated Chromium E2E & Regression Suite**
+- [x] **T09 — Repeatable Automated Chromium E2E & Regression Suite**
+  - Evidence: added dependency-free `tests/e2e-ui.mjs` (`pnpm test:e2e`, spawns isolated `next start` + headless Chrome/CDP, self-cleans); 11/11 pass covering `/`, `/login`, all 4 `/app` tabs, cold empty states, populated reopen, `[[sig:N]]` click-to-pin, Weekly Plan Contacted logging + reload persistence, profile switch/save-defaults/clear-all-data confirm, Esc modal, 0 overflow at 1440×900/1280×800/375×812 on every route+tab, 0 console/page errors; `pnpm test` 11/11, typecheck/build/taste PASS.
   - Add a repeatable headless Chromium E2E script (`tests/e2e-ui.mjs`, runnable via `pnpm test:e2e`) covering `/`, `/login`, `/app` (all 4 tabs), cold-visit empty states, populated saved-batch reopen, `[[sig:N]]` click-to-pin highlight, Weekly Plan outcome logging & reload persistence, Demo Profile switching & clear-all-data, plus strict assertions for:
     - `0` console errors & `0` uncaught page errors
     - `0` horizontal overflow (`scrollWidth <= clientWidth`) at `1440×900`, `1280×800`, and `375×812` across EVERY route and tab!

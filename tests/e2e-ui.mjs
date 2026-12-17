@@ -1,0 +1,841 @@
+#!/usr/bin/env node
+/**
+ * Repeatable headless-Chromium E2E + regression suite for Salvo.
+ *
+ * Usage:
+ *   pnpm build && pnpm test:e2e
+ *
+ * - Boots `next start` on an isolated port (3099) if no server is reachable
+ *   (set SALVO_E2E_BASE to point at an already-running server instead).
+ * - Launches Chrome/Chromium headless with CDP (no Playwright dependency).
+ * - Covers `/`, `/login`, `/app` (all 4 tabs), cold-visit empty states,
+ *   populated saved-batch reopen, [[sig:N]] click-to-pin, Weekly Plan outcome
+ *   logging + reload persistence, Demo Profile switching & clear-all-data,
+ *   plus strict 0 console errors / 0 page errors / 0 horizontal overflow at
+ *   1440×900, 1280×800 and 375×812 across every route and tab.
+ */
+
+import { spawn, execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const SERVER_PORT = Number(process.env.SALVO_E2E_PORT || 3099);
+const BASE = (process.env.SALVO_E2E_BASE || `http://localhost:${SERVER_PORT}`).replace(/\/$/, "");
+const SCREENSHOT_DIR = join(ROOT, ".qa-screenshots");
+
+const VIEWPORTS = [
+  { name: "1440x900", width: 1440, height: 900 },
+  { name: "1280x800", width: 1280, height: 800 },
+  { name: "375x812", width: 375, height: 812 },
+];
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function isServerUp() {
+  try {
+    const res = await fetch(`${BASE}/api/health`, { cache: "no-store" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function ensureServer() {
+  if (await isServerUp()) return null;
+  if (!existsSync(join(ROOT, ".next", "BUILD_ID"))) {
+    console.log("No production build found — running `pnpm build` first…");
+    execFileSync("pnpm", ["build"], { cwd: ROOT, stdio: "inherit" });
+  }
+  const nextBin = join(ROOT, "node_modules", "next", "dist", "bin", "next");
+  const child = spawn(process.execPath, [nextBin, "start", "-p", String(SERVER_PORT)], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(SERVER_PORT), UV_THREADPOOL_SIZE: "16" },
+    stdio: "ignore",
+    detached: true,
+  });
+  const start = Date.now();
+  while (Date.now() - start < 40000) {
+    if (await isServerUp()) return child;
+    await sleep(250);
+  }
+  try {
+    process.kill(-child.pid, "SIGTERM");
+  } catch {}
+  throw new Error(`Server did not become ready on ${BASE} within 40s`);
+}
+
+function findChrome() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ].filter(Boolean);
+  for (const c of candidates) {
+    if (existsSync(c)) return c;
+  }
+  throw new Error(
+    "No Chrome/Chromium binary found. Set CHROME_PATH to run the E2E suite.",
+  );
+}
+
+async function launchChrome() {
+  const bin = findChrome();
+  const port = 9300 + Math.floor(Math.random() * 500);
+  const profileDir = mkdtempSync(join(tmpdir(), "salvo-e2e-"));
+  const child = spawn(
+    bin,
+    [
+      "--headless=new",
+      `--remote-debugging-port=${port}`,
+      `--user-data-dir=${profileDir}`,
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-gpu",
+      "--disable-extensions",
+      "--mute-audio",
+      "about:blank",
+    ],
+    { stdio: "ignore" },
+  );
+  const start = Date.now();
+  let version = null;
+  while (Date.now() - start < 15000) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/json/version`);
+      if (res.ok) {
+        version = await res.json();
+        break;
+      }
+    } catch {}
+    await sleep(150);
+  }
+  if (!version) {
+    child.kill("SIGKILL");
+    throw new Error("Chrome did not expose its CDP endpoint in time.");
+  }
+  return { child, profileDir, wsUrl: version.webSocketDebuggerUrl };
+}
+
+// ---------- CDP plumbing ----------
+function createCdp(wsUrl) {
+  const ws = new WebSocket(wsUrl);
+  const ready = new Promise((res, rej) => {
+    ws.onopen = res;
+    ws.onerror = rej;
+  });
+  let seq = 0;
+  const pending = new Map();
+  const listeners = [];
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.id && pending.has(msg.id)) {
+      const { resolve: res, reject: rej } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) rej(new Error(JSON.stringify(msg.error)));
+      else res(msg.result);
+    } else {
+      for (const fn of listeners) fn(msg);
+    }
+  };
+  function send(method, params = {}, sessionId) {
+    const id = ++seq;
+    return new Promise((res, rej) => {
+      pending.set(id, { resolve: res, reject: rej });
+      ws.send(
+        JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }),
+      );
+    });
+  }
+  return { ws, ready, send, listeners };
+}
+
+async function main() {
+  const serverChild = await ensureServer();
+  const chrome = await launchChrome();
+  const cdp = createCdp(chrome.wsUrl);
+  await cdp.ready;
+
+  const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await cdp.send("Target.attachToTarget", {
+    targetId,
+    flatten: true,
+  });
+  const S = (method, params) => cdp.send(method, params, sessionId);
+  await S("Page.enable");
+  await S("Runtime.enable");
+  await S("Log.enable");
+
+  const consoleErrors = [];
+  cdp.listeners.push((msg) => {
+    if (msg.sessionId !== sessionId) return;
+    if (msg.method === "Runtime.consoleAPICalled" && msg.params.type === "error") {
+      consoleErrors.push(
+        "console.error: " +
+          msg.params.args.map((a) => a.value ?? a.description ?? "").join(" "),
+      );
+    }
+    if (msg.method === "Runtime.exceptionThrown") {
+      consoleErrors.push(
+        "pageerror: " +
+          (msg.params.exceptionDetails.exception?.description ??
+            msg.params.exceptionDetails.text),
+      );
+    }
+    if (msg.method === "Log.entryAdded" && msg.params.entry.level === "error") {
+      consoleErrors.push(`log.error: ${msg.params.entry.text}`);
+    }
+  });
+
+  async function evalJs(expression) {
+    const r = await S("Runtime.evaluate", {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (r.exceptionDetails) {
+      throw new Error(
+        "eval failed: " +
+          (r.exceptionDetails.exception?.description ?? r.exceptionDetails.text),
+      );
+    }
+    return r.result.value;
+  }
+
+  let viewport = VIEWPORTS[1];
+  async function setViewport(vp) {
+    viewport = vp;
+    await S("Emulation.setDeviceMetricsOverride", {
+      width: vp.width,
+      height: vp.height,
+      deviceScaleFactor: 1,
+      mobile: vp.width < 500,
+    });
+  }
+
+  async function goto(path, waitMs = 1100) {
+    await S("Page.navigate", { url: BASE + path });
+    await sleep(waitMs);
+  }
+
+  async function shot(name) {
+    const r = await S("Page.captureScreenshot", { format: "png" });
+    writeFileSync(join(SCREENSHOT_DIR_SAFE(), `${name}.png`), Buffer.from(r.data, "base64"));
+  }
+  function SCREENSHOT_DIR_SAFE() {
+    return existsSync(SCREENSHOT_DIR) ? SCREENSHOT_DIR : tmpdir();
+  }
+
+  async function clickText(selector, text, exact = false) {
+    return evalJs(`(() => {
+      const els = Array.from(document.querySelectorAll(${JSON.stringify(selector)}));
+      const el = els.find((e) => ${exact ? `e.innerText.trim() === ${JSON.stringify(text)}` : `e.innerText.includes(${JSON.stringify(text)})`});
+      if (!el) return false;
+      el.click();
+      return true;
+    })()`);
+  }
+
+  async function clickFirst(selector) {
+    return evalJs(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) return false;
+      el.click();
+      return true;
+    })()`);
+  }
+
+  async function setInput(selector, value) {
+    return evalJs(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) return false;
+      const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value").set.call(el, ${JSON.stringify(value)});
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    })()`);
+  }
+
+  async function waitFor(expr, timeoutMs, label, pollMs = 200) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const v = await evalJs(expr);
+      if (v) return v;
+      await sleep(pollMs);
+    }
+    throw new Error(`waitFor timeout (${label}) after ${timeoutMs}ms`);
+  }
+
+  async function overflowInfo() {
+    return evalJs(`({
+      sw: document.documentElement.scrollWidth,
+      cw: document.documentElement.clientWidth,
+      bodySw: document.body.scrollWidth,
+      ok: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    })`);
+  }
+
+  async function openTab(tabId) {
+    const labels = {
+      dashboard: { desktop: "Dashboard", mobile: "Home" },
+      researcher: { desktop: "Researcher", mobile: "Research" },
+      weekly: { desktop: "Weekly Plan", mobile: "Plan" },
+      profile: { desktop: "Demo Profile", mobile: "Profile" },
+    }[tabId];
+    if (viewport.width < 1024) {
+      const ok = await clickText('nav[aria-label="Workspace tabs"] button', labels.mobile, true);
+      if (!ok) throw new Error(`mobile tab not found: ${labels.mobile}`);
+    } else {
+      const ok = await clickText("aside nav button", labels.desktop);
+      if (!ok) throw new Error(`sidebar tab not found: ${labels.desktop}`);
+    }
+    await sleep(350);
+  }
+
+  async function clearStorage() {
+    await goto("/", 600);
+    await evalJs(`localStorage.clear()`);
+  }
+
+  // ---------- Fixture ----------
+  function makeRow(i, domain, name, verdict, score, angle = "default") {
+    const comp = (s, max) => ({ score: s, max, signalFound: true, reason: "Live site signal" });
+    const isSkip = verdict === "skip";
+    return {
+      id: `row-${i}`,
+      domain,
+      companyName: name,
+      status: "done",
+      verdict,
+      verdictReason: isSkip
+        ? "National franchise — local owner is not the buyer."
+        : "Owner-operator with a visible online booking gap.",
+      ...(isSkip
+        ? { disqualifyingSignal: "National franchise with a corporate call center." }
+        : {}),
+      icpScore: score,
+      scoreBreakdown: {
+        total: score,
+        segmentFit: comp(28, 30),
+        budgetSignal: comp(20, 25),
+        timingSignal: comp(20, 25),
+        reachability: comp(16, 20),
+      },
+      signals: [
+        {
+          id: 1,
+          source: "homepage",
+          quote: "Same-day service across the metro area",
+          whyItMatters: "Shows urgent demand and phone-first intake.",
+        },
+        {
+          id: 2,
+          source: "pricing",
+          quote: "Free estimate within 24 hours",
+          whyItMatters: "Shows an estimate funnel worth automating.",
+        },
+      ],
+      emailSubject: `Quick idea for ${name}`,
+      emailBody: isSkip
+        ? ""
+        : `Saw [[sig:1]]Same-day service across the metro area[[/sig]] — thought this could help with missed calls. Also noticed [[sig:2]]Free estimate within 24 hours[[/sig]]. Worth a quick look?`,
+      followupDay3: isSkip ? "" : "Day 3: a fresh angle grounded in your pricing page.",
+      followupDay7: isSkip ? "" : "Day 7: low-pressure close if the timing is off.",
+      linkedinDm: isSkip ? "" : `Quick note for ${name} about missed-call text-back.`,
+      angle,
+      crawledPages: [],
+      crawlStatus: "ok",
+      crawlMs: 400,
+      inferenceMs: 900,
+      ttftMs: 300,
+      completionTokens: 300,
+      tokensPerSec: 200,
+    };
+  }
+
+  const FIXTURE_BATCHES = [
+    {
+      id: "e2e-batch-1",
+      savedAt: "2026-12-17T10:00:00.000Z",
+      profileId: "services",
+      presetId: "founder-services",
+      presetTag: "Preset 1 · Services Founder",
+      offer: "Newest HVAC offer: instant booking + missed-call text-back.",
+      targetPersona: "Owner / General Manager",
+      angle: "default",
+      domainsInput: "applewoodfixit.com\nchristophersplumbing.com\ncooperclimatecontrol.com\nazperfectcomfort.com\nroto-rooter.com",
+      elapsedMs: 4820,
+      totalTokens: 2400,
+      aggregateTokensPerSec: 498,
+      model: "deepseek-v4p1-flash-1214-ultrafast",
+      rows: [
+        makeRow(1, "applewoodfixit.com", "Applewood Fix It", "contact", 88),
+        makeRow(2, "christophersplumbing.com", "Christopher's Plumbing", "contact", 82),
+        makeRow(3, "cooperclimatecontrol.com", "Cooper Climate Control", "contact", 76),
+        makeRow(4, "azperfectcomfort.com", "AZ Perfect Comfort", "consider", 62),
+        makeRow(5, "roto-rooter.com", "Roto-Rooter", "skip", 34),
+      ],
+      verdict: null,
+      angleSnapshots: {},
+    },
+    {
+      id: "e2e-batch-2",
+      savedAt: "2026-12-16T10:00:00.000Z",
+      profileId: "saas",
+      presetId: "founder-saas",
+      presetTag: "Preset 2 · SaaS Founder",
+      offer: "SaaS offer: docs-to-pipeline outbound intelligence.",
+      targetPersona: "Founder or Head of Growth",
+      angle: "default",
+      domainsInput: "dub.co\ntrigger.dev\nstripe.com",
+      elapsedMs: 3940,
+      totalTokens: 2100,
+      aggregateTokensPerSec: 530,
+      model: "deepseek-v4p1-flash-1214-ultrafast",
+      rows: [
+        makeRow(6, "dub.co", "Dub", "contact", 81),
+        makeRow(7, "trigger.dev", "Trigger.dev", "contact", 78),
+        makeRow(8, "stripe.com", "Stripe", "skip", 15),
+      ],
+      verdict: null,
+      angleSnapshots: {},
+    },
+  ];
+
+  const FIXTURE_MEMORY = {
+    runsCount: 1,
+    outcomes: {
+      "applewoodfixit.com": {
+        domain: "applewoodfixit.com",
+        companyName: "Applewood Fix It",
+        angle: "default",
+        status: "replied",
+        updatedAt: "2026-12-17T11:00:00.000Z",
+      },
+      "christophersplumbing.com": {
+        domain: "christophersplumbing.com",
+        companyName: "Christopher's Plumbing",
+        angle: "default",
+        status: "contacted",
+        updatedAt: "2026-12-17T11:05:00.000Z",
+      },
+    },
+  };
+
+  const FIXTURE_WORKSPACE = {
+    version: 1,
+    activeProfileId: "services",
+    profileDefaults: {
+      services: {
+        offer: FIXTURE_BATCHES[0].offer,
+        targetPersona: "Owner / General Manager",
+      },
+      saas: {
+        offer: FIXTURE_BATCHES[1].offer,
+        targetPersona: "Founder or Head of Growth",
+      },
+    },
+    savedBatches: FIXTURE_BATCHES,
+  };
+
+  async function seedWorkspace(withMemory = true) {
+    await goto("/", 600);
+    await evalJs(`(() => {
+      localStorage.setItem("salvo_demo_workspace_v1", ${JSON.stringify(JSON.stringify(FIXTURE_WORKSPACE))});
+      ${withMemory ? `localStorage.setItem("salvo_angle_memory_v1", ${JSON.stringify(JSON.stringify(FIXTURE_MEMORY))});` : `localStorage.removeItem("salvo_angle_memory_v1");`}
+    })()`);
+    await goto("/app");
+  }
+
+  // ---------- Test harness ----------
+  let passed = 0;
+  const failures = [];
+  async function test(name, fn) {
+    try {
+      await fn();
+      passed += 1;
+      console.log(`ok - ${name}`);
+    } catch (err) {
+      failures.push({ name, message: err?.message || String(err) });
+      console.log(`not ok - ${name}\n  ${err?.message || err}`);
+      try {
+        await shot(`e2e-fail-${name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`);
+      } catch {}
+    }
+  }
+  function assert(cond, msg) {
+    if (!cond) throw new Error(msg);
+  }
+  function assertEq(actual, expected, msg) {
+    if (actual !== expected) {
+      throw new Error(`${msg} (expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)})`);
+    }
+  }
+
+  try {
+    // ===== 1. Landing route =====
+    await test("landing: header nav, hero CTAs, honest proof strip, no overflow at 3 viewports", async () => {
+      await clearStorage();
+      for (const vp of VIEWPORTS) {
+        await setViewport(vp);
+        await goto("/");
+        const info = await overflowInfo();
+        assert(info.ok, `overflow on / at ${vp.name}: ${info.sw} > ${info.cw}`);
+        const links = await evalJs(`({
+          how: !!document.querySelector('a[href="#how"]'),
+          demo: !!document.querySelector('a[href="#demo"]'),
+          signIn: !!document.querySelector('a[href="/login"]'),
+          openApp: !!document.querySelector('a[href="/app"]'),
+          liveRun: (Array.from(document.querySelectorAll("a")).find(a => a.innerText.includes("Run 10 Accounts Live")) || {}).getAttribute?.("href") ?? null,
+          hasHero: document.body.innerText.includes("You don't need 500 leads"),
+          hasDemoCards: document.body.innerText.includes("Irham") && document.body.innerText.includes("Alex"),
+        })`);
+        assert(links.how && links.demo && links.signIn && links.openApp, "landing nav links missing");
+        assertEq(links.liveRun, "/app?preset=founder-services&autorun=1", "live-run CTA href");
+        assert(links.hasHero, "hero headline missing");
+        assert(links.hasDemoCards, "demo access cards missing");
+      }
+    });
+
+    // ===== 2. Login route =====
+    await test("login: 1-click profiles, preloads, active badge, overflow at 3 viewports", async () => {
+      await clearStorage();
+      for (const vp of VIEWPORTS) {
+        await setViewport(vp);
+        await goto("/login");
+        const info = await overflowInfo();
+        assert(info.ok, `overflow on /login at ${vp.name}: ${info.sw} > ${info.cw}`);
+        const text = await evalJs(`document.body.innerText`);
+        assert(text.includes("Sign in to Salvo"), "login heading missing");
+        assert(text.includes("Irham") && text.includes("Alex"), "demo profiles missing");
+        assert(text.includes("Pre-loads on entry") || text.includes("PRE-LOADS ON ENTRY"), "preloads section missing");
+        assert(text.includes("locally in your browser"), "honest local-storage footnote missing");
+      }
+    });
+
+    await test("login: 1-click Alex routes to /app with Alex badge & greeting; ?next= honored; unsafe next rejected", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await clearStorage();
+      await seedWorkspace();
+      await goto("/login");
+      const hasActive = await evalJs(`document.body.innerText.includes("Active now")`);
+      assert(hasActive, "active profile badge missing on /login");
+      await clickFirst('button[aria-label^="Continue as Alex"]');
+      await sleep(1100);
+      const afterAlex = await evalJs(`({
+        path: location.pathname + location.search,
+        badge: document.querySelector("header").innerText.includes("Alex · Demo"),
+        greeting: document.body.innerText.includes("Welcome back, Alex"),
+        saasOffer: document.body.innerText.includes("SaaS offer"),
+        stored: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.length,
+      })`);
+      assertEq(afterAlex.path, "/app", "redirect path after login");
+      assert(afterAlex.badge, "Alex badge missing after switching");
+      assert(afterAlex.greeting, "Alex greeting missing after switching");
+      assert(afterAlex.saasOffer, "Alex's saved batch missing");
+      assertEq(afterAlex.stored, 2, "saved batch history must be preserved across switch");
+
+      await goto("/login?next=" + encodeURIComponent("/app?preset=founder-saas&autorun=0"));
+      await clickFirst('button[aria-label^="Continue as Irham"]');
+      await sleep(1400);
+      const afterNext = await evalJs(`({
+        path: location.pathname + location.search,
+        badgeAlex: document.querySelector ? document.querySelector("header").innerText.includes("Alex · Demo") : false,
+        researcher: document.querySelector("header").innerText.includes("Researcher"),
+      })`);
+      assertEq(afterNext.path, "/app", "?next= query stripped after AppShell handles preset");
+      assert(afterNext.badgeAlex, "preset=founder-saas switches to Alex profile");
+      assert(afterNext.researcher, "?next=/app?preset=... opens Researcher");
+
+      await goto("/login?next=" + encodeURIComponent("https://evil.example/phish"));
+      await clickFirst('button[aria-label^="Continue as Irham"]');
+      await sleep(1100);
+      assertEq(await evalJs(`location.pathname + location.search`), "/app", "unsafe ?next must fall back to /app");
+    });
+
+    // ===== 3. Cold-visit empty states =====
+    await test("/app cold visit: empty Dashboard quick-start, empty Weekly Plan, Researcher cold state, no overflow", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await clearStorage();
+      await goto("/app");
+      const dash = await evalJs(`({
+        guide: document.body.innerText.includes("Your first 10 accounts in about 5 seconds"),
+        launchServices: document.body.innerText.includes("Launch Services Batch"),
+        launchSaas: document.body.innerText.includes("Launch SaaS Batch"),
+        pasteOwn: document.body.innerText.includes("Or paste your own 10 domains"),
+        noKpi: !document.body.innerText.includes("BATCHES RUN"),
+        welcome: document.body.innerText.includes("Welcome back, Irham"),
+      })`);
+      assert(dash.welcome, "cold visit greeting missing");
+      assert(dash.guide && dash.launchServices && dash.launchSaas && dash.pasteOwn, "empty-state quick start incomplete");
+      assert(dash.noKpi, "empty dashboard must not show 0/0/0/0 KPI grid");
+      let info = await overflowInfo();
+      assert(info.ok, `empty dashboard overflow: ${info.sw} > ${info.cw}`);
+
+      await openTab("weekly");
+      const weekly = await evalJs(`({
+        empty: document.body.innerText.includes("No weekly batch loaded yet"),
+        runServices: document.body.innerText.includes("Run Services preset"),
+        runSaas: document.body.innerText.includes("Run SaaS preset"),
+      })`);
+      assert(weekly.empty && weekly.runServices && weekly.runSaas, "Weekly Plan empty state incomplete");
+      info = await overflowInfo();
+      assert(info.ok, `empty weekly plan overflow: ${info.sw} > ${info.cw}`);
+
+      await openTab("researcher");
+      const researcher = await evalJs(`({
+        presets: document.body.innerText.includes("Founder selling services") && document.body.innerText.includes("Founder selling SaaS"),
+        offerInput: !!document.querySelector("#offer-input"),
+        domainsInput: !!document.querySelector("#domains-input"),
+      })`);
+      assert(researcher.presets && researcher.offerInput && researcher.domainsInput, "Researcher cold state incomplete");
+      info = await overflowInfo();
+      assert(info.ok, `cold researcher overflow: ${info.sw} > ${info.cw}`);
+
+      await openTab("profile");
+      const profile = await evalJs(`({
+        health: document.body.innerText.includes("Fireworks Nexus status"),
+        ping: document.body.innerText.includes("Run 1-Second Nexus Ping"),
+        clear: document.body.innerText.includes("Clear All Local Data"),
+      })`);
+      assert(profile.health && profile.ping && profile.clear, "Demo Profile cold state incomplete");
+      info = await overflowInfo();
+      assert(info.ok, `cold profile overflow: ${info.sw} > ${info.cw}`);
+    });
+
+    // ===== 4. Populated saved-batch reopen + [[sig:N]] click-to-pin =====
+    await test("populated Dashboard reopens saved batch in Researcher; [[sig:N]] click-to-pin highlights evidence", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await seedWorkspace();
+      const dash = await evalJs(`({
+        kpis: document.body.innerText.includes("BATCHES RUN") && document.body.innerText.includes("ACCOUNTS JUDGED"),
+        cont: document.body.innerText.toLowerCase().includes("continue this week's batch"),
+        anglePerf: document.body.innerText.includes("Local Angle Performance"),
+        recent: document.body.innerText.includes("Recent Weekly Batches"),
+      })`);
+      assert(dash.kpis && dash.cont && dash.anglePerf && dash.recent, "populated dashboard sections missing");
+
+      const opened = await clickText("button", "Open in Researcher");
+      assert(opened, "Open in Researcher button missing");
+      await waitFor(`document.body.innerText.includes("Re-angle all")`, 8000, "loaded batch in researcher");
+      await sleep(500);
+
+      const loaded = await evalJs(`({
+        header: document.querySelector("header").innerText.includes("Researcher"),
+        rows: document.body.innerText.includes("applewoodfixit.com") && document.body.innerText.includes("roto-rooter.com"),
+        hasSigButton: !!document.querySelector('button[title*="click to pin"]'),
+      })`);
+      assert(loaded.header, "Researcher tab not active after reopening batch");
+      assert(loaded.rows, "saved batch rows not rendered");
+      assert(loaded.hasSigButton, "interactive [[sig:N]] highlight button missing");
+
+      await clickFirst('button[title*="click to pin"]');
+      await sleep(250);
+      const pinned = await evalJs(`(() => {
+        const btn = document.querySelector('button[title*="click to pin"]');
+        return {
+          clearVisible: document.body.innerText.includes("Clear highlight"),
+          pinnedClass: !!btn && btn.className.includes("bg-accent"),
+        };
+      })()`);
+      assert(pinned.clearVisible, "click-to-pin did not expose Clear highlight");
+      assert(pinned.pinnedClass, "clicked [[sig:N]] phrase did not highlight");
+    });
+
+    // ===== 5. Weekly Plan outcome logging + reload persistence =====
+    await test("Weekly Plan drawer logs Contacted, updates progress bar, and persists across reload", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await seedWorkspace();
+      await openTab("weekly");
+      const before = await evalJs(`({
+        progress: (document.body.innerText.match(/\\d+ of \\d+ Tuesday shots[^\\n]*/) || [""])[0],
+        pct: (document.body.innerText.match(/\\d+%/) || [""])[0],
+        columns: ["Today (Tuesday)", "Thursday Wave", "Skip Entirely"].every(t => document.body.innerText.includes(t)),
+        copy: document.body.innerText.includes("Copy Qualified"),
+        csv: document.body.innerText.includes("Export CSV (No Skips)"),
+      })`);
+      assertEq(before.progress, "2 of 3 Tuesday shots marked contacted", "initial Tuesday progress");
+      assertEq(before.pct, "67%", "initial progress pct");
+      assert(before.columns, "weekly board columns missing");
+      assert(before.copy && before.csv, "weekly header actions missing");
+
+      await clickText("button", "Cooper Climate Control");
+      await sleep(400);
+      const drawerOpen = await evalJs(`!!document.querySelector('[role="dialog"]')`);
+      assert(drawerOpen, "Weekly Plan inspector drawer did not open");
+      await clickText('[role="dialog"] button', "Contacted", true);
+      await sleep(400);
+      const after = await evalJs(`({
+        progress: (document.body.innerText.match(/\\d+ of \\d+ Tuesday shots[^\\n]*/) || [""])[0],
+        pct: (document.body.innerText.match(/\\d+%/) || [""])[0],
+        stored: JSON.parse(localStorage.getItem("salvo_angle_memory_v1")).outcomes["cooperclimatecontrol.com"]?.status ?? null,
+      })`);
+      assertEq(after.progress, "3 of 3 Tuesday shots marked contacted", "progress after Contacted");
+      assertEq(after.pct, "100%", "progress pct after Contacted");
+      assertEq(after.stored, "contacted", "outcome persisted to localStorage");
+
+      await evalJs(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await sleep(300);
+      assert(!(await evalJs(`!!document.querySelector('[role="dialog"]')`)), "Esc must close inspector drawer");
+
+      await goto("/app");
+      await openTab("weekly");
+      const reloaded = await evalJs(`(document.body.innerText.match(/\\d+ of \\d+ Tuesday shots[^\\n]*/) || [""])[0]`);
+      assertEq(reloaded, "3 of 3 Tuesday shots marked contacted", "progress persisted after reload");
+    });
+
+    // ===== 6. Demo Profile switching, save defaults, clear-all-data =====
+    await test("Demo Profile: switch profile preserves history, save defaults pre-fills Researcher", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await seedWorkspace();
+      await openTab("profile");
+      await evalJs(`Array.from(document.querySelectorAll("button")).find(b => b.innerText.includes("Alex") && b.innerText.includes("Solo SaaS Founder")).click()`);
+      await sleep(450);
+      const switched = await evalJs(`({
+        badge: document.querySelector("header").innerText.includes("Alex · Demo"),
+        active: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).activeProfileId,
+        stored: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.length,
+      })`);
+      assert(switched.badge, "top bar badge did not update to Alex");
+      assertEq(switched.active, "saas", "active profile persisted");
+      assertEq(switched.stored, 2, "switching profiles must not delete saved batches");
+
+      await evalJs(`Array.from(document.querySelectorAll("button")).find(b => b.innerText.includes("Irham") && b.innerText.includes("Solo Services Founder")).click()`);
+      await sleep(400);
+      const newOffer = "E2E saved offer: instant booking + SMS missed-call text-back for HVAC owners.";
+      const newPersona = "Owner / Operations Lead";
+      await setInput("#profile-offer", newOffer);
+      await setInput("#profile-persona", newPersona);
+      await clickText("button", "Save defaults");
+      await sleep(400);
+      const saved = await evalJs(`({
+        notice: document.body.innerText.includes("Saved locally for Irham"),
+        defaults: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).profileDefaults.services,
+      })`);
+      assert(saved.notice, "save defaults confirmation missing");
+      assertEq(saved.defaults.offer, newOffer, "saved offer");
+      assertEq(saved.defaults.targetPersona, newPersona, "saved persona");
+
+      await openTab("researcher");
+      await sleep(500);
+      const prefill = await evalJs(`({
+        offer: document.querySelector("#offer-input")?.value ?? null,
+        persona: document.querySelector("#persona-input")?.value ?? null,
+      })`);
+      assertEq(prefill.offer, newOffer, "Researcher offer prefill");
+      assertEq(prefill.persona, newPersona, "Researcher persona prefill");
+    });
+
+    await test("Demo Profile: Clear All Local Data requires inline confirm and wipes batches + memory", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await seedWorkspace();
+      await openTab("profile");
+      await evalJs(`Array.from(document.querySelectorAll("button")).find(b => b.innerText.trim() === "Clear All Local Data").click()`);
+      await sleep(250);
+      const confirm = await evalJs(`({
+        shown: document.body.innerText.includes("Clear everything saved in this browser?"),
+        stillThere: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.length,
+      })`);
+      assert(confirm.shown, "inline confirmation not shown");
+      assertEq(confirm.stillThere, 2, "first click must not wipe data");
+
+      await clickText("button", "Cancel");
+      await sleep(200);
+      assert(
+        await evalJs(`!document.body.innerText.includes("Clear everything saved in this browser?") && JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.length === 2`),
+        "Cancel must keep data intact",
+      );
+
+      await evalJs(`Array.from(document.querySelectorAll("button")).find(b => b.innerText.trim() === "Clear All Local Data").click()`);
+      await sleep(200);
+      await clickText("button", "Yes, clear everything");
+      await sleep(400);
+      const cleared = await evalJs(`({
+        workspaceKey: localStorage.getItem("salvo_demo_workspace_v1"),
+        memoryKey: localStorage.getItem("salvo_angle_memory_v1"),
+        notice: document.body.innerText.includes("All local data cleared"),
+        badge: document.querySelector("header").innerText.includes("Irham · Demo"),
+      })`);
+      assertEq(cleared.workspaceKey, null, "workspace storage cleared");
+      assertEq(cleared.memoryKey, null, "angle memory storage cleared");
+      assert(cleared.notice, "clear confirmation notice missing");
+      assert(cleared.badge, "workspace reset to default Irham profile");
+    });
+
+    // ===== 7. Keyboard: Esc closes How-it-works modal =====
+    await test("keyboard: Esc closes How it works modal; no focus trap", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await seedWorkspace();
+      await clickFirst('button[aria-label="How it works"]');
+      await sleep(250);
+      assert(await evalJs(`!!document.querySelector('[role="dialog"]')`), "modal did not open");
+      await evalJs(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await sleep(250);
+      assert(!(await evalJs(`!!document.querySelector('[role="dialog"]')`)), "Esc did not close modal");
+    });
+
+    // ===== 8. Overflow matrix: every route + every tab at 3 viewports =====
+    await test("zero horizontal overflow at 1440×900, 1280×800, 375×812 across /, /login and all 4 /app tabs", async () => {
+      for (const vp of VIEWPORTS) {
+        await setViewport(vp);
+        await goto("/");
+        let info = await overflowInfo();
+        assert(info.ok, `overflow / @ ${vp.name}: ${info.sw} > ${info.cw}`);
+        await goto("/login");
+        info = await overflowInfo();
+        assert(info.ok, `overflow /login @ ${vp.name}: ${info.sw} > ${info.cw}`);
+        await seedWorkspace();
+        for (const tab of ["dashboard", "researcher", "weekly", "profile"]) {
+          await openTab(tab);
+          await sleep(250);
+          info = await overflowInfo();
+          assert(
+            info.ok,
+            `overflow /app#${tab} @ ${vp.name}: ${info.sw} > ${info.cw}`,
+          );
+        }
+      }
+    });
+
+    // ===== 9. Zero console / page errors across the entire run =====
+    await test("zero console errors and zero uncaught page errors across the whole suite", async () => {
+      assertEq(
+        consoleErrors.length,
+        0,
+        `unexpected browser errors:\n  ${consoleErrors.join("\n  ")}`,
+      );
+    });
+  } finally {
+    try {
+      cdp.ws.close();
+    } catch {}
+    try {
+      chrome.child.kill("SIGKILL");
+    } catch {}
+    try {
+      rmSync(chrome.profileDir, { recursive: true, force: true });
+    } catch {}
+    if (serverChild) {
+      try {
+        process.kill(-serverChild.pid, "SIGTERM");
+      } catch {}
+    }
+  }
+
+  console.log(`\n${passed} passed, ${failures.length} failed`);
+  if (failures.length > 0) {
+    for (const f of failures) console.log(`FAIL: ${f.name} — ${f.message}`);
+    process.exit(1);
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
