@@ -1,0 +1,123 @@
+import { NextRequest } from "next/server";
+import { getFireworksApiKey, streamFireworksCompletion } from "@/lib/fireworks";
+import {
+  buildFallbackVerdict,
+  buildVerdictMessages,
+  extractJsonObject,
+} from "@/lib/prompts";
+import type { AngleId, BatchRowResult, BatchVerdict } from "@/lib/types";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 30;
+
+interface VerdictRequestBody {
+  offer?: string;
+  angle?: AngleId;
+  rows?: BatchRowResult[];
+}
+
+export async function POST(req: NextRequest) {
+  let body: VerdictRequestBody;
+  try {
+    body = (await req.json()) as VerdictRequestBody;
+  } catch {
+    return Response.json({ error: "Invalid JSON payload." }, { status: 400 });
+  }
+
+  const offer = String(body.offer ?? "").trim();
+  const angle: AngleId = body.angle || "default";
+  const rows = Array.isArray(body.rows) ? body.rows : [];
+
+  if (rows.length === 0) {
+    return Response.json({ error: "No rows provided for verdict." }, { status: 400 });
+  }
+
+  const fallback = buildFallbackVerdict(rows, angle);
+  if (!getFireworksApiKey()) {
+    return Response.json(fallback);
+  }
+
+  const startedAt = performance.now();
+  try {
+    const messages = buildVerdictMessages({ offer, angle, rows });
+    let finalContent = "";
+    let completionTokens = 0;
+
+    for await (const evt of streamFireworksCompletion({
+      messages,
+      temperature: 0.25,
+      maxTokens: 520,
+      signal: req.signal,
+    })) {
+      if (evt.type === "done") {
+        finalContent = evt.content;
+        completionTokens = evt.completionTokens;
+      }
+    }
+
+    const parsed = JSON.parse(extractJsonObject(finalContent)) as Partial<BatchVerdict>;
+    const rowByDomain = new Map(rows.map((r) => [r.domain.toLowerCase(), r]));
+
+    const contactFirst = Array.isArray(parsed.contactFirst)
+      ? parsed.contactFirst
+          .slice(0, 3)
+          .map((item) => {
+            const matched = rowByDomain.get(String(item.domain || "").toLowerCase());
+            return {
+              domain: matched?.domain || String(item.domain || ""),
+              companyName: matched?.companyName || String(item.companyName || item.domain || ""),
+              // Always anchor score to the actual code-summed row score, never letting verdict invent a different number
+              icpScore: matched?.icpScore ?? Number(item.icpScore || 0),
+              reason: String(item.reason || matched?.verdictReason || "").trim(),
+            };
+          })
+          .filter((item) => item.domain.length > 0)
+      : fallback.contactFirst;
+
+    const skipList = Array.isArray(parsed.skipList)
+      ? parsed.skipList
+          .slice(0, 8)
+          .map((item) => {
+            const matched = rowByDomain.get(String(item.domain || "").toLowerCase());
+            return {
+              domain: matched?.domain || String(item.domain || ""),
+              companyName: matched?.companyName || String(item.companyName || item.domain || ""),
+              disqualifyingSignal: String(
+                item.disqualifyingSignal ||
+                  matched?.disqualifyingSignal ||
+                  matched?.crawlErrorReason ||
+                  "Weak fit against offer",
+              ).trim(),
+            };
+          })
+          .filter((item) => item.domain.length > 0)
+      : fallback.skipList;
+
+    const verdict: BatchVerdict = {
+      angle,
+      patternAcrossBatch:
+        typeof parsed.patternAcrossBatch === "string" &&
+        parsed.patternAcrossBatch.trim().length > 0
+          ? parsed.patternAcrossBatch.trim()
+          : fallback.patternAcrossBatch,
+      recommendedAngleNote:
+        typeof parsed.recommendedAngleNote === "string" &&
+        parsed.recommendedAngleNote.trim().length > 0
+          ? parsed.recommendedAngleNote.trim()
+          : fallback.recommendedAngleNote,
+      contactFirst: contactFirst.length > 0 ? contactFirst : fallback.contactFirst,
+      skipList,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      tokens: completionTokens,
+      source: "fireworks",
+    };
+
+    return Response.json(verdict);
+  } catch {
+    return Response.json({
+      ...fallback,
+      elapsedMs: Math.round(performance.now() - startedAt),
+    });
+  }
+}

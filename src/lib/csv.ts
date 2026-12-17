@@ -1,3 +1,4 @@
+import { stripSignalMarkers } from "./evidence-markup";
 import type { BatchRowResult } from "./types";
 
 function escapeCsvCell(value: string | number | undefined | null): string {
@@ -28,7 +29,7 @@ export function buildOutboundCsv(rows: BatchRowResult[]): string {
   for (const row of rows) {
     if (row.status !== "done") continue;
     const topSignal = row.signals[0];
-    const cleanEmailBody = row.emailBody.replace(/\[\[sig:\d+\]\]|\[\[\/sig\]\]/g, "");
+    const cleanEmailBody = stripSignalMarkers(row.emailBody);
 
     lines.push(
       [

@@ -1,0 +1,182 @@
+import { NextRequest } from "next/server";
+import { getFireworksApiKey, streamFireworksCompletion } from "@/lib/fireworks";
+import { buildReangleRowMessages, extractJsonObject } from "@/lib/prompts";
+import type { AngleId, EvidenceSignal, RowVerdict } from "@/lib/types";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+interface ReangleRowPayload {
+  id: string;
+  domain: string;
+  companyName: string;
+  verdict: RowVerdict;
+  signals: EvidenceSignal[];
+  crawledContextText?: string;
+}
+
+interface ReangleBatchBody {
+  offer?: string;
+  targetPersona?: string;
+  angle?: AngleId;
+  rows?: ReangleRowPayload[];
+}
+
+export async function POST(req: NextRequest) {
+  if (!getFireworksApiKey()) {
+    return Response.json(
+      { error: "FIREWORKS_API_KEY is not configured on the server." },
+      { status: 500 },
+    );
+  }
+
+  let body: ReangleBatchBody;
+  try {
+    body = (await req.json()) as ReangleBatchBody;
+  } catch {
+    return Response.json({ error: "Invalid JSON payload." }, { status: 400 });
+  }
+
+  const offer = String(body.offer ?? "").trim();
+  const targetPersona = String(body.targetPersona ?? "").trim();
+  const angle: AngleId = body.angle || "default";
+  const rows = Array.isArray(body.rows) ? body.rows.slice(0, 10) : [];
+
+  if (rows.length === 0 || offer.length < 10) {
+    return Response.json(
+      { error: "Provide completed rows and an offer to re-angle." },
+      { status: 400 },
+    );
+  }
+
+  const encoder = new TextEncoder();
+  const startedAt = performance.now();
+
+  const stream = new ReadableStream({
+    async start(controller) {
+      let closed = false;
+      const send = (event: string, data: unknown) => {
+        if (closed) return;
+        try {
+          controller.enqueue(
+            encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
+          );
+        } catch {
+          closed = true;
+        }
+      };
+
+      send("reangle_start", { angle, totalRows: rows.length });
+
+      let totalTokens = 0;
+      let succeededCount = 0;
+
+      // Zero re-crawling — pure parallel Fireworks Ultra-fast rewrites across all rows simultaneously!
+      await Promise.allSettled(
+        rows.map(async (row) => {
+          try {
+            const messages = buildReangleRowMessages({
+              domain: row.domain,
+              companyName: row.companyName,
+              offer,
+              targetPersona,
+              angle,
+              signals: row.signals || [],
+              verdict: row.verdict,
+              crawledExcerpt: row.crawledContextText || "",
+            });
+
+            let rawBuffer = "";
+            let lastEmitAt = 0;
+            let lastTokens = 0;
+
+            for await (const evt of streamFireworksCompletion({
+              messages,
+              temperature: 0.35,
+              maxTokens: 320,
+              signal: req.signal,
+            })) {
+              if (evt.type === "token") {
+                rawBuffer += evt.text;
+                const delta = Math.max(0, evt.estimatedTokens - lastTokens);
+                lastTokens = evt.estimatedTokens;
+                totalTokens += delta;
+
+                const now = performance.now();
+                if (now - lastEmitAt >= 65) {
+                  lastEmitAt = now;
+                  send("reangle_token", {
+                    rowId: row.id,
+                    domain: row.domain,
+                    rawPreview: rawBuffer,
+                    totalTokens,
+                    elapsedMs: Math.round(now - startedAt),
+                  });
+                }
+              } else if (evt.type === "done") {
+                totalTokens = Math.max(0, totalTokens + (evt.completionTokens - lastTokens));
+                const parsed = JSON.parse(extractJsonObject(evt.content)) as {
+                  emailSubject?: string;
+                  emailBody?: string;
+                  linkedinDm?: string;
+                  hookSummary?: string;
+                };
+
+                succeededCount += 1;
+                send("reangle_row_done", {
+                  rowId: row.id,
+                  domain: row.domain,
+                  angle,
+                  emailSubject: String(parsed.emailSubject || "").trim(),
+                  emailBody: String(parsed.emailBody || "").trim(),
+                  linkedinDm: String(parsed.linkedinDm || "").trim(),
+                  hookSummary: String(parsed.hookSummary || "").trim(),
+                  inferenceMs: evt.elapsedMs,
+                  completionTokens: evt.completionTokens,
+                  tokensPerSec: evt.tokensPerSec,
+                  totalTokens,
+                  elapsedMs: Math.round(performance.now() - startedAt),
+                });
+              }
+            }
+          } catch (err) {
+            if (req.signal.aborted) return;
+            send("reangle_row_error", {
+              rowId: row.id,
+              domain: row.domain,
+              message: err instanceof Error ? err.message : "Rewrite failed.",
+            });
+          }
+        }),
+      );
+
+      const elapsedMs = Math.max(1, Math.round(performance.now() - startedAt));
+      const tokensPerSec =
+        Math.round((totalTokens / (elapsedMs / 1000)) * 10) / 10;
+
+      send("reangle_done", {
+        angle,
+        elapsedMs,
+        totalTokens,
+        tokensPerSec,
+        succeededCount,
+        totalRows: rows.length,
+      });
+
+      if (!closed) {
+        closed = true;
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}

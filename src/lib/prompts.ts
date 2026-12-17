@@ -1,6 +1,8 @@
 import {
   ANGLE_OPTIONS,
   type AngleId,
+  type BatchRowResult,
+  type BatchVerdict,
   type CrawlSourceType,
   type EvidenceSignal,
   type ExplainableScore,
@@ -8,6 +10,7 @@ import {
   type ScoreComponent,
 } from "./types";
 import type { ChatMessage } from "./fireworks";
+import { stripSignalMarkers } from "./evidence-markup";
 
 export interface RowGenerationInput {
   domain: string;
@@ -30,6 +33,7 @@ export interface ParsedRowOutput {
   emailSubject: string;
   emailBody: string;
   linkedinDm: string;
+  hookSummary?: string;
 }
 
 export function getAngleOption(angleId: AngleId) {
@@ -40,26 +44,26 @@ export function buildRowMessages(input: RowGenerationInput): ChatMessage[] {
   const angleObj = getAngleOption(input.angle);
   const personaLine = input.targetPersona?.trim()
     ? `Target buyer persona: ${input.targetPersona.trim()}`
-    : "Target buyer persona: Founder, Head of Growth, or Operations Owner";
+    : "Target buyer persona: Founder, Owner, or Head of Growth";
 
-  const systemPrompt = `You are a disciplined senior B2B GTM strategist evaluating whether a prospect deserves outbound outreach — NOT a spam generator.
+  const systemPrompt = `You are the outbound researcher for a solo founder doing founder-led sales — NOT a spam generator. The founder only has time to email the right few accounts this week.
 
 Core rules:
-1. JUDGMENT OVER VOLUME: Be willing to mark a company "skip" if the crawled site shows wrong segment, massive mismatch, competitor, no buying need, or missing fit. Only mark "contact" for strong grounded fits (score >= 70), "consider" for plausible mid fits (45-69), and "skip" for weak/disqualified fits (< 45).
-2. STRICT GROUNDING: Every signal quote MUST be an exact short phrase or concrete fact directly from the crawled site text provided. Tag each signal with its exact source label (${input.availableSources.join(", ")}). Never invent metrics, pricing, customers, or hiring that are not in the text.
-3. HONEST SCORING: Score four components objectively:
-   - segmentFit (0-30): does their actual business match the offer's ICP?
-   - budgetSignal (0-25): commercial scale, paid tiers, team size, or revenue indicators visible on site. If absent, set signalFound=false and score <= 6 with reason "No budget signal found on crawled pages."
-   - timingSignal (0-25): active hiring, recent launch, visible funnel gap, or clear trigger on site. If absent, set signalFound=false and score <= 6 with reason "No timing signal found on crawled pages."
-   - reachability (0-20): clear contact/booking/team/founder entry path visible on site vs opaque corporate wall. If absent, set signalFound=false and score <= 5 with reason "No public contact/team signal found."
-4. HIGH-CRAFT OUTBOUND:
-   - Cold email: under 90 words, plain human language, ZERO clichés ("I hope this finds you well", "came across your website", "game-changer", "revolutionize", "synergy", "quick question"), zero emoji, no filler sign-off.
-   - Reference at least one extracted signal directly in the cold email.
-   - LinkedIn DM: 1-2 conversational sentences, under 40 words, zero pitch-slap.
-   - Even if verdict is "skip", still include a brief fallback email/DM (or note why we wouldn't send) so the operator can inspect it.
+1. JUDGMENT OVER VOLUME: Be strict and honest. Mark "skip" if the live site reveals wrong segment, enterprise giant / national franchise mismatch, competitor, already clearly solved in-house, or weak fit (< 48). Mark "contact" only for clear, high-conviction fits (>= 70). Mark "consider" for mid fits (48-69).
+2. STRICT EVIDENCE CHAINS: Extract 2 to 3 concrete grounded signals verbatim or near-verbatim from the crawled site text provided. Tag each signal with its exact source label (${input.availableSources.join(", ")}). NEVER invent facts, funding, pricing, or hiring not present in the crawled text.
+3. EXPLAINABLE HONEST SCORING: Score four components objectively (total is computed in code as their sum):
+   - segmentFit (0-30): does their actual business match the founder's offer?
+   - budgetSignal (0-25): commercial scale, paid tiers, multi-location/team size, or clear revenue cues on site. If missing, set signalFound=false, score <= 5, reason="No budget signal found on crawled pages."
+   - timingSignal (0-25): hiring, recent launch/blog activity, or visible funnel/conversion gap on site. If missing, set signalFound=false, score <= 5, reason="No timing signal found on crawled pages."
+   - reachability (0-20): strictly public contact, booking, founder/team visibility on site (never claim email verification). If missing, set signalFound=false, score <= 4, reason="No public contact/team signal found."
+4. FOUNDER-GRADE EMAIL WITH INLINE EVIDENCE LINKS:
+   - Cold email: under 90 words, plain founder-to-founder tone, ZERO clichés ("I hope this finds you well", "came across your website", "game-changer", "revolutionize", "synergy", "quick question"), zero emoji, no filler sign-off.
+   - CRITICAL: In emailBody, reference at least 1 extracted signal and wrap the exact short phrase referencing signal id N inside [[sig:N]]...[[/sig]] markers (e.g. "Noticed on your pricing page that [[sig:1]]custom enterprise tiers require a sales call[[/sig]]..."). Keep the text natural when markers are stripped.
+   - LinkedIn DM: 1-2 conversational sentences, under 40 words, no pitch-slap.
+   - Even if verdict is "skip", still fill disqualifyingSignal clearly and provide a short note/draft.
 5. OUTPUT STRICTLY VALID JSON ONLY — no markdown fences, no commentary before or after the JSON object.`;
 
-  const userPrompt = `Offer being pitched:
+  const userPrompt = `Founder's offer:
 ${input.offer.trim()}
 
 ${personaLine}
@@ -75,21 +79,126 @@ Return a single JSON object with EXACTLY these keys:
 {
   "companyName": "string",
   "verdict": "contact" | "consider" | "skip",
-  "verdictReason": "one crisp operator sentence explaining contact/consider/skip",
-  "disqualifyingSignal": "string or empty string if not skipped",
+  "verdictReason": "one sharp founder-readable sentence explaining worth your Tuesday vs skip",
+  "disqualifyingSignal": "specific disqualifying signal if verdict is skip, otherwise empty string",
   "scoreBreakdown": {
-    "segmentFit": { "score": 0-30, "max": 30, "signalFound": true/false, "reason": "short evidence-backed reason" },
-    "budgetSignal": { "score": 0-25, "max": 25, "signalFound": true/false, "reason": "short evidence-backed reason or 'No budget signal found'" },
-    "timingSignal": { "score": 0-25, "max": 25, "signalFound": true/false, "reason": "short evidence-backed reason or 'No timing signal found'" },
-    "reachability": { "score": 0-20, "max": 20, "signalFound": true/false, "reason": "short evidence-backed reason or 'No public contact signal found'" }
+    "segmentFit": { "score": 0-30, "max": 30, "signalFound": true/false, "reason": "evidence-backed reason" },
+    "budgetSignal": { "score": 0-25, "max": 25, "signalFound": true/false, "reason": "evidence-backed reason or 'No budget signal found on crawled pages.'" },
+    "timingSignal": { "score": 0-25, "max": 25, "signalFound": true/false, "reason": "evidence-backed reason or 'No timing signal found on crawled pages.'" },
+    "reachability": { "score": 0-20, "max": 20, "signalFound": true/false, "reason": "public site contact/team signal or 'No public contact/team signal found.'" }
   },
   "signals": [
-    { "id": 1, "source": "${input.availableSources[0] || "homepage"}", "quote": "exact short phrase/fact pulled from site (max 18 words)", "whyItMatters": "1 short line tying signal to offer" },
-    { "id": 2, "source": "${input.availableSources[1] || input.availableSources[0] || "homepage"}", "quote": "second grounded phrase/fact from site", "whyItMatters": "1 short line" }
+    { "id": 1, "source": "${input.availableSources[0] || "homepage"}", "quote": "exact short phrase pulled from crawled page (max 18 words)", "whyItMatters": "1 short line tying signal to offer" },
+    { "id": 2, "source": "${input.availableSources[1] || input.availableSources[0] || "homepage"}", "quote": "second exact phrase pulled from site", "whyItMatters": "1 short line" },
+    { "id": 3, "source": "${input.availableSources[2] || input.availableSources[0] || "homepage"}", "quote": "third exact phrase if available (omit if none)", "whyItMatters": "1 short line" }
   ],
-  "emailSubject": "short natural subject (3-6 words, lowercase-friendly, no hype)",
-  "emailBody": "concise cold email under 90 words referencing signal 1 naturally",
-  "linkedinDm": "conversational LinkedIn DM under 40 words"
+  "emailSubject": "short natural subject (3-6 words, no hype)",
+  "emailBody": "concise founder cold email (<90 words) with [[sig:1]]exact referencing phrase[[/sig]] inline",
+  "linkedinDm": "conversational LinkedIn DM (<40 words)",
+  "hookSummary": "1 short phrase describing the exact email hook used"
+}`;
+
+  return [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userPrompt },
+  ];
+}
+
+export interface ReangleRowInput {
+  domain: string;
+  companyName: string;
+  offer: string;
+  targetPersona?: string;
+  angle: AngleId;
+  signals: EvidenceSignal[];
+  verdict: RowVerdict;
+  crawledExcerpt: string;
+}
+
+export function buildReangleRowMessages(input: ReangleRowInput): ChatMessage[] {
+  const angleObj = getAngleOption(input.angle);
+  const signalsBlock = input.signals
+    .map((s) => `[sig:${s.id} | ${s.source}] "${s.quote}" (${s.whyItMatters})`)
+    .join("\n");
+
+  const systemPrompt = `You rewrite a solo founder's cold email and LinkedIn DM for a specific outreach angle using ONLY the verified website signals provided.
+Rules:
+1. Keep the email under 85 words, plain founder-to-founder tone, ZERO clichés, zero emoji.
+2. Wrap the exact phrase in emailBody referencing signal N with [[sig:N]]...[[/sig]] markers (use at least one signal id from the list).
+3. Make the new angle unmistakably distinct from generic outreach — angle the hook, subject, and CTA sharply around "${angleObj.label}".
+4. Output ONLY valid JSON with no markdown fences.`;
+
+  const userPrompt = `Company: ${input.companyName} (${input.domain})
+Offer: ${input.offer.trim()}
+Target buyer: ${input.targetPersona?.trim() || "Founder / Owner / Head of Growth"}
+New angle: ${angleObj.label} — ${angleObj.instruction}
+
+Verified site signals:
+${signalsBlock || "(Use site excerpt below)"}
+
+Site excerpt:
+${input.crawledExcerpt.slice(0, 1400)}
+
+Return JSON only:
+{
+  "emailSubject": "3-6 words tailored to ${angleObj.label}",
+  "emailBody": "under 85 words with [[sig:1]]referencing phrase[[/sig]] inline",
+  "linkedinDm": "under 38 words tailored to ${angleObj.label}",
+  "hookSummary": "8-14 word summary of the concrete hook under this angle"
+}`;
+
+  return [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userPrompt },
+  ];
+}
+
+export function buildVerdictMessages(params: {
+  offer: string;
+  angle: AngleId;
+  rows: BatchRowResult[];
+}): ChatMessage[] {
+  const angleObj = getAngleOption(params.angle);
+  const compactRows = params.rows.map((r) => ({
+    domain: r.domain,
+    companyName: r.companyName,
+    status: r.status,
+    verdict: r.verdict,
+    icpScore: r.icpScore,
+    verdictReason: r.verdictReason,
+    disqualifyingSignal: r.disqualifyingSignal || r.crawlErrorReason || "",
+    topSignal: r.signals[0]
+      ? `[${r.signals[0].source}] ${r.signals[0].quote}`
+      : "",
+    subject: r.emailSubject,
+    hookPreview: stripSignalMarkers(r.emailBody).slice(0, 120),
+  }));
+
+  const systemPrompt = `You are a blunt, high-taste advisor to a solo founder doing founder-led sales.
+You just reviewed this week's batch of up to 10 accounts. Deliver an editorial verdict — NOT enterprise CRM jargon and NOT generic praise.
+Rules:
+1. "contactFirst": pick the top 3 highest-conviction accounts worth the founder's Tuesday, ranked #1 to #3, with one sharp evidence-backed sentence each. Never pick a "skip" or "blocked" account.
+2. "skipList": list every account marked "skip" (or clearly disqualified/blocked) with the exact disqualifying signal named concisely (e.g. "National franchise — corporate IT stack, not owner-operated" or "Wrong segment — enterprise payments giant"). If fewer than 2 are marked skip, include the lowest-scoring weak fit if score < 60; otherwise list only genuine skips/blocks.
+3. "patternAcrossBatch": ONE crisp editorial insight sentence (max 28 words) naming what these accounts share, where the offer lands hardest, and what angle the site evidence actually supports.
+4. "recommendedAngleNote": ONE short sentence evaluating how well the current angle ("${angleObj.label}") fits the evidence found across this batch.
+5. Output strictly valid JSON only.`;
+
+  const userPrompt = `Founder's offer: ${params.offer.trim()}
+Active angle: ${angleObj.label}
+
+Batch results (${compactRows.length} accounts):
+${JSON.stringify(compactRows, null, 2)}
+
+Return JSON only:
+{
+  "patternAcrossBatch": "one sharp insight sentence across the batch",
+  "recommendedAngleNote": "one sentence on how well this angle fits the live evidence",
+  "contactFirst": [
+    { "domain": "string", "companyName": "string", "icpScore": 85, "reason": "one crisp founder sentence citing real evidence" }
+  ],
+  "skipList": [
+    { "domain": "string", "companyName": "string", "disqualifyingSignal": "named disqualifying signal" }
+  ]
 }`;
 
   return [
@@ -131,7 +240,7 @@ const VALID_SOURCES = new Set<CrawlSourceType>([
   "manual",
 ]);
 
-function extractJsonObject(raw: string): string {
+export function extractJsonObject(raw: string): string {
   const cleaned = raw
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
@@ -177,10 +286,10 @@ export function parseRowJsonOutput(
   const reachability = normalizeComponent(
     rawBreakdown.reachability,
     20,
-    "contact/reachability signal",
+    "public contact/team signal",
   );
 
-  // Score is strictly the sum of the four visible components — never a disconnected black-box number.
+  // Score is strictly computed as the exact sum of the 4 visible components — never a black box.
   const total =
     segmentFit.score +
     budgetSignal.score +
@@ -202,12 +311,11 @@ export function parseRowJsonOutput(
       ? data.verdict
       : total >= 70
         ? "contact"
-        : total >= 45
+        : total >= 48
           ? "consider"
           : "skip";
 
-  // Keep score and verdict aligned if the model drifted significantly
-  if (total < 40 && verdict === "contact") {
+  if (total < 45 && verdict === "contact") {
     verdict = "skip";
   }
 
@@ -251,5 +359,53 @@ export function parseRowJsonOutput(
       typeof data.emailBody === "string" ? data.emailBody.trim() : "",
     linkedinDm:
       typeof data.linkedinDm === "string" ? data.linkedinDm.trim() : "",
+    hookSummary:
+      typeof data.hookSummary === "string" ? data.hookSummary.trim() : undefined,
+  };
+}
+
+export function buildFallbackVerdict(
+  rows: BatchRowResult[],
+  angle: AngleId,
+): BatchVerdict {
+  const completed = rows
+    .filter((r) => r.status === "done")
+    .sort((a, b) => b.icpScore - a.icpScore);
+
+  const contactFirst = completed
+    .filter((r) => r.verdict !== "skip")
+    .slice(0, 3)
+    .map((r) => ({
+      domain: r.domain,
+      companyName: r.companyName,
+      icpScore: r.icpScore,
+      reason: r.verdictReason || `Scored ${r.icpScore}/100 with live site evidence.`,
+    }));
+
+  const skipList = rows
+    .filter((r) => r.verdict === "skip" || r.status === "blocked")
+    .map((r) => ({
+      domain: r.domain,
+      companyName: r.companyName,
+      disqualifyingSignal:
+        r.disqualifyingSignal ||
+        r.crawlErrorReason ||
+        r.verdictReason ||
+        `Low fit (${r.icpScore}/100)`,
+    }));
+
+  const angleObj = getAngleOption(angle);
+  return {
+    angle,
+    patternAcrossBatch:
+      contactFirst.length > 0
+        ? `Only ${contactFirst.length} of ${rows.length} accounts clear the bar for personalized founder outreach; skip the rest to protect your week.`
+        : `Most accounts in this batch lacked verifiable fit signals for this offer.`,
+    recommendedAngleNote: `Drafted with the ${angleObj.label} angle anchored in live crawled pages.`,
+    contactFirst,
+    skipList,
+    elapsedMs: 0,
+    tokens: 0,
+    source: "fallback",
   };
 }

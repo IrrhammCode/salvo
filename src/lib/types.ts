@@ -26,7 +26,7 @@ export const ANGLE_OPTIONS: AngleOption[] = [
   },
   {
     id: "cost",
-    label: "Cost & Efficiency",
+    label: "Cost & Margin",
     shortDesc: "Focus on wasted spend, headcount leverage, or margin",
     instruction:
       "Frame the outreach strictly around eliminating wasted spend, manual labor hours, or agency/tool bloat — anchored in a real detail from their site.",
@@ -40,17 +40,17 @@ export const ANGLE_OPTIONS: AngleOption[] = [
   },
   {
     id: "trust",
-    label: "Trust & Risk",
-    shortDesc: "Focus on credibility gaps, reliability, or missed conversion trust",
+    label: "Trust & Compliance",
+    shortDesc: "Focus on buyer credibility, reliability, or risk gaps",
     instruction:
-      "Frame the outreach around buyer trust, avoiding dropped leads/churn, or closing a visible credibility gap on their site — respectfully and specifically.",
+      "Frame the outreach around buyer trust, reliability, compliance readiness, or closing a visible credibility gap on their site — respectfully and specifically.",
   },
   {
     id: "missed-demand",
     label: "Missed Demand",
-    shortDesc: "Focus on revenue leaking from existing traffic or prospects",
+    shortDesc: "Focus on revenue leaking from existing traffic or inquiries",
     instruction:
-      "Frame the outreach around capturing high-intent demand they are already attracting but leaking today — anchored directly in what their site shows.",
+      "Frame the outreach around capturing high-intent demand they are already attracting on their site but leaking today — anchored directly in what their site shows.",
   },
 ];
 
@@ -120,6 +120,8 @@ export interface BatchRowResult {
   emailSubject: string;
   emailBody: string;
   linkedinDm: string;
+  hookSpecificity?: number; // 1-5 grounded specificity self-rating combined with deterministic signal check
+  hookSummary?: string;
   angle: AngleId;
   crawledPages: CrawledPage[];
   crawledContextText?: string;
@@ -132,6 +134,57 @@ export interface BatchRowResult {
   tokensPerSec: number;
   rawStreamPreview?: string;
   errorMessage?: string;
+}
+
+export interface VerdictTopPick {
+  domain: string;
+  companyName: string;
+  icpScore: number;
+  reason: string;
+}
+
+export interface VerdictSkipPick {
+  domain: string;
+  companyName: string;
+  disqualifyingSignal: string;
+}
+
+export interface BatchVerdict {
+  angle: AngleId;
+  patternAcrossBatch: string;
+  recommendedAngleNote: string;
+  contactFirst: VerdictTopPick[];
+  skipList: VerdictSkipPick[];
+  elapsedMs: number;
+  tokens: number;
+  source: "fireworks" | "fallback";
+}
+
+export interface AngleRunSnapshot {
+  angle: AngleId;
+  label: string;
+  elapsedMs: number;
+  tokens: number;
+  tokensPerSec: number;
+  groundedRowsCount: number;
+  totalRowsCount: number;
+  avgSpecificity: number; // 0-100 composite of deterministic signal grounding + brevity + zero-spam checks
+  strongestDomain: string;
+  strongestCompany: string;
+  strongestHook: string;
+  whyAngleWorks: string;
+  rowDrafts: Record<
+    string,
+    {
+      emailSubject: string;
+      emailBody: string;
+      linkedinDm: string;
+      hookSummary?: string;
+      inferenceMs: number;
+      tokensPerSec: number;
+      completionTokens: number;
+    }
+  >;
 }
 
 export interface BatchTelemetry {

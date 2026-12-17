@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Salvo — Ultra-Fast Batch Outbound Research & Personalization",
+  title: "Salvo — The Outbound Researcher for Founders Who Sell It Themselves",
   description:
-    "Paste up to 10 prospect domains and your offer. Crawl live websites, score ICP fit, pull grounded signals, and stream bespoke cold emails and LinkedIn DMs in seconds.",
+    "The right 10 accounts this week — judged, grounded in live site evidence, and drafted in ~5 seconds on Fireworks Ultra-fast. No Clay budget, no SDR.",
 };
 
 export default function RootLayout({
