@@ -1573,6 +1573,10 @@ export function SalvoWorkspace({
     () => doneRows.filter((r) => r.verdict === "skip").length,
     [doneRows],
   );
+  const considerCount = useMemo(
+    () => doneRows.filter((r) => r.verdict === "consider").length,
+    [doneRows],
+  );
 
   const handleSelectDomainFromVerdict = useCallback((domain: string) => {
     const found = rowsRef.current.find(
@@ -1755,11 +1759,11 @@ export function SalvoWorkspace({
                   onClick={() => applyPreset(preset, true)}
                   className="group flex cursor-pointer flex-col items-start rounded-xl border border-border bg-canvas p-3.5 text-left transition hover:border-ink"
                 >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-accent">
+                  <div className="flex w-full items-start justify-between gap-2">
+                    <span className="min-w-0 font-mono text-[11px] font-medium uppercase leading-snug tracking-wider text-accent">
                       {preset.tag}
                     </span>
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-muted group-hover:text-ink">
+                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-mono text-[11px] text-ink-muted group-hover:text-ink">
                       Run 10 live
                       <ArrowUpRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                     </span>
@@ -1932,11 +1936,11 @@ export function SalvoWorkspace({
                   htmlFor="offer-input"
                   className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-muted"
                 >
-                  What You Sell (1–2 lines)
+                  What You Sell
                 </label>
                 <textarea
                   id="offer-input"
-                  rows={2}
+                  rows={3}
                   value={offer}
                   onChange={(e) => setOffer(e.target.value)}
                   placeholder="What are you selling this week, who is it built for, and what concrete problem does it fix?"
@@ -2101,7 +2105,7 @@ export function SalvoWorkspace({
               <div className="text-[11px] font-medium uppercase tracking-wider text-accent">
                 Research Compression
               </div>
-              <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-ink sm:text-2xl">
+              <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink sm:whitespace-nowrap sm:text-xl">
                 {formatManualTimeLabel(telemetry.totalRows)} →{" "}
                 <span className="text-accent">
                   {(telemetry.elapsedMs / 1000).toFixed(1)}s
@@ -2116,18 +2120,32 @@ export function SalvoWorkspace({
               <div className="text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
                 This Week&apos;s Cut
               </div>
-              <div className="mt-1 flex items-baseline gap-3 font-mono text-2xl font-semibold tabular-nums">
-                <span className="text-emerald-700">{contactCount}</span>
-                <span className="text-xs font-sans font-normal text-ink-subtle">
-                  worth Tuesday
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-mono text-xl font-semibold tabular-nums sm:text-2xl">
+                <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                  <span className="text-emerald-700">{contactCount}</span>
+                  <span className="font-sans text-[11px] font-normal text-ink-subtle">
+                    worth Tue
+                  </span>
                 </span>
-                <span className="text-stone-600">{skipCount}</span>
-                <span className="text-xs font-sans font-normal text-ink-subtle">
-                  skip
+                <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                  <span className="text-stone-600">{skipCount}</span>
+                  <span className="font-sans text-[11px] font-normal text-ink-subtle">
+                    skip
+                  </span>
                 </span>
+                {considerCount > 0 && (
+                  <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                    <span className="text-amber-700">{considerCount}</span>
+                    <span className="font-sans text-[11px] font-normal text-ink-subtle">
+                      consider
+                    </span>
+                  </span>
+                )}
               </div>
               <div className="mt-0.5 text-[11px] text-ink-subtle">
-                Judgment over volume
+                {considerCount > 0
+                  ? "Judgment over volume — contact first, consider later, skip the rest"
+                  : "Judgment over volume"}
               </div>
             </div>
           </section>

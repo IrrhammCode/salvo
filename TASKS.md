@@ -99,7 +99,8 @@
 
 ## Phase 4 · Adversarial Red-Team & Market-Readiness Loops (The Secret Weapon)
 
-- [ ] **T10 — Adversarial Red-Team Pass #1: Ruthless Design Director + Solo Founder Critique**
+- [x] **T10 — Adversarial Red-Team Pass #1: Ruthless Design Director + Solo Founder Critique**
+  - Evidence: captured all 8 route/state pairs at 1280×800 & 375×812 (`t10-*`, 0 overflow, 0 console errors); wrote `QA_FINDINGS.md` (2 High, 4 Medium, 5 Low); fixed all High/Medium — HUD compression nowrap + compact Cut stats with `consider` count, cold offer textarea rows=3 + label, sidebar role no-truncate, preset card "Run 10 live" nowrap, removed "SSRF-guarded" jargon from landing proof strip; re-captured & re-inspected; typecheck/build/test 11/11/test:e2e 11/11/taste PASS.
   - Capture real screenshots of EVERY route & state (`/`, `/login`, `/app` Dashboard empty & populated, Researcher cold & live results, Weekly Plan with drawer open, Demo Profile) at `1280×800` and `375×812` into `.qa-screenshots/`.
   - Audit every screen ruthlessly as (a) a tired **Buildathon Startup Judge**, (b) a **non-technical solo founder**, and (c) a **Linear/Stripe Design Director**.
   - Write EVERY concrete weakness found (visual clutter, weak hierarchy, confusing copy, awkward wrapping, slow/janky transitions, missing affordances, anything that feels "demo-ish" instead of launchable) into `QA_FINDINGS.md` ranked High / Medium / Low.

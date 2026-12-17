@@ -730,8 +730,11 @@ export function AppShell() {
                     Demo
                   </span>
                 </span>
-                <span className="block truncate font-mono text-[10px] text-ink-subtle">
-                  {activeProfile.role}
+                <span
+                  title={activeProfile.role}
+                  className="block truncate font-mono text-[10px] text-ink-subtle"
+                >
+                  {activeProfile.role.replace(/^Solo\s+/, "")}
                 </span>
               </span>
               <ArrowRight className="h-3 w-3 shrink-0 text-ink-subtle" />

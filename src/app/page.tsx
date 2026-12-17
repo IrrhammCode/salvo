@@ -45,7 +45,7 @@ const BEFORE_AFTER_ROWS = [
 const PROOF_POINTS = [
   {
     value: "10 live sites",
-    label: "crawled in parallel (3s cap per domain, SSRF-guarded)",
+    label: "crawled in parallel (3s cap per domain)",
   },
   {
     value: "~5s full batch",
