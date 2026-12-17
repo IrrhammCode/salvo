@@ -1,0 +1,504 @@
+import type { CrawledPage, CrawlResult, CrawlSourceType } from "./types";
+
+const USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+const HOMEPAGE_TIMEOUT_MS = 3000;
+const SUBPAGE_TIMEOUT_MS = 2000;
+const MAX_SUBPAGES = 2;
+
+const BLOCK_SIGNATURES = [
+  /just a moment\.\.\./i,
+  /attention required!\s*\|\s*cloudflare/i,
+  /cf-browser-verification/i,
+  /checking your browser before accessing/i,
+  /verify you are human/i,
+  /access denied\s*\|/i,
+  /enable javascript and cookies to continue/i,
+  /datadome/i,
+  /perimeterx/i,
+  /incapsula incident id/i,
+];
+
+const PRIVATE_HOST_PATTERNS = [
+  /^localhost$/i,
+  /^127\./,
+  /^10\./,
+  /^192\.168\./,
+  /^169\.254\./,
+  /^0\./,
+  /^172\.(1[6-9]|2\d|3[0-1])\./,
+  /^\[?::1\]?$/,
+  /\.local$/i,
+  /\.internal$/i,
+];
+
+export function normalizeDomainInput(raw: string): string | null {
+  const trimmed = raw.trim().replace(/^['"`\s]+|['"`\s,]+$/g, "");
+  if (!trimmed) return null;
+
+  let candidate = trimmed;
+  if (!/^https?:\/\//i.test(candidate)) {
+    candidate = `https://${candidate}`;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    const hostname = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    if (!hostname.includes(".") || hostname.length < 3 || hostname.length > 253) {
+      return null;
+    }
+    if (PRIVATE_HOST_PATTERNS.some((rx) => rx.test(hostname))) {
+      return null;
+    }
+    return hostname;
+  } catch {
+    return null;
+  }
+}
+
+export function parseDomainList(input: string, maxDomains = 10): string[] {
+  const tokens = input
+    .split(/[\n,;]+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const unique: string[] = [];
+  const seen = new Set<string>();
+
+  for (const token of tokens) {
+    const normalized = normalizeDomainInput(token);
+    if (normalized && !seen.has(normalized)) {
+      seen.add(normalized);
+      unique.push(normalized);
+      if (unique.length >= maxDomains) break;
+    }
+  }
+
+  return unique;
+}
+
+function guessCompanyName(domain: string, pageTitle?: string): string {
+  if (pageTitle) {
+    const cleaned = pageTitle
+      .split(/[|\-–—·:]/)[0]
+      ?.trim();
+    if (cleaned && cleaned.length >= 2 && cleaned.length <= 42) {
+      return cleaned;
+    }
+  }
+  const stem = domain.split(".")[0] || domain;
+  return stem
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, num) => {
+      const code = Number(num);
+      return Number.isFinite(code) && code >= 32 && code < 127
+        ? String.fromCharCode(code)
+        : " ";
+    })
+    .replace(/&[a-z]+;/gi, " ");
+}
+
+function extractTitleAndMeta(html: string): { title: string; description: string } {
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const title = titleMatch
+    ? decodeHtmlEntities(titleMatch[1]).replace(/\s+/g, " ").trim()
+    : "";
+
+  const descMatch =
+    html.match(
+      /<meta[^>]+name=["']description["'][^>]+content=["']([\s\S]*?)["'][^>]*>/i,
+    ) ||
+    html.match(
+      /<meta[^>]+content=["']([\s\S]*?)["'][^>]+name=["']description["'][^>]*>/i,
+    ) ||
+    html.match(
+      /<meta[^>]+property=["']og:description["'][^>]+content=["']([\s\S]*?)["'][^>]*>/i,
+    );
+
+  const description = descMatch
+    ? decodeHtmlEntities(descMatch[1]).replace(/\s+/g, " ").trim()
+    : "";
+
+  return { title, description };
+}
+
+function htmlToCleanText(html: string, maxChars: number): string {
+  const { title, description } = extractTitleAndMeta(html);
+
+  // Extract headings explicitly so high-signal positioning headlines survive truncation
+  const headings: string[] = [];
+  const headingRegex = /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = headingRegex.exec(html)) !== null && headings.length < 14) {
+    const clean = decodeHtmlEntities(match[1].replace(/<[^>]+>/g, " "))
+      .replace(/\s+/g, " ")
+      .trim();
+    if (clean.length >= 4 && clean.length <= 160 && !headings.includes(clean)) {
+      headings.push(clean);
+    }
+  }
+
+  // Strip non-visible / noisy blocks
+  const stripped = html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, " ")
+    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, " ")
+    .replace(/<(header|footer|nav)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<\/(p|div|li|tr|section|article|h[1-6]|br)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ");
+
+  const bodyLines = decodeHtmlEntities(stripped)
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter((line) => line.length >= 18)
+    .slice(0, 60);
+
+  const parts: string[] = [];
+  if (title) parts.push(`Title: ${title}`);
+  if (description) parts.push(`Meta: ${description}`);
+  if (headings.length > 0) parts.push(`Headings: ${headings.join(" | ")}`);
+  if (bodyLines.length > 0) parts.push(`Body:\n${bodyLines.join("\n")}`);
+
+  const combined = parts.join("\n").trim();
+  return combined.slice(0, maxChars);
+}
+
+interface CandidateSubpage {
+  url: string;
+  source: CrawlSourceType;
+  priority: number;
+}
+
+function discoverSubpages(html: string, baseUrl: string): CandidateSubpage[] {
+  let origin: string;
+  let baseHost: string;
+  try {
+    const parsed = new URL(baseUrl);
+    origin = parsed.origin;
+    baseHost = parsed.hostname.replace(/^www\./, "");
+  } catch {
+    return [];
+  }
+
+  const hrefRegex = /href=["']([^"'#]+)["']/gi;
+  const found = new Map<CrawlSourceType, CandidateSubpage>();
+  let match: RegExpExecArray | null;
+
+  while ((match = hrefRegex.exec(html)) !== null) {
+    const rawHref = match[1].trim();
+    if (
+      !rawHref ||
+      rawHref.startsWith("mailto:") ||
+      rawHref.startsWith("tel:") ||
+      rawHref.startsWith("javascript:")
+    ) {
+      continue;
+    }
+
+    let resolved: URL;
+    try {
+      resolved = new URL(rawHref, origin);
+    } catch {
+      continue;
+    }
+
+    const host = resolved.hostname.replace(/^www\./, "");
+    if (host !== baseHost) continue;
+
+    const pathname = resolved.pathname.toLowerCase();
+    if (pathname === "/" || pathname.length > 70) continue;
+    if (/\.(pdf|png|jpg|jpeg|svg|webp|zip|xml|json|css|js)$/i.test(pathname)) {
+      continue;
+    }
+
+    let source: CrawlSourceType | null = null;
+    let priority = 0;
+
+    if (/^\/(pricing|plans|packages)\b/.test(pathname)) {
+      source = "pricing";
+      priority = 100;
+    } else if (/^\/(careers|jobs|hiring|join-us)\b/.test(pathname)) {
+      source = "careers";
+      priority = 90;
+    } else if (/^\/(services|commercial|residential|solutions|products)\b/.test(pathname)) {
+      source = "services";
+      priority = 85;
+    } else if (/^\/(blog|changelog|news|updates|customers)\b/.test(pathname)) {
+      source = "blog";
+      priority = 70;
+    } else if (/^\/(about|about-us|company|team|contact)\b/.test(pathname)) {
+      source = "about";
+      priority = 60;
+    }
+
+    if (source && !found.has(source)) {
+      found.set(source, {
+        url: `${resolved.origin}${resolved.pathname}`,
+        source,
+        priority,
+      });
+    }
+  }
+
+  return Array.from(found.values())
+    .sort((a, b) => b.priority - a.priority)
+    .slice(0, MAX_SUBPAGES);
+}
+
+async function fetchHtml(
+  url: string,
+  timeoutMs: number,
+): Promise<{
+  ok: boolean;
+  status: number;
+  finalUrl: string;
+  html: string;
+  blockedReason?: string;
+}> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      redirect: "follow",
+      signal: controller.signal,
+      headers: {
+        "User-Agent": USER_AGENT,
+        Accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Cache-Control": "no-cache",
+      },
+    });
+
+    const contentType = res.headers.get("content-type") || "";
+    if (res.status === 403 || res.status === 429 || res.status === 401) {
+      return {
+        ok: false,
+        status: res.status,
+        finalUrl: res.url || url,
+        html: "",
+        blockedReason: `Bot protection or access denied (HTTP ${res.status})`,
+      };
+    }
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        finalUrl: res.url || url,
+        html: "",
+        blockedReason: `Site returned HTTP ${res.status}`,
+      };
+    }
+
+    if (!contentType.includes("text/html") && !contentType.includes("application/xhtml")) {
+      return {
+        ok: false,
+        status: res.status,
+        finalUrl: res.url || url,
+        html: "",
+        blockedReason: `Non-HTML response (${contentType || "unknown"})`,
+      };
+    }
+
+    // Read up to 220KB so massive pages don't stall parsing
+    const reader = res.body?.getReader();
+    if (!reader) {
+      const html = await res.text();
+      return { ok: true, status: res.status, finalUrl: res.url || url, html };
+    }
+
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    const maxBytes = 220_000;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done || !value) break;
+        chunks.push(value);
+        totalBytes += value.byteLength;
+        if (totalBytes >= maxBytes) {
+          controller.abort();
+          break;
+        }
+      }
+    } catch {
+      // Truncating intentionally after maxBytes is expected
+    } finally {
+      reader.releaseLock();
+    }
+
+    const merged = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+
+    const html = new TextDecoder("utf-8", { fatal: false }).decode(merged);
+
+    if (BLOCK_SIGNATURES.some((rx) => rx.test(html.slice(0, 12_000)))) {
+      return {
+        ok: false,
+        status: res.status,
+        finalUrl: res.url || url,
+        html: "",
+        blockedReason: "Blocked by bot/challenge wall (Cloudflare/WAF)",
+      };
+    }
+
+    return {
+      ok: true,
+      status: res.status,
+      finalUrl: res.url || url,
+      html,
+    };
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === "AbortError";
+    return {
+      ok: false,
+      status: 0,
+      finalUrl: url,
+      html: "",
+      blockedReason: isAbort
+        ? `Timed out after ${(timeoutMs / 1000).toFixed(1)}s`
+        : err instanceof Error
+          ? `Connection failed (${err.message.slice(0, 70)})`
+          : "Network fetch failed",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function crawlDomain(rawDomain: string): Promise<CrawlResult> {
+  const startedAt = performance.now();
+  const domain = normalizeDomainInput(rawDomain) || rawDomain.trim();
+  const normalizedUrl = `https://${domain}`;
+
+  // Try https://domain; only retry https://www.domain on immediate DNS/TLS connection errors (not timeouts)
+  let homeFetch = await fetchHtml(normalizedUrl, HOMEPAGE_TIMEOUT_MS);
+  if (
+    !homeFetch.ok &&
+    homeFetch.status === 0 &&
+    !/timed out/i.test(homeFetch.blockedReason || "") &&
+    !domain.startsWith("www.")
+  ) {
+    homeFetch = await fetchHtml(`https://www.${domain}`, HOMEPAGE_TIMEOUT_MS);
+  }
+
+  if (!homeFetch.ok) {
+    const crawlMs = Math.round(performance.now() - startedAt);
+    const isBlocked =
+      homeFetch.status === 403 ||
+      homeFetch.status === 429 ||
+      /bot|cloudflare|waf|denied|challenge/i.test(homeFetch.blockedReason || "");
+
+    return {
+      domain,
+      normalizedUrl,
+      status: isBlocked ? "blocked" : "error",
+      httpStatus: homeFetch.status,
+      errorReason: homeFetch.blockedReason || "Unable to fetch website",
+      companyNameGuess: guessCompanyName(domain),
+      pages: [],
+      combinedText: "",
+      crawlMs,
+    };
+  }
+
+  const { title: homeTitle } = extractTitleAndMeta(homeFetch.html);
+  const homeText = htmlToCleanText(homeFetch.html, 2200);
+
+  if (homeText.length < 90) {
+    return {
+      domain,
+      normalizedUrl: homeFetch.finalUrl,
+      status: "blocked",
+      httpStatus: homeFetch.status,
+      errorReason: "Empty or JS-only shell returned (<90 chars extracted)",
+      companyNameGuess: guessCompanyName(domain, homeTitle),
+      pages: [],
+      combinedText: "",
+      crawlMs: Math.round(performance.now() - startedAt),
+    };
+  }
+
+  const pages: CrawledPage[] = [
+    {
+      url: homeFetch.finalUrl,
+      source: "homepage",
+      title: homeTitle || domain,
+      excerpt: homeText,
+      charCount: homeText.length,
+    },
+  ];
+
+  // Fetch up to 2 high-signal subpages in parallel without slowing the batch
+  const candidates = discoverSubpages(homeFetch.html, homeFetch.finalUrl);
+  if (candidates.length > 0) {
+    const subResults = await Promise.allSettled(
+      candidates.map(async (sub) => {
+        const res = await fetchHtml(sub.url, SUBPAGE_TIMEOUT_MS);
+        if (!res.ok) return null;
+        const { title } = extractTitleAndMeta(res.html);
+        const text = htmlToCleanText(res.html, 1050);
+        if (text.length < 70) return null;
+        return {
+          url: res.finalUrl,
+          source: sub.source,
+          title: title || sub.source,
+          excerpt: text,
+          charCount: text.length,
+        } satisfies CrawledPage;
+      }),
+    );
+
+    for (const item of subResults) {
+      if (item.status === "fulfilled" && item.value) {
+        pages.push(item.value);
+      }
+    }
+  }
+
+  const combinedText = pages
+    .map(
+      (page) =>
+        `=== SOURCE: ${page.source.toUpperCase()} (${page.url}) ===\n${page.excerpt}`,
+    )
+    .join("\n\n");
+
+  return {
+    domain,
+    normalizedUrl: homeFetch.finalUrl,
+    status: "ok",
+    httpStatus: homeFetch.status,
+    companyNameGuess: guessCompanyName(domain, homeTitle),
+    pages,
+    combinedText,
+    crawlMs: Math.round(performance.now() - startedAt),
+  };
+}

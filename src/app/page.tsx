@@ -1,5 +1,5 @@
-import { StreamingSkeletonTest } from "@/components/StreamingSkeletonTest";
+import { SalvoWorkspace } from "@/components/SalvoWorkspace";
 
 export default function HomePage() {
-  return <StreamingSkeletonTest />;
+  return <SalvoWorkspace />;
 }

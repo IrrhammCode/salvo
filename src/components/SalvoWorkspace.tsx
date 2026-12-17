@@ -1,0 +1,1503 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertCircle,
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  Copy,
+  Download,
+  ExternalLink,
+  Globe,
+  Loader2,
+  Mail,
+  MessageSquare,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  ShieldAlert,
+  Sparkles,
+  Square,
+  Zap,
+} from "lucide-react";
+import { buildOutboundCsv, triggerCsvDownload } from "@/lib/csv";
+import { STARTER_PRESETS } from "@/lib/presets";
+import { extractPartialRowFields } from "@/lib/stream-preview";
+import {
+  ANGLE_OPTIONS,
+  type AngleId,
+  type BatchRowResult,
+  type BatchTelemetry,
+  type CrawledPage,
+  type PresetBatch,
+} from "@/lib/types";
+
+interface HealthState {
+  ok: boolean;
+  fireworksConfigured: boolean;
+  defaultModel: string;
+  defaultModelShort: string;
+}
+
+function normalizeClientDomainPreview(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[\n,;]+/)) {
+    const cleaned = part
+      .trim()
+      .replace(/^https?:\/\//i, "")
+      .replace(/^www\./i, "")
+      .split("/")[0]
+      .toLowerCase();
+    if (cleaned.includes(".") && cleaned.length >= 3 && !seen.has(cleaned)) {
+      seen.add(cleaned);
+      out.push(cleaned);
+      if (out.length >= 10) break;
+    }
+  }
+  return out;
+}
+
+function formatManualTimeLabel(rowCount: number): string {
+  const mins = rowCount * 15;
+  if (mins >= 60) {
+    const hrs = mins / 60;
+    return `${hrs % 1 === 0 ? hrs.toFixed(0) : hrs.toFixed(1)} hrs`;
+  }
+  return `${mins} min`;
+}
+
+function VerdictBadge({ verdict }: { verdict: BatchRowResult["verdict"] }) {
+  if (verdict === "contact") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
+        Contact
+      </span>
+    );
+  }
+  if (verdict === "consider") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-amber-800">
+        Consider
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md border border-stone-300 bg-stone-100 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-stone-700">
+      Skip
+    </span>
+  );
+}
+
+function ScorePill({ score, verdict }: { score: number; verdict: BatchRowResult["verdict"] }) {
+  const barColor =
+    verdict === "contact"
+      ? "bg-emerald-600"
+      : verdict === "consider"
+        ? "bg-amber-500"
+        : "bg-stone-400";
+
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-7 font-mono text-sm font-semibold tabular-nums text-ink">
+        {score}
+      </span>
+      <div className="h-1.5 w-14 overflow-hidden rounded-full bg-surface-subtle">
+        <div
+          className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+          style={{ width: `${Math.max(4, Math.min(100, score))}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function SalvoWorkspace() {
+  const [health, setHealth] = useState<HealthState | null>(null);
+  const [offer, setOffer] = useState("");
+  const [targetPersona, setTargetPersona] = useState("");
+  const [domainsInput, setDomainsInput] = useState("");
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [batchAngle, setBatchAngle] = useState<AngleId>("default");
+
+  const [rows, setRows] = useState<BatchRowResult[]>([]);
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+  const [globalError, setGlobalError] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [manualNotes, setManualNotes] = useState<Record<string, string>>({});
+  const [reanglingRowId, setReanglingRowId] = useState<string | null>(null);
+  const [exportFilter, setExportFilter] = useState<"qualified" | "all">("qualified");
+
+  const [telemetry, setTelemetry] = useState<BatchTelemetry>({
+    running: false,
+    startedAt: null,
+    elapsedMs: 0,
+    totalTokens: 0,
+    aggregateTokensPerSec: 0,
+    completedRows: 0,
+    blockedRows: 0,
+    totalRows: 0,
+    model: null,
+    usedFallback: false,
+  });
+
+  const abortRef = useRef<AbortController | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const startedAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    fetch("/api/health")
+      .then((res) => res.json())
+      .then((data: HealthState) => setHealth(data))
+      .catch(() => setHealth(null));
+
+    return () => {
+      abortRef.current?.abort();
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  const parsedDomains = useMemo(
+    () => normalizeClientDomainPreview(domainsInput),
+    [domainsInput],
+  );
+
+  const selectedRow = useMemo(
+    () => rows.find((r) => r.id === selectedRowId) ?? rows[0] ?? null,
+    [rows, selectedRowId],
+  );
+
+  const stopTimer = useCallback(() => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  }, []);
+
+  const copyText = useCallback(async (key: string, text: string) => {
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev));
+    }, 1600);
+  }, []);
+
+  const runBatch = useCallback(
+    async (overrides?: {
+      domainsText?: string;
+      offerText?: string;
+      personaText?: string;
+      angleOverride?: AngleId;
+    }) => {
+      const effectiveOffer = (overrides?.offerText ?? offer).trim();
+      const effectivePersona = (overrides?.personaText ?? targetPersona).trim();
+      const effectiveDomainsText = overrides?.domainsText ?? domainsInput;
+      const effectiveAngle = overrides?.angleOverride ?? batchAngle;
+      const domainList = normalizeClientDomainPreview(effectiveDomainsText);
+
+      if (domainList.length === 0) {
+        setGlobalError("Enter at least 1 valid domain (for example, linear.app).");
+        return;
+      }
+      if (effectiveOffer.length < 10) {
+        setGlobalError("Enter a concise description of your offer before running.");
+        return;
+      }
+
+      abortRef.current?.abort();
+      stopTimer();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setGlobalError(null);
+      const initialRows: BatchRowResult[] = domainList.map((domain, index) => ({
+        id: `${index}-${domain}`,
+        domain,
+        companyName: domain,
+        status: "queued",
+        verdict: "consider",
+        verdictReason: "",
+        icpScore: 0,
+        signals: [],
+        emailSubject: "",
+        emailBody: "",
+        linkedinDm: "",
+        angle: effectiveAngle,
+        crawledPages: [],
+        crawlStatus: "pending",
+        crawlMs: 0,
+        inferenceMs: 0,
+        ttftMs: 0,
+        completionTokens: 0,
+        tokensPerSec: 0,
+      }));
+
+      setRows(initialRows);
+      setSelectedRowId(initialRows[0]?.id ?? null);
+
+      const now = performance.now();
+      startedAtRef.current = now;
+      setTelemetry({
+        running: true,
+        startedAt: now,
+        elapsedMs: 0,
+        totalTokens: 0,
+        aggregateTokensPerSec: 0,
+        completedRows: 0,
+        blockedRows: 0,
+        totalRows: domainList.length,
+        model: null,
+        usedFallback: false,
+      });
+
+      const tick = () => {
+        const elapsed = Math.round(performance.now() - startedAtRef.current);
+        setTelemetry((prev) => ({
+          ...prev,
+          elapsedMs: elapsed,
+          aggregateTokensPerSec:
+            elapsed > 150
+              ? Math.round((prev.totalTokens / (elapsed / 1000)) * 10) / 10
+              : prev.aggregateTokensPerSec,
+        }));
+        rafRef.current = requestAnimationFrame(tick);
+      };
+      rafRef.current = requestAnimationFrame(tick);
+
+      try {
+        const res = await fetch("/api/batch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            domains: domainList,
+            offer: effectiveOffer,
+            targetPersona: effectivePersona,
+            angle: effectiveAngle,
+          }),
+          signal: controller.signal,
+        });
+
+        if (!res.ok || !res.body) {
+          const errJson = await res.json().catch(() => null);
+          throw new Error(
+            errJson?.error || `Batch request failed (HTTP ${res.status}).`,
+          );
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const blocks = buffer.split("\n\n");
+          buffer = blocks.pop() ?? "";
+
+          for (const block of blocks) {
+            let eventName = "";
+            let dataStr = "";
+            for (const line of block.split("\n")) {
+              if (line.startsWith("event:")) eventName = line.slice(6).trim();
+              if (line.startsWith("data:")) dataStr += line.slice(5).trim();
+            }
+            if (!eventName || !dataStr) continue;
+            const payload = JSON.parse(dataStr);
+
+            if (eventName === "batch_model") {
+              setTelemetry((prev) => ({
+                ...prev,
+                model: payload.modelShort || payload.model,
+                usedFallback: Boolean(payload.usedFallback),
+              }));
+            } else if (eventName === "row_crawling") {
+              setRows((prev) =>
+                prev.map((row) =>
+                  row.id === payload.rowId
+                    ? { ...row, status: "crawling" }
+                    : row,
+                ),
+              );
+            } else if (eventName === "row_crawled") {
+              setRows((prev) =>
+                prev.map((row) =>
+                  row.id === payload.rowId
+                    ? {
+                        ...row,
+                        status: "streaming",
+                        companyName: payload.companyName || row.companyName,
+                        crawledPages: (payload.crawledPages as CrawledPage[]) || [],
+                        crawledContextText: payload.crawledContextText,
+                        crawlStatus: "ok",
+                        crawlMs: payload.crawlMs || 0,
+                      }
+                    : row,
+                ),
+              );
+            } else if (eventName === "row_blocked") {
+              setRows((prev) =>
+                prev.map((row) =>
+                  row.id === payload.rowId
+                    ? {
+                        ...row,
+                        status: "blocked",
+                        companyName: payload.companyName || row.companyName,
+                        crawlStatus: payload.crawlStatus || "blocked",
+                        crawlErrorReason:
+                          payload.crawlErrorReason || "Blocked automated crawl",
+                        crawlMs: payload.crawlMs || 0,
+                      }
+                    : row,
+                ),
+              );
+              setTelemetry((prev) => ({
+                ...prev,
+                blockedRows: prev.blockedRows + 1,
+              }));
+            } else if (eventName === "row_token") {
+              const partial = extractPartialRowFields(payload.rawPreview || "");
+              setRows((prev) =>
+                prev.map((row) =>
+                  row.id === payload.rowId
+                    ? {
+                        ...row,
+                        status: "streaming",
+                        rawStreamPreview: payload.rawPreview,
+                        completionTokens: payload.rowTokens || row.completionTokens,
+                        companyName: partial.companyName || row.companyName,
+                        verdict: partial.verdict || row.verdict,
+                        verdictReason: partial.verdictReason || row.verdictReason,
+                        emailSubject: partial.emailSubject || row.emailSubject,
+                        emailBody: partial.emailBody || row.emailBody,
+                        linkedinDm: partial.linkedinDm || row.linkedinDm,
+                      }
+                    : row,
+                ),
+              );
+              setTelemetry((prev) => ({
+                ...prev,
+                totalTokens: Math.max(prev.totalTokens, payload.batchTotalTokens || 0),
+              }));
+            } else if (eventName === "row_done") {
+              const resData = payload.result;
+              setRows((prev) =>
+                prev.map((row) =>
+                  row.id === payload.rowId
+                    ? {
+                        ...row,
+                        status: "done",
+                        companyName: resData.companyName || row.companyName,
+                        verdict: resData.verdict,
+                        verdictReason: resData.verdictReason,
+                        disqualifyingSignal: resData.disqualifyingSignal,
+                        icpScore: resData.icpScore,
+                        scoreBreakdown: resData.scoreBreakdown,
+                        signals: resData.signals || [],
+                        emailSubject: resData.emailSubject || "",
+                        emailBody: resData.emailBody || "",
+                        linkedinDm: resData.linkedinDm || "",
+                        angle: payload.angle || row.angle,
+                        crawlMs: payload.crawlMs ?? row.crawlMs,
+                        inferenceMs: payload.inferenceMs ?? 0,
+                        ttftMs: payload.ttftMs ?? 0,
+                        completionTokens: payload.completionTokens ?? 0,
+                        tokensPerSec: payload.tokensPerSec ?? 0,
+                      }
+                    : row,
+                ),
+              );
+              setTelemetry((prev) => ({
+                ...prev,
+                completedRows: prev.completedRows + 1,
+                totalTokens: Math.max(prev.totalTokens, payload.batchTotalTokens || 0),
+              }));
+            } else if (eventName === "row_error") {
+              setRows((prev) =>
+                prev.map((row) =>
+                  row.id === payload.rowId
+                    ? {
+                        ...row,
+                        status: "error",
+                        errorMessage: payload.message || "Generation failed.",
+                      }
+                    : row,
+                ),
+              );
+            } else if (eventName === "batch_done") {
+              stopTimer();
+              setTelemetry((prev) => ({
+                ...prev,
+                running: false,
+                elapsedMs: payload.totalElapsedMs ?? prev.elapsedMs,
+                totalTokens: payload.totalTokens ?? prev.totalTokens,
+                aggregateTokensPerSec:
+                  payload.aggregateTokensPerSec ?? prev.aggregateTokensPerSec,
+                completedRows: payload.completedRows ?? prev.completedRows,
+                blockedRows: payload.blockedRows ?? prev.blockedRows,
+                model: payload.modelShort || prev.model,
+                usedFallback: Boolean(payload.usedFallback),
+              }));
+            }
+          }
+        }
+
+        stopTimer();
+        setTelemetry((prev) => ({ ...prev, running: false }));
+      } catch (err) {
+        stopTimer();
+        setTelemetry((prev) => ({ ...prev, running: false }));
+        if ((err as Error).name === "AbortError") return;
+        setGlobalError(
+          err instanceof Error ? err.message : "Unexpected batch failure.",
+        );
+      }
+    },
+    [batchAngle, domainsInput, offer, stopTimer, targetPersona],
+  );
+
+  const handleStop = () => {
+    abortRef.current?.abort();
+    stopTimer();
+    setTelemetry((prev) => ({ ...prev, running: false }));
+  };
+
+  const applyPreset = (preset: PresetBatch, autoRun: boolean) => {
+    const domainsText = preset.domains.join("\n");
+    setActivePresetId(preset.id);
+    setOffer(preset.offer);
+    setTargetPersona(preset.targetPersona);
+    setDomainsInput(domainsText);
+    setGlobalError(null);
+    if (autoRun) {
+      void runBatch({
+        domainsText,
+        offerText: preset.offer,
+        personaText: preset.targetPersona,
+        angleOverride: batchAngle,
+      });
+    }
+  };
+
+  // Single-row recovery (manual note or retry) and single-row quick re-angle (~1s)
+  const runSingleRow = async (
+    row: BatchRowResult,
+    opts: {
+      angle?: AngleId;
+      manualNote?: string;
+      forceRecrawl?: boolean;
+    },
+  ) => {
+    const nextAngle = opts.angle ?? row.angle;
+    setReanglingRowId(row.id);
+
+    setRows((prev) =>
+      prev.map((r) =>
+        r.id === row.id
+          ? {
+              ...r,
+              status: opts.forceRecrawl ? "crawling" : "streaming",
+              errorMessage: undefined,
+            }
+          : r,
+      ),
+    );
+
+    try {
+      const res = await fetch("/api/row", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          domain: row.domain,
+          companyName: row.companyName,
+          offer,
+          targetPersona,
+          angle: nextAngle,
+          manualNote: opts.manualNote,
+          cachedContextText: opts.forceRecrawl ? undefined : row.crawledContextText,
+          cachedSources: opts.forceRecrawl
+            ? undefined
+            : row.crawledPages.map((p) => p.source),
+        }),
+      });
+
+      if (!res.ok || !res.body) {
+        const errJson = await res.json().catch(() => null);
+        throw new Error(errJson?.error || `Row request failed (${res.status})`);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const blocks = buffer.split("\n\n");
+        buffer = blocks.pop() ?? "";
+
+        for (const block of blocks) {
+          let eventName = "";
+          let dataStr = "";
+          for (const line of block.split("\n")) {
+            if (line.startsWith("event:")) eventName = line.slice(6).trim();
+            if (line.startsWith("data:")) dataStr += line.slice(5).trim();
+          }
+          if (!eventName || !dataStr) continue;
+          const payload = JSON.parse(dataStr);
+
+          if (eventName === "row_crawled") {
+            setRows((prev) =>
+              prev.map((r) =>
+                r.id === row.id
+                  ? {
+                      ...r,
+                      status: "streaming",
+                      crawlStatus: payload.crawlStatus || "ok",
+                      crawledPages: payload.crawledPages || r.crawledPages,
+                      crawledContextText: payload.crawledContextText || r.crawledContextText,
+                      crawlMs: payload.crawlMs ?? r.crawlMs,
+                    }
+                  : r,
+              ),
+            );
+          } else if (eventName === "row_blocked") {
+            setRows((prev) =>
+              prev.map((r) =>
+                r.id === row.id
+                  ? {
+                      ...r,
+                      status: "blocked",
+                      crawlStatus: payload.crawlStatus || "blocked",
+                      crawlErrorReason: payload.crawlErrorReason,
+                    }
+                  : r,
+              ),
+            );
+          } else if (eventName === "row_token") {
+            const partial = extractPartialRowFields(payload.rawPreview || "");
+            setRows((prev) =>
+              prev.map((r) =>
+                r.id === row.id
+                  ? {
+                      ...r,
+                      emailSubject: partial.emailSubject || r.emailSubject,
+                      emailBody: partial.emailBody || r.emailBody,
+                      linkedinDm: partial.linkedinDm || r.linkedinDm,
+                    }
+                  : r,
+              ),
+            );
+          } else if (eventName === "row_done") {
+            const resData = payload.result;
+            setRows((prev) =>
+              prev.map((r) =>
+                r.id === row.id
+                  ? {
+                      ...r,
+                      status: "done",
+                      companyName: resData.companyName || r.companyName,
+                      verdict: resData.verdict,
+                      verdictReason: resData.verdictReason,
+                      disqualifyingSignal: resData.disqualifyingSignal,
+                      icpScore: resData.icpScore,
+                      scoreBreakdown: resData.scoreBreakdown,
+                      signals: resData.signals || [],
+                      emailSubject: resData.emailSubject || "",
+                      emailBody: resData.emailBody || "",
+                      linkedinDm: resData.linkedinDm || "",
+                      angle: payload.angle || nextAngle,
+                      inferenceMs: payload.inferenceMs ?? 0,
+                      ttftMs: payload.ttftMs ?? 0,
+                      completionTokens: payload.completionTokens ?? 0,
+                      tokensPerSec: payload.tokensPerSec ?? 0,
+                      crawledContextText:
+                        payload.crawledContextText || r.crawledContextText,
+                    }
+                  : r,
+              ),
+            );
+          } else if (eventName === "row_error") {
+            setRows((prev) =>
+              prev.map((r) =>
+                r.id === row.id
+                  ? {
+                      ...r,
+                      status: "error",
+                      errorMessage: payload.message || "Retry failed.",
+                    }
+                  : r,
+              ),
+            );
+          }
+        }
+      }
+    } catch (err) {
+      setRows((prev) =>
+        prev.map((r) =>
+          r.id === row.id
+            ? {
+                ...r,
+                status: "error",
+                errorMessage: err instanceof Error ? err.message : "Failed.",
+              }
+            : r,
+        ),
+      );
+    } finally {
+      setReanglingRowId(null);
+    }
+  };
+
+  // Global Cmd+Enter / Ctrl+Enter trigger
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !telemetry.running) {
+        e.preventDefault();
+        void runBatch();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [runBatch, telemetry.running]);
+
+  const doneRows = useMemo(() => rows.filter((r) => r.status === "done"), [rows]);
+  const contactCount = useMemo(
+    () => doneRows.filter((r) => r.verdict === "contact").length,
+    [doneRows],
+  );
+  const skipCount = useMemo(
+    () => doneRows.filter((r) => r.verdict === "skip").length,
+    [doneRows],
+  );
+
+  const handleExportCsv = () => {
+    const exportRows =
+      exportFilter === "qualified"
+        ? doneRows.filter((r) => r.verdict !== "skip")
+        : doneRows;
+    if (exportRows.length === 0) return;
+    const csv = buildOutboundCsv(exportRows);
+    triggerCsvDownload(
+      csv,
+      `salvo-${exportFilter}-${new Date().toISOString().slice(0, 10)}.csv`,
+    );
+  };
+
+  const activeModelDisplay =
+    telemetry.model || health?.defaultModelShort || "deepseek-v4p1-flash-1017-ultrafast";
+
+  return (
+    <div className="flex min-h-screen flex-col bg-canvas text-ink">
+      {/* Slim Header */}
+      <header className="sticky top-0 z-30 border-b border-border bg-canvas/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-ink text-canvas">
+              <Zap className="h-3.5 w-3.5 fill-accent text-accent" />
+            </div>
+            <div className="flex items-baseline gap-2.5">
+              <span className="text-[15px] font-semibold tracking-tight text-ink">
+                Salvo
+              </span>
+              <span className="hidden text-xs text-ink-subtle sm:inline">
+                Judgment-first batch outbound research
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <span className="hidden rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-[11px] text-ink-muted md:inline-flex">
+              {activeModelDisplay}
+            </span>
+            {health && (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium ${
+                  health.fireworksConfigured
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-amber-200 bg-amber-50 text-amber-800"
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    health.fireworksConfigured ? "bg-emerald-500" : "bg-amber-500"
+                  }`}
+                />
+                {health.fireworksConfigured ? "Fireworks Ready" : "API Key Pending"}
+              </span>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col gap-5 px-4 py-6 sm:px-6">
+        {/* Command Input Bar — First screen IS the product */}
+        <section className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_2px_rgba(17,17,16,0.03)] sm:p-5">
+          {/* Top Preset Strip */}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+                One-click batches
+              </span>
+              {STARTER_PRESETS.map((preset) => {
+                const isSelected = activePresetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={telemetry.running}
+                    onClick={() => applyPreset(preset, true)}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition disabled:opacity-50 ${
+                      isSelected
+                        ? "border-accent-border bg-accent-soft text-accent"
+                        : "border-border bg-canvas text-ink hover:border-border-strong"
+                    }`}
+                  >
+                    <Play className="h-3 w-3 fill-current" />
+                    {preset.name}
+                  </button>
+                );
+              })}
+            </div>
+
+            <span className="hidden font-mono text-[11px] text-ink-subtle sm:inline">
+              Cmd + Enter to run
+            </span>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-12">
+            {/* Left: Offer + Persona */}
+            <div className="flex flex-col gap-3 lg:col-span-7">
+              <div>
+                <label
+                  htmlFor="offer-input"
+                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-muted"
+                >
+                  Your Offer
+                </label>
+                <textarea
+                  id="offer-input"
+                  rows={3}
+                  value={offer}
+                  onChange={(e) => setOffer(e.target.value)}
+                  placeholder="What do you sell, who is it built for, and what measurable bottleneck does it fix?"
+                  className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2.5 text-sm leading-relaxed text-ink outline-none transition placeholder:text-ink-subtle focus:border-ink"
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="persona-input"
+                    className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-muted"
+                  >
+                    Target Buyer
+                  </label>
+                  <input
+                    id="persona-input"
+                    type="text"
+                    value={targetPersona}
+                    onChange={(e) => setTargetPersona(e.target.value)}
+                    placeholder="e.g. Owner / GM, Head of Growth"
+                    className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink outline-none transition placeholder:text-ink-subtle focus:border-ink"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="angle-select"
+                    className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-muted"
+                  >
+                    Outreach Angle
+                  </label>
+                  <select
+                    id="angle-select"
+                    value={batchAngle}
+                    onChange={(e) => setBatchAngle(e.target.value as AngleId)}
+                    className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink outline-none transition focus:border-ink"
+                  >
+                    {ANGLE_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Right: Domains */}
+            <div className="flex flex-col lg:col-span-5">
+              <div className="mb-1.5 flex items-center justify-between">
+                <label
+                  htmlFor="domains-input"
+                  className="text-xs font-semibold uppercase tracking-wider text-ink-muted"
+                >
+                  Target Domains (up to 10)
+                </label>
+                <span className="font-mono text-[11px] tabular-nums text-ink-subtle">
+                  {parsedDomains.length} / 10
+                </span>
+              </div>
+              <textarea
+                id="domains-input"
+                rows={5}
+                value={domainsInput}
+                onChange={(e) => setDomainsInput(e.target.value)}
+                placeholder={"linear.app\nposthog.com\nresend.com\nsupabase.com"}
+                className="flex-1 resize-none rounded-lg border border-border bg-canvas px-3 py-2.5 font-mono text-xs leading-relaxed text-ink outline-none transition placeholder:text-ink-subtle focus:border-ink"
+              />
+            </div>
+          </div>
+
+          {/* Action Row */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5">
+            <div className="text-xs text-ink-muted">
+              Crawls live sites in parallel, scores fit transparently, flags who to skip, and streams grounded outbound.
+            </div>
+
+            <div className="flex items-center gap-2">
+              {telemetry.running ? (
+                <button
+                  type="button"
+                  onClick={handleStop}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-ink transition hover:bg-surface-subtle"
+                >
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                  Stop Batch
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void runBatch()}
+                  disabled={parsedDomains.length === 0 || offer.trim().length < 10}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Zap className="h-3.5 w-3.5 fill-current" />
+                  Run {parsedDomains.length > 0 ? `${parsedDomains.length}-Account` : ""} Batch
+                </button>
+              )}
+            </div>
+          </div>
+
+          {globalError && (
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-900">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+                <span>{globalError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void runBatch()}
+                className="inline-flex cursor-pointer items-center gap-1 rounded border border-red-300 bg-white px-2.5 py-1 font-medium text-red-900 hover:bg-red-50"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Retry
+              </button>
+            </div>
+          )}
+        </section>
+
+        {/* Live Telemetry HUD */}
+        {rows.length > 0 && (
+          <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-xl border border-border bg-surface px-4 py-3">
+              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
+                <span>Elapsed</span>
+                {telemetry.running && (
+                  <span className="inline-flex items-center gap-1 font-mono text-[10px] text-accent">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
+                    LIVE
+                  </span>
+                )}
+              </div>
+              <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ink">
+                {(telemetry.elapsedMs / 1000).toFixed(2)}s
+              </div>
+              <div className="mt-0.5 text-[11px] text-ink-subtle">
+                {telemetry.completedRows}/{telemetry.totalRows} completed
+                {telemetry.blockedRows > 0 ? ` · ${telemetry.blockedRows} blocked` : ""}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border bg-surface px-4 py-3">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
+                Tokens Streamed
+              </div>
+              <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ink">
+                {telemetry.totalTokens.toLocaleString()}
+              </div>
+              <div className="mt-0.5 font-mono text-[11px] tabular-nums text-ink-subtle">
+                {telemetry.aggregateTokensPerSec > 0
+                  ? `${Math.round(telemetry.aggregateTokensPerSec)} tok/s aggregate`
+                  : "Waiting for first token"}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-accent-border bg-accent-soft/60 px-4 py-3">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-accent">
+                SDR Time Compression
+              </div>
+              <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-ink sm:text-2xl">
+                {formatManualTimeLabel(telemetry.totalRows)} →{" "}
+                <span className="text-accent">
+                  {(telemetry.elapsedMs / 1000).toFixed(1)}s
+                </span>
+              </div>
+              <div className="mt-0.5 text-[11px] text-ink-muted">
+                vs. ~15 min manual research per account
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border bg-surface px-4 py-3">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
+                Batch Judgment
+              </div>
+              <div className="mt-1 flex items-baseline gap-3 font-mono text-2xl font-semibold tabular-nums">
+                <span className="text-emerald-700">{contactCount}</span>
+                <span className="text-xs font-sans font-normal text-ink-subtle">
+                  contact
+                </span>
+                <span className="text-stone-600">{skipCount}</span>
+                <span className="text-xs font-sans font-normal text-ink-subtle">
+                  skip
+                </span>
+              </div>
+              <div className="mt-0.5 text-[11px] text-ink-subtle">
+                Judgment over volume
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Empty Teaching State */}
+        {rows.length === 0 ? (
+          <section className="rounded-xl border border-dashed border-border-strong bg-surface p-6 sm:p-8">
+            <div className="max-w-2xl">
+              <h1 className="text-lg font-semibold tracking-tight text-ink">
+                Paste up to 10 prospect domains and your offer — find out who deserves an email and who to skip in seconds.
+              </h1>
+              <p className="mt-1.5 text-sm text-ink-muted">
+                Salvo crawls every site in parallel, scores fit transparently against live evidence, disqualifies weak accounts, and streams grounded cold emails + LinkedIn DMs.
+              </p>
+            </div>
+
+            <div className="mt-5 grid gap-3 md:grid-cols-2">
+              {STARTER_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyPreset(preset, true)}
+                  className="group flex cursor-pointer flex-col items-start rounded-xl border border-border bg-canvas p-4 text-left transition hover:border-ink"
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-accent">
+                      {preset.tag}
+                    </span>
+                    <ArrowUpRight className="h-4 w-4 text-ink-subtle transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink" />
+                  </div>
+                  <div className="mt-1.5 text-sm font-semibold text-ink">
+                    {preset.name}
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                    {preset.summary}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {preset.domains.slice(0, 5).map((d) => (
+                      <span
+                        key={d}
+                        className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted"
+                      >
+                        {d}
+                      </span>
+                    ))}
+                    <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-subtle">
+                      +{preset.domains.length - 5} more
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : (
+          /* Main Split Results Matrix + Inspector */
+          <section className="grid gap-5 lg:grid-cols-12">
+            {/* Left: Streaming Accounts Matrix */}
+            <div className="flex flex-col rounded-xl border border-border bg-surface lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+                <div className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                  Account Matrix ({rows.length})
+                </div>
+
+                {doneRows.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-md border border-border bg-canvas p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setExportFilter("qualified")}
+                        className={`cursor-pointer rounded px-2 py-0.5 font-medium transition ${
+                          exportFilter === "qualified"
+                            ? "bg-surface text-ink shadow-xs"
+                            : "text-ink-subtle hover:text-ink"
+                        }`}
+                      >
+                        Qualified Only
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExportFilter("all")}
+                        className={`cursor-pointer rounded px-2 py-0.5 font-medium transition ${
+                          exportFilter === "all"
+                            ? "bg-surface text-ink shadow-xs"
+                            : "text-ink-subtle hover:text-ink"
+                        }`}
+                      >
+                        All ({doneRows.length})
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleExportCsv}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-ink bg-ink px-2.5 py-1 text-xs font-medium text-canvas transition hover:bg-ink/90"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Export CSV
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="divide-y divide-border">
+                {rows.map((row) => {
+                  const isSelected = selectedRow?.id === row.id;
+                  const topSignal = row.signals[0];
+
+                  return (
+                    <div
+                      key={row.id}
+                      onClick={() => setSelectedRowId(row.id)}
+                      className={`cursor-pointer px-4 py-3.5 transition ${
+                        isSelected ? "bg-accent-soft/40" : "hover:bg-canvas/80"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-sm font-semibold text-ink">
+                              {row.companyName}
+                            </span>
+                            <span className="font-mono text-[11px] text-ink-subtle">
+                              {row.domain}
+                            </span>
+
+                            {row.status === "queued" && (
+                              <span className="font-mono text-[11px] text-ink-subtle">
+                                Queued
+                              </span>
+                            )}
+                            {row.status === "crawling" && (
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-muted">
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                                Crawling live site
+                              </span>
+                            )}
+                            {row.status === "streaming" && (
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-accent">
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                                Streaming · {row.completionTokens} tok
+                              </span>
+                            )}
+                            {row.status === "done" && (
+                              <VerdictBadge verdict={row.verdict} />
+                            )}
+                            {row.status === "blocked" && (
+                              <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-800">
+                                <ShieldAlert className="h-3 w-3" />
+                                Crawl Blocked
+                              </span>
+                            )}
+                            {row.status === "error" && (
+                              <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-0.5 font-mono text-[11px] font-medium text-red-800">
+                                Error
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Evidence / Streaming Preview */}
+                          {row.status === "done" && (
+                            <div className="mt-1.5 space-y-1">
+                              <p className="line-clamp-1 text-xs text-ink-muted">
+                                {row.verdictReason}
+                              </p>
+                              {topSignal && (
+                                <div className="flex items-center gap-1.5 text-xs">
+                                  <span className="shrink-0 rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] uppercase text-ink-muted">
+                                    {topSignal.source}
+                                  </span>
+                                  <span className="truncate text-ink">
+                                    &ldquo;{topSignal.quote}&rdquo;
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {row.status === "streaming" && (
+                            <div className="mt-1.5 text-xs text-ink-muted">
+                              {row.emailSubject ? (
+                                <span className="line-clamp-1 font-medium text-ink">
+                                  Subject: {row.emailSubject}
+                                </span>
+                              ) : row.verdictReason ? (
+                                <span className="line-clamp-1">{row.verdictReason}</span>
+                              ) : (
+                                <span className="font-mono text-[11px] text-ink-subtle">
+                                  Reading {row.crawledPages.length || 1} live page(s), scoring ICP &amp; drafting outreach…
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {row.status === "blocked" && (
+                            <p className="mt-1 text-xs text-amber-900">
+                              {row.crawlErrorReason} — select row to paste a 1-line note or retry.
+                            </p>
+                          )}
+
+                          {row.status === "error" && (
+                            <p className="mt-1 text-xs text-red-700">
+                              {row.errorMessage}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          {row.status === "done" ? (
+                            <>
+                              <ScorePill score={row.icpScore} verdict={row.verdict} />
+                              <span className="font-mono text-[10px] tabular-nums text-ink-subtle">
+                                {(row.inferenceMs / 1000).toFixed(2)}s ·{" "}
+                                {Math.round(row.tokensPerSec)} tok/s
+                              </span>
+                            </>
+                          ) : (
+                            <ChevronRight className="h-4 w-4 text-ink-subtle" />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Right: Account Inspector */}
+            <div className="flex flex-col rounded-xl border border-border bg-surface lg:col-span-5">
+              {selectedRow ? (
+                <div className="flex flex-1 flex-col">
+                  {/* Inspector Header */}
+                  <div className="border-b border-border px-4 py-3.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-base font-semibold text-ink">
+                            {selectedRow.companyName}
+                          </h2>
+                          {selectedRow.status === "done" && (
+                            <VerdictBadge verdict={selectedRow.verdict} />
+                          )}
+                        </div>
+                        <a
+                          href={`https://${selectedRow.domain}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-0.5 inline-flex items-center gap-1 font-mono text-xs text-ink-subtle hover:text-ink"
+                        >
+                          <Globe className="h-3 w-3" />
+                          {selectedRow.domain}
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+
+                      {selectedRow.status === "done" && (
+                        <div className="text-right">
+                          <div className="font-mono text-2xl font-semibold tabular-nums text-ink">
+                            {selectedRow.icpScore}
+                            <span className="text-xs font-normal text-ink-subtle">
+                              /100
+                            </span>
+                          </div>
+                          <div className="font-mono text-[10px] text-ink-subtle">
+                            crawl {(selectedRow.crawlMs / 1000).toFixed(2)}s · ai{" "}
+                            {(selectedRow.inferenceMs / 1000).toFixed(2)}s
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Blocked / Error Recovery State */}
+                  {(selectedRow.status === "blocked" || selectedRow.status === "error") && (
+                    <div className="flex flex-1 flex-col gap-4 p-4">
+                      <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-950">
+                        <div className="font-semibold">
+                          {selectedRow.status === "blocked"
+                            ? "Automated crawl blocked on this domain"
+                            : "Row generation failed"}
+                        </div>
+                        <p className="mt-1 text-amber-900">
+                          {selectedRow.crawlErrorReason || selectedRow.errorMessage}
+                        </p>
+                      </div>
+
+                      <div>
+                        <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                          Manual Fallback Note (1–2 sentences about this company)
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={manualNotes[selectedRow.id] || ""}
+                          onChange={(e) =>
+                            setManualNotes((prev) => ({
+                              ...prev,
+                              [selectedRow.id]: e.target.value,
+                            }))
+                          }
+                          placeholder={`Paste what ${selectedRow.domain} sells, their team size, or a signal you noticed so Salvo can score & write without crawling.`}
+                          className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-xs leading-relaxed text-ink outline-none focus:border-ink"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={
+                            reanglingRowId === selectedRow.id ||
+                            (manualNotes[selectedRow.id] || "").trim().length < 10
+                          }
+                          onClick={() =>
+                            void runSingleRow(selectedRow, {
+                              manualNote: manualNotes[selectedRow.id],
+                            })
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                          Generate From Note
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reanglingRowId === selectedRow.id}
+                          onClick={() =>
+                            void runSingleRow(selectedRow, { forceRecrawl: true })
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-2 text-xs font-medium text-ink transition hover:border-ink"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          Retry Live Crawl
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Active / Completed Inspector Body */}
+                  {(selectedRow.status === "done" ||
+                    selectedRow.status === "streaming" ||
+                    selectedRow.status === "crawling" ||
+                    selectedRow.status === "queued") && (
+                    <div className="flex flex-1 flex-col gap-4 p-4">
+                      {/* Per-Row Quick Angle Switcher */}
+                      {selectedRow.status === "done" && (
+                        <div>
+                          <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+                            <span>Re-angle this account (~1s)</span>
+                            {reanglingRowId === selectedRow.id && (
+                              <span className="inline-flex items-center gap-1 font-mono text-accent">
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                                Rewriting…
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {ANGLE_OPTIONS.map((opt) => {
+                              const active = selectedRow.angle === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  disabled={reanglingRowId === selectedRow.id}
+                                  onClick={() =>
+                                    void runSingleRow(selectedRow, { angle: opt.id })
+                                  }
+                                  className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-medium transition disabled:opacity-50 ${
+                                    active
+                                      ? "border-ink bg-ink text-canvas"
+                                      : "border-border bg-canvas text-ink-muted hover:border-ink hover:text-ink"
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Grounded Evidence Signals */}
+                      {selectedRow.signals.length > 0 && (
+                        <div className="rounded-lg border border-border bg-canvas p-3">
+                          <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                            Live Site Evidence ({selectedRow.signals.length})
+                          </div>
+                          <div className="space-y-2">
+                            {selectedRow.signals.map((sig) => (
+                              <div
+                                key={sig.id}
+                                className="rounded-md border border-border bg-surface p-2.5 text-xs"
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  <span className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase text-ink-muted">
+                                    {sig.source}
+                                  </span>
+                                  <span className="font-medium text-ink">
+                                    &ldquo;{sig.quote}&rdquo;
+                                  </span>
+                                </div>
+                                {sig.whyItMatters && (
+                                  <p className="mt-1 text-[11px] text-ink-muted">
+                                    {sig.whyItMatters}
+                                  </p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Cold Email */}
+                      <div className="rounded-lg border border-border bg-surface p-3.5">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                            <Mail className="h-3.5 w-3.5" />
+                            Cold Email
+                          </div>
+                          {selectedRow.emailBody && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copyText(
+                                  `email-${selectedRow.id}`,
+                                  `Subject: ${selectedRow.emailSubject}\n\n${selectedRow.emailBody}`,
+                                )
+                              }
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
+                            >
+                              {copiedKey === `email-${selectedRow.id}` ? (
+                                <>
+                                  <Check className="h-3 w-3 text-emerald-600" />
+                                  Copied
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3 w-3" />
+                                  Copy
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+
+                        {selectedRow.emailSubject || selectedRow.emailBody ? (
+                          <div className="space-y-2 text-sm">
+                            {selectedRow.emailSubject && (
+                              <div className="border-b border-border pb-2 text-xs">
+                                <span className="font-mono text-ink-subtle">Subject: </span>
+                                <span className="font-semibold text-ink">
+                                  {selectedRow.emailSubject}
+                                </span>
+                              </div>
+                            )}
+                            <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink">
+                              {selectedRow.emailBody}
+                              {selectedRow.status === "streaming" && (
+                                <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-accent align-middle" />
+                              )}
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2 py-4 text-xs text-ink-subtle">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            Waiting for live crawl &amp; Fireworks stream…
+                          </div>
+                        )}
+                      </div>
+
+                      {/* LinkedIn DM */}
+                      <div className="rounded-lg border border-border bg-surface p-3.5">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                            <MessageSquare className="h-3.5 w-3.5" />
+                            LinkedIn DM
+                          </div>
+                          {selectedRow.linkedinDm && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copyText(
+                                  `dm-${selectedRow.id}`,
+                                  selectedRow.linkedinDm,
+                                )
+                              }
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
+                            >
+                              {copiedKey === `dm-${selectedRow.id}` ? (
+                                <>
+                                  <Check className="h-3 w-3 text-emerald-600" />
+                                  Copied
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3 w-3" />
+                                  Copy
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-[13px] leading-relaxed text-ink">
+                          {selectedRow.linkedinDm || (
+                            <span className="text-xs text-ink-subtle">
+                              Streaming…
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          </section>
+        )}
+      </main>
+
+      {/* Footer */}
+      <footer className="border-t border-border bg-canvas py-4">
+        <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-3 px-4 text-xs text-ink-subtle sm:px-6">
+          <span>
+            How it works: crawl live sites → score fit transparently → write grounded outbound, all parallel on Fireworks Ultra-fast.
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 font-medium text-ink-muted">
+            <Zap className="h-3 w-3 fill-accent text-accent" />
+            Built with Nexus / Fireworks Ultra-fast
+          </span>
+        </div>
+      </footer>
+    </div>
+  );
+}
