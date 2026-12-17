@@ -44,6 +44,11 @@ import {
   type AngleMemoryStore,
 } from "@/lib/angle-memory";
 import { assignWeeklySlots, buildOutboundCsv, triggerCsvDownload } from "@/lib/csv";
+import {
+  saveBatchToHistory,
+  type DemoProfileId,
+  type SavedWeeklyBatch,
+} from "@/lib/demo-workspace";
 import { parseDomainListWithMeta } from "@/lib/domains";
 import {
   computeDeterministicHookQuality,
@@ -69,6 +74,34 @@ interface HealthState {
   fireworksConfigured: boolean;
   defaultModel: string;
   defaultModelShort: string;
+}
+
+export interface PresetRunRequest {
+  presetId: string;
+  autoRun: boolean;
+  nonce: number;
+}
+
+export interface LoadedBatchRequest {
+  batch: SavedWeeklyBatch;
+  nonce: number;
+}
+
+export interface SalvoWorkspaceProps {
+  /** Embedded inside AppShell: hides the internal header/footer/how-it-works modal. */
+  embedded?: boolean;
+  profileId?: DemoProfileId;
+  initialOffer?: string;
+  initialPersona?: string;
+  initialDomains?: string;
+  presetRequest?: PresetRunRequest | null;
+  loadedBatchRequest?: LoadedBatchRequest | null;
+  /** Fired after a completed live batch is persisted to local weekly history. */
+  onBatchSaved?: (batch: SavedWeeklyBatch) => void;
+  /** Fired whenever the active batch (live, re-angled, or loaded) should be reflected elsewhere. */
+  onActiveBatchChange?: (batch: SavedWeeklyBatch) => void;
+  /** Fired when local outcome marks change (Contacted / Replied / clear). */
+  onMemoryChange?: () => void;
 }
 
 function formatManualTimeLabel(rowCount: number): string {
@@ -218,11 +251,22 @@ function ScorePill({
   );
 }
 
-export function SalvoWorkspace() {
+export function SalvoWorkspace({
+  embedded = false,
+  profileId = "services",
+  initialOffer,
+  initialPersona,
+  initialDomains,
+  presetRequest = null,
+  loadedBatchRequest = null,
+  onBatchSaved,
+  onActiveBatchChange,
+  onMemoryChange,
+}: SalvoWorkspaceProps = {}) {
   const [health, setHealth] = useState<HealthState | null>(null);
-  const [offer, setOffer] = useState("");
-  const [targetPersona, setTargetPersona] = useState("");
-  const [domainsInput, setDomainsInput] = useState("");
+  const [offer, setOffer] = useState(initialOffer ?? "");
+  const [targetPersona, setTargetPersona] = useState(initialPersona ?? "");
+  const [domainsInput, setDomainsInput] = useState(initialDomains ?? "");
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [batchAngle, setBatchAngle] = useState<AngleId>("default");
   const [viewMode, setViewMode] = useState<"matrix" | "weekly">("matrix");
@@ -280,6 +324,10 @@ export function SalvoWorkspace() {
   const startedAtRef = useRef<number>(0);
   const reangleStartedAtRef = useRef<number>(0);
   const rowsRef = useRef<BatchRowResult[]>([]);
+  const activeBatchIdRef = useRef<string | null>(null);
+  const lastPresetNonceRef = useRef<number>(0);
+  const lastLoadedNonceRef = useRef<number>(0);
+  const applyPresetRef = useRef<(preset: PresetBatch, autoRun: boolean) => void>(() => {});
 
   useEffect(() => {
     rowsRef.current = rows;
@@ -382,14 +430,16 @@ export function SalvoWorkspace() {
           status,
         }),
       );
+      onMemoryChange?.();
     },
-    [],
+    [onMemoryChange],
   );
 
   const handleClearMemory = useCallback(() => {
     setMemoryStore(clearAngleMemory());
     setAngleFromMemory(false);
-  }, []);
+    onMemoryChange?.();
+  }, [onMemoryChange]);
 
   const synthesizeVerdict = useCallback(
     async (
@@ -398,15 +448,17 @@ export function SalvoWorkspace() {
       angle: AngleId,
       localMemoryNote?: string | null,
       expectedRunId?: number,
-    ) => {
-      if (currentRows.length === 0) return;
+    ): Promise<BatchVerdict | null> => {
+      if (currentRows.length === 0) return null;
 
       verdictAbortRef.current?.abort();
       const controller = new AbortController();
       verdictAbortRef.current = controller;
 
       const activeRunId = expectedRunId ?? runIdRef.current;
-      setVerdict(buildFallbackVerdict(currentRows, angle));
+      const fallbackVerdict = buildFallbackVerdict(currentRows, angle);
+      let finalVerdict: BatchVerdict = fallbackVerdict;
+      setVerdict(fallbackVerdict);
       setVerdictLoading(true);
 
       try {
@@ -423,16 +475,18 @@ export function SalvoWorkspace() {
         });
         if (res.ok && runIdRef.current === activeRunId) {
           const data = (await res.json()) as BatchVerdict;
+          finalVerdict = data;
           setVerdict(data);
         }
       } catch (err) {
-        if ((err as Error).name === "AbortError") return;
+        if ((err as Error).name === "AbortError") return null;
         // Fallback verdict is already displayed cleanly
       } finally {
         if (runIdRef.current === activeRunId) {
           setVerdictLoading(false);
         }
       }
+      return finalVerdict;
     },
     [],
   );
@@ -443,11 +497,16 @@ export function SalvoWorkspace() {
       offerText?: string;
       personaText?: string;
       angleOverride?: AngleId;
+      presetId?: string | null;
     }) => {
       const effectiveOffer = (overrides?.offerText ?? offer).trim();
       const effectivePersona = (overrides?.personaText ?? targetPersona).trim();
       const effectiveDomainsText = overrides?.domainsText ?? domainsInput;
       const effectiveAngle = overrides?.angleOverride ?? batchAngle;
+      const effectivePresetId =
+        overrides?.presetId !== undefined ? overrides.presetId : activePresetId;
+      const effectivePreset =
+        FOUNDER_PRESETS.find((p) => p.id === effectivePresetId) ?? null;
       const { domains: domainList } = parseDomainListWithMeta(effectiveDomainsText, 10);
 
       if (domainList.length === 0) {
@@ -468,6 +527,7 @@ export function SalvoWorkspace() {
       const thisRunId = ++runIdRef.current;
       const controller = new AbortController();
       abortRef.current = controller;
+      activeBatchIdRef.current = null;
 
       setGlobalError(null);
       setVerdict(null);
@@ -746,13 +806,46 @@ export function SalvoWorkspace() {
                 setSelectedRowId(topQualified.id);
               }
 
-              void synthesizeVerdict(
-                rowsRef.current,
-                effectiveOffer,
-                effectiveAngle,
-                memorySummary.verdictMemoryNote,
-                thisRunId,
-              );
+              void (async () => {
+                const finalVerdict = await synthesizeVerdict(
+                  rowsRef.current,
+                  effectiveOffer,
+                  effectiveAngle,
+                  memorySummary.verdictMemoryNote,
+                  thisRunId,
+                );
+                if (runIdRef.current !== thisRunId) return;
+                const finalRows = rowsRef.current;
+                const finalSnapshot = buildAngleSnapshot(
+                  effectiveAngle,
+                  finalRows,
+                  finalElapsed,
+                  finalTokens,
+                  finalTps,
+                );
+                const savedStore = saveBatchToHistory({
+                  profileId,
+                  presetId: effectivePresetId,
+                  presetTag: effectivePreset?.tag ?? null,
+                  offer: effectiveOffer,
+                  targetPersona: effectivePersona,
+                  angle: effectiveAngle,
+                  domainsInput: effectiveDomainsText,
+                  elapsedMs: finalElapsed,
+                  totalTokens: finalTokens,
+                  aggregateTokensPerSec: finalTps,
+                  model: payload.modelShort || telemetry.model || null,
+                  rows: finalRows,
+                  verdict: finalVerdict,
+                  angleSnapshots: { [effectiveAngle]: finalSnapshot },
+                });
+                const saved = savedStore.savedBatches[0];
+                if (saved) {
+                  activeBatchIdRef.current = saved.id;
+                  onBatchSaved?.(saved);
+                  onActiveBatchChange?.(saved);
+                }
+              })();
             }
           }
         }
@@ -769,10 +862,14 @@ export function SalvoWorkspace() {
       }
     },
     [
+      activePresetId,
       batchAngle,
       domainsInput,
       memorySummary.verdictMemoryNote,
       offer,
+      onActiveBatchChange,
+      onBatchSaved,
+      profileId,
       stopReangleTimer,
       stopTimer,
       synthesizeVerdict,
@@ -951,17 +1048,37 @@ export function SalvoWorkspace() {
                 tokens,
                 tps,
               );
-              setAngleSnapshots((prev) => ({
-                ...prev,
-                [targetAngle]: snapshot,
-              }));
-              void synthesizeVerdict(
-                rowsRef.current,
-                offer,
-                targetAngle,
-                memorySummary.verdictMemoryNote,
-                currentRunId,
-              );
+              const nextSnapshots = { ...angleSnapshots, [targetAngle]: snapshot };
+              setAngleSnapshots(nextSnapshots);
+              void (async () => {
+                const finalVerdict = await synthesizeVerdict(
+                  rowsRef.current,
+                  offer,
+                  targetAngle,
+                  memorySummary.verdictMemoryNote,
+                  currentRunId,
+                );
+                if (runIdRef.current !== currentRunId) return;
+                const preset = FOUNDER_PRESETS.find((p) => p.id === activePresetId);
+                onActiveBatchChange?.({
+                  id: activeBatchIdRef.current ?? "active-live",
+                  savedAt: new Date().toISOString(),
+                  profileId,
+                  presetId: activePresetId,
+                  presetTag: preset?.tag ?? null,
+                  offer,
+                  targetPersona,
+                  angle: targetAngle,
+                  domainsInput,
+                  elapsedMs: telemetry.elapsedMs,
+                  totalTokens: telemetry.totalTokens,
+                  aggregateTokensPerSec: telemetry.aggregateTokensPerSec,
+                  model: telemetry.model,
+                  rows: rowsRef.current,
+                  verdict: finalVerdict,
+                  angleSnapshots: nextSnapshots,
+                });
+              })();
             }
           }
         }
@@ -978,14 +1095,22 @@ export function SalvoWorkspace() {
       }
     },
     [
+      activePresetId,
       angleSnapshots,
       batchReangling,
+      domainsInput,
       memorySummary.verdictMemoryNote,
       offer,
+      onActiveBatchChange,
+      profileId,
       stopReangleTimer,
       synthesizeVerdict,
       targetPersona,
+      telemetry.aggregateTokensPerSec,
+      telemetry.elapsedMs,
+      telemetry.model,
       telemetry.running,
+      telemetry.totalTokens,
     ],
   );
 
@@ -1003,6 +1128,7 @@ export function SalvoWorkspace() {
 
   // "New week": clear results and return to the cold-visit command bar (inputs kept for editing)
   const handleNewWeek = () => {
+    activeBatchIdRef.current = null;
     runIdRef.current += 1;
     abortRef.current?.abort();
     reangleAbortRef.current?.abort();
@@ -1051,6 +1177,7 @@ export function SalvoWorkspace() {
 
   const applyPreset = (preset: PresetBatch, autoRun: boolean) => {
     const domainsText = preset.domains.join("\n");
+    activeBatchIdRef.current = null;
     setActivePresetId(preset.id);
     setOffer(preset.offer);
     setTargetPersona(preset.targetPersona);
@@ -1062,9 +1189,78 @@ export function SalvoWorkspace() {
         offerText: preset.offer,
         personaText: preset.targetPersona,
         angleOverride: batchAngle,
+        presetId: preset.id,
       });
     }
   };
+  applyPresetRef.current = applyPreset;
+
+  // External preset trigger (Dashboard Quick-Launch, ?preset=&autorun=1 from `/`)
+  useEffect(() => {
+    if (!presetRequest || presetRequest.nonce === lastPresetNonceRef.current) return;
+    lastPresetNonceRef.current = presetRequest.nonce;
+    const preset = FOUNDER_PRESETS.find((p) => p.id === presetRequest.presetId);
+    if (!preset) return;
+    applyPresetRef.current(preset, presetRequest.autoRun);
+  }, [presetRequest]);
+
+  // Load a saved weekly batch from local history (0ms reopen)
+  useEffect(() => {
+    if (!loadedBatchRequest || loadedBatchRequest.nonce === lastLoadedNonceRef.current) return;
+    lastLoadedNonceRef.current = loadedBatchRequest.nonce;
+    const batch = loadedBatchRequest.batch;
+
+    runIdRef.current += 1;
+    abortRef.current?.abort();
+    reangleAbortRef.current?.abort();
+    verdictAbortRef.current?.abort();
+    stopTimer();
+    stopReangleTimer();
+
+    const loadedRows = batch.rows.map((r) => ({ ...r }));
+    rowsRef.current = loadedRows;
+    setRows(loadedRows);
+    setOffer(batch.offer);
+    setTargetPersona(batch.targetPersona);
+    setDomainsInput(batch.domainsInput || loadedRows.map((r) => r.domain).join("\n"));
+    setActivePresetId(batch.presetId);
+    setBatchAngle(batch.angle);
+    setAngleFromMemory(false);
+    setAngleSnapshots(batch.angleSnapshots ?? {});
+    setVerdict(batch.verdict ?? buildFallbackVerdict(loadedRows, batch.angle));
+    setVerdictLoading(false);
+    setBatchReangling(false);
+    setReangleTargetAngle(null);
+    setReangleElapsedMs(0);
+    setReangleTokens(0);
+    setGlobalError(null);
+    setManualNotes({});
+    setSortMode("ranked");
+    setViewMode("matrix");
+    setInputsOpen(false);
+
+    const topLoaded =
+      [...loadedRows]
+        .filter((r) => r.status === "done" && r.verdict !== "skip")
+        .sort((a, b) => b.icpScore - a.icpScore)[0] ??
+      loadedRows[0] ??
+      null;
+    setSelectedRowId(topLoaded?.id ?? null);
+    setTelemetry({
+      running: false,
+      startedAt: null,
+      elapsedMs: batch.elapsedMs,
+      totalTokens: batch.totalTokens,
+      aggregateTokensPerSec: batch.aggregateTokensPerSec,
+      completedRows: loadedRows.filter((r) => r.status === "done").length,
+      blockedRows: loadedRows.filter((r) => r.status === "blocked").length,
+      totalRows: loadedRows.length,
+      model: batch.model,
+      usedFallback: false,
+    });
+    activeBatchIdRef.current = batch.id;
+    onActiveBatchChange?.(batch);
+  }, [loadedBatchRequest, onActiveBatchChange, stopReangleTimer, stopTimer]);
 
   // Single-row recovery (manual note or retry) & single-row quick re-angle (~1s)
   const runSingleRow = async (
@@ -1371,8 +1567,9 @@ export function SalvoWorkspace() {
   ) : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink">
-      {/* Slim Header — solid crisp surface, zero glassmorphism */}
+    <div className={`flex flex-col bg-canvas text-ink ${embedded ? "" : "min-h-screen"}`}>
+      {/* Slim Header — solid crisp surface, zero glassmorphism (hidden when embedded in AppShell) */}
+      {!embedded && (
       <header className="sticky top-0 z-30 border-b border-border bg-canvas">
         <div className="mx-auto flex h-14 max-w-[1340px] items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3">
@@ -1441,6 +1638,7 @@ export function SalvoWorkspace() {
           </div>
         </div>
       </header>
+      )}
 
       <main className="mx-auto flex w-full max-w-[1340px] flex-1 flex-col gap-5 px-4 py-5 sm:px-6">
         {/* Cold-Visit Above-The-Fold Founder Framing + 1-Click Presets */}
@@ -2472,7 +2670,7 @@ export function SalvoWorkspace() {
       </main>
 
       {/* "How it works" lightweight dialog — Esc or click outside closes */}
-      {howOpen && (
+      {!embedded && howOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4"
           onMouseDown={(e) => {
@@ -2548,6 +2746,7 @@ export function SalvoWorkspace() {
       )}
 
       {/* Footer */}
+      {!embedded && (
       <footer className="border-t border-border bg-canvas py-4">
         <div className="mx-auto flex max-w-[1340px] flex-wrap items-center justify-between gap-3 px-4 text-xs text-ink-subtle sm:px-6">
           <span>
@@ -2559,6 +2758,7 @@ export function SalvoWorkspace() {
           </span>
         </div>
       </footer>
+      )}
     </div>
   );
 }

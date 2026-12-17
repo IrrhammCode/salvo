@@ -10,7 +10,7 @@ This document is the authoritative design contract for both humans and **Nexus-r
 
 1. **Typography Carries Hierarchy Alone:** If a section needs a neon glow, giant gradient badge, or floating emoji to explain what's important, the typography has failed. Contrast comes from weight, scale, uppercase monospace tracking, and crisp 1px hairlines.
 2. **Warm Paper + Deep Ink + ONE Accent:** Cold clinical white (`#FFFFFF` everywhere) feels generic; dark-mode purple glows scream *"AI slop."* Salvo uses warm alabaster canvas (`#FAFAF8`), pure white elevated cards (`#FFFFFF`), hairline stone borders (`#E6E4DE`), deep ink (`#111110`), and **one decisive brand accent**: Signal Vermilion (`#E54D1F`).
-3. **First Screen IS the Product:** Zero marketing hero section, zero 3-column feature marketing grid, zero fake social proof. Cold visit lands directly on the working tool, with the 1-line founder thesis, both 1-click presets, and the command inputs fitting **above the fold on a 13" laptop (1280×800)**.
+3. **Editorial Restraint, Product First:** `/` is a crisp **Swiss Editorial Landing Page** — Linear/Resend discipline, not a marketing template: slim header, one decisive editorial headline above the fold on a 13" laptop (1280×800), an honest architecture proof strip, three static product-anatomy cards, and a 1-click demo access band. Zero fake social proof, zero pricing tiers, zero hype. `/login` is a centered 1-click demo account chooser. `/app` is the real product: a cold visit auto-selects the default demo profile and lands on the Dashboard with the founder greeting, honest local KPIs, Quick-Launch presets, and Recent Weekly Batches — the Researcher workspace (thesis, presets, command bar) is one click away.
 4. **Motion Only Serves State & Speed:** Zero decorative background animations, zero hover bounce gimmicks. The only motion that earns screen space is **live streaming telemetry** (`tabular-nums` timer + token counter + pulsing LIVE indicator) and crisp interactive evidence highlighting (`[[sig:N]]`).
 5. **High-Density Clarity via Progressive Disclosure:** Show clean scannable summaries in the 10-row matrix (`Company`, `Verdict`, `Score + Mini Equation`, `Top Evidence Quote`), and reveal full depth (4-component score breakdown, 3-touch cadence, interactive evidence chain, honesty checklist) cleanly in the sticky right-hand Inspector.
 
@@ -72,10 +72,30 @@ Loaded via `next/font/google` in [layout.tsx](../src/app/layout.tsx):
 
 ## 4. Layout Blueprints & Screenshot Moments
 
-### Cold Visit (Above the Fold on 13" Laptop)
-1. **Slim Header (`h-14`):** Solid `bg-canvas` (NO blur), Salvo mark + 1-line founder subtitle + active Fireworks model pill + readiness indicator.
-2. **Founder Thesis + 1-Click Presets Card:** Headline *"You don't need 500 leads. You need the right 10 this week."* + 2 side-by-side Founder Situation Preset cards (`Preset 1 · Founder selling services`, `Preset 2 · Founder selling SaaS`).
-3. **Compact Command Bar:** 7/5 split — Left: Offer (2 rows) + Target Buyer + Starting Angle; Right: This Week's 10 Accounts (`0 / 10` counter + overflow notice); Bottom bar: 1-line anchor vs tabs/spreadsheets + Vermilion CTA.
+### Route Blueprints (Multi-Route Product)
+
+#### `/` — Editorial Landing Page
+1. **Slim Header (`h-14`, sticky, solid `bg-canvas`, NO blur):** Salvo mark (ink square + vermilion Zap) · `How it works` · `Demo accounts` · `Sign in` (`/login`) · vermilion **`Open Demo App →`** (`/app`).
+2. **Hero (above the fold on 1280×800):** Mono eyebrow `Built for founder-led sales · Powered by Fireworks Nexus`; editorial headline *"You don't need 500 leads. You need the right 10 this week."*; subheadline; two CTAs — primary vermilion **`Open Demo Workspace →`** (`/app`) + secondary **`Run 10 Accounts Live (~5s) →`** (`/app?preset=founder-services&autorun=1`).
+3. **Honest Proof Strip:** 4 hairline-divided facts only — `10 live sites crawled in parallel (3s cap)` · `~5s full batch on Fireworks Nexus` · `~2s whole-batch re-angle (zero re-crawl)` · `Explainable 4-part score summed in code`. Zero invented user counts, logos, or testimonials.
+4. **Product Anatomy (`#how`):** 3 static Swiss-editorial preview cards — (1) **The Verdict** (*Worth Your Tuesday* vs *Skip — Save Your Shot*), (2) **Click-to-Trace Evidence** (`[[sig:1]]` → `PRICING` + score equation), (3) **Weekly Plan + Day-3/Day-7 Follow-Ups**. Clearly labeled as static previews.
+5. **Judge Demo Access (`#demo`):** 2 cards to enter directly as **Irham (Services Founder)** or **Alex (SaaS Founder)** in 1 click (sets active profile in `localStorage` → `/app`).
+6. **Footer:** Quiet hairline footer with `Built with Nexus / Fireworks Ultra-fast`.
+
+#### `/login` — 1-Click Demo Account Entry
+- Centered card on alabaster canvas: Salvo mark, `"Enter Salvo Demo Workspace"`, two 1-click profile buttons (**Irham · Services Founder**, **Alex · SaaS Founder**), and the honest footnote *"Demo sessions stay locally in your browser — no signup, no database, instant reset anytime."* Zero password fields.
+
+#### `/app` — SaaS Dashboard Shell
+- **Top bar (`h-14`):** Salvo mark (links to `/`), active Demo Founder badge (`Irham · Demo`), `How it works` modal button, `Switch demo` link (`/login`).
+- **Sidebar (desktop, slim persistent):** `Dashboard` · `Researcher` · `Weekly Plan` · `Demo Profile`, with a small active-profile card. On mobile 375px it becomes a compact 4-item tab bar with zero horizontal overflow.
+- **Dashboard tab:** Greeting (`Welcome back, Irham`), 4 honest local KPI cards (`Batches Run`, `Accounts Judged`, `Worth Tuesday`, `Contacted / Replied`), Quick-Launch Preset cards, Recent Weekly Batches table.
+- **Researcher tab:** The full `SalvoWorkspace` engine (below).
+- **Weekly Plan tab:** Full-width 3-column **Today (Tuesday) / Thursday Wave / Skip Entirely** board + right-side Account Inspector drawer on card click.
+- **Demo Profile tab:** Profile switch, default offer/persona editor, live Nexus health, Clear All Local Data.
+
+### Researcher Workspace (Inside `/app`)
+1. **Cold State:** Founder thesis + 2 side-by-side Founder Situation Preset cards (`Preset 1 · Founder selling services`, `Preset 2 · Founder selling SaaS`).
+2. **Compact Command Bar:** 7/5 split — Left: Offer (2 rows) + Target Buyer + Starting Angle; Right: This Week's 10 Accounts (`0 / 10` counter + overflow notice); Bottom bar: 1-line anchor vs tabs/spreadsheets + Vermilion CTA. Auto-collapses to a summary bar once results are active.
 
 ### Active / Completed Run (Top-to-Bottom Visual Flow)
 1. **4-Tile Telemetry HUD:** `Elapsed` (LIVE pulse + `0.00s`) · `Tokens Streamed` (`tok/s aggregate`) · `Research Compression` (Accent-tinted: `2.5 hrs → 4.8s`) · `This Week's Cut` (`3 worth Tuesday · 3 skip`).
@@ -110,7 +130,9 @@ Run the audit command after every UI change — **zero matches allowed**:
 | `backdrop-blur-*`, translucent glass cards | Softens contrast, hurts readability on dense data | Solid `bg-canvas` / `bg-surface` with crisp `1px border-border` |
 | Any emoji (`🔥`, `🚀`, `⚡`, `🤖`, `✅`, `❌`) in UI | Looks unserious and amateur | Crisp 14px–16px `lucide-react` stroke icons only |
 | Fake percentages (`"84% reply likelihood"`) | Judges immediately flag AI-invented stats | Deterministic `Send-Readiness Audit` pass/flag checklist |
-| Marketing landing hero / `"Trusted by"` / pricing tiers | Wastes judge's 2-minute clock, feels fake | Cold visit drops straight into the working tool |
+| Landing-page slop: fake testimonials, user/logo counts, `"Trusted by"`, pricing tiers, hype superlatives | Immediately reads as an AI-generated template | Honest proof strip of real architecture facts + static product anatomy + 1-click demo access |
+| Fake dashboard data / seeded history / invented KPIs | Breaks the honesty constitution and gets caught in 1 click | KPIs and Recent Weekly Batches computed strictly from real `localStorage` runs and outcome marks (empty states when zero) |
+| Glossy dark/purple dashboard chrome, glass cards, decorative blobs | Generic AI SaaS look | Warm alabaster `#FAFAF8`, white surfaces, ink `#111110`, one vermilion accent `#E54D1F`, crisp 1px hairlines |
 | Jittering timers / shifting rows while streaming | Looks glitchy on demo video | `tabular-nums` on every number; keep `Input Order` during streaming, sort `By Fit` on `batch_done` |
 
 ---

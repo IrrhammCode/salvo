@@ -88,6 +88,14 @@ Implemented in [fireworks.ts](../src/lib/fireworks.ts):
 | [src/components/EvidenceEmailPanel.tsx](../src/components/EvidenceEmailPanel.tsx) | `Email 1 \| Day 3 \| Day 7` tabs + interactive `[[sig:N]]` highlighting + Evidence Chain | Bidirectional hover & click-to-pin; `effectiveTab` prevents stale tab on `skip` rows |
 | [src/components/HonestyChecklist.tsx](../src/components/HonestyChecklist.tsx) | Send-Readiness Audit card | Renders deterministic craft checks from `honesty-check.ts` |
 | [src/components/WeeklyRhythmPanel.tsx](../src/components/WeeklyRhythmPanel.tsx) | `This Week's Plan` 3-wave swimlane view | Stacked `Today (Tuesday)`, `Thursday Wave`, `Skip Entirely` with 2-col internal grid |
+| [src/lib/demo-workspace.ts](../src/lib/demo-workspace.ts) | SSR-safe `localStorage` demo workspace store (zero DB): 1-click demo founder profiles (`services` = Irham, `saas` = Alex), per-profile default offer/persona, Saved Weekly Batches (last 8 real runs) | Exports `loadDemoWorkspace`, `switchDemoProfile`, `updateProfileDefaults`, `saveBatchToHistory`, `deleteSavedBatch`, `resetDemoWorkspace`; never seeds fake history |
+| [src/app/page.tsx](../src/app/page.tsx) | `/` Editorial Landing Page (Swiss editorial restraint) | Hero above the fold on 1280×800, honest proof strip, static product anatomy, 1-click Judge Demo Access band, footer `Built with Nexus / Fireworks Ultra-fast`; zero fake social proof |
+| [src/app/login/page.tsx](../src/app/login/page.tsx) | `/login` 1-click demo account entry | Two profile buttons save active profile to `localStorage` and redirect to `/app`; honest local-session footnote |
+| [src/app/app/page.tsx](../src/app/app/page.tsx) | `/app` route entry | Wraps `AppShell` in `Suspense` (supports `?preset=&autorun=1` query params) |
+| [src/components/DemoProfileLauncher.tsx](../src/components/DemoProfileLauncher.tsx) | 1-click profile entry cards/stack shared by `/` and `/login` | Calls `switchDemoProfile` then `router.push("/app")` |
+| [src/components/AppShell.tsx](../src/components/AppShell.tsx) | Full SaaS Dashboard Shell for `/app` | Top bar, slim desktop sidebar + mobile 375px tab bar, 4 tabs (Dashboard, Researcher, Weekly Plan, Demo Profile); cold visit auto-selects default demo profile; KPIs strictly from real local runs & outcome marks |
+| [src/components/WeeklyPlanBoard.tsx](../src/components/WeeklyPlanBoard.tsx) | Dedicated full-width 3-column Weekly Plan board + right-side Account Inspector drawer | Reuses `ScoreBreakdownPanel`, `EvidenceEmailPanel`, `HonestyChecklist`; outcome marks wired to `angle-memory.ts` |
+| [tests/demo-workspace.test.ts](../tests/demo-workspace.test.ts) | Unit tests for `demo-workspace.ts` (`pnpm test`) | Covers SSR safety, profiles, profile switching, defaults, 8-batch cap, delete, reset, corrupt storage fallback |
 
 ---
 

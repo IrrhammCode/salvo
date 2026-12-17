@@ -31,7 +31,30 @@
 
 ---
 
-## 2. Core Feature Contract (Must-Have Scope)
+## 2. Multi-Route Product Architecture
+
+Salvo is a complete startup product — not a single-page demo — organized around three routes:
+
+| Route | Purpose | Key Contract |
+|---|---|---|
+| **`/`** | **Editorial Landing Page** (Swiss editorial restraint, Linear/Resend discipline) | Slim header (Salvo mark · `How it works` · `Demo accounts` · `Sign in` · vermilion `Open Demo App →`). Hero above the fold on 1280×800: eyebrow `Built for founder-led sales · Powered by Fireworks Nexus`, headline *"You don't need 500 leads. You need the right 10 this week."*, subheadline, two CTAs (`Open Demo Workspace →` → `/app`; `Run 10 Accounts Live (~5s) →` → `/app?preset=founder-services&autorun=1`). **Honest Proof Strip** (real architecture/benchmark facts only). Static **Product Anatomy** preview cards (The Verdict · Click-to-Trace Evidence · Weekly Plan + Day-3/Day-7). **Judge Demo Access** band (`#demo`) with 2 one-click founder cards. Footer `Built with Nexus / Fireworks Ultra-fast`. Zero fake testimonials, user counts, or invented metrics. |
+| **`/login`** | **1-Click Demo Account Entry** | Centered card: `"Enter Salvo Demo Workspace"` with 1-click buttons for **Irham · Services Founder** and **Alex · SaaS Founder**. Zero password typing; saves active profile to `localStorage` and redirects to `/app`. Honest footnote: *"Demo sessions stay locally in your browser — no signup, no database, instant reset anytime."* |
+| **`/app`** | **Full SaaS Dashboard Shell** | Cold visits auto-select the default demo profile (`Irham`) and never block or force `/login`. Supports `?preset=founder-services|founder-saas&autorun=1` to open the Researcher tab and stream immediately. Slim persistent left sidebar on desktop, compact tab bar on mobile 375px, top bar with Salvo mark (→ `/`), active Demo Founder badge (`Irham · Demo`), `How it works` modal, `Switch demo` (→ `/login`). Four tabs: **Dashboard**, **Researcher**, **Weekly Plan**, **Demo Profile** (details below). |
+
+### `/app` Tabs
+- **Dashboard:** Founder greeting (`Welcome back, Irham`), 4 honest local KPI cards computed strictly from real `localStorage` runs & outcome marks (`Batches Run`, `Accounts Judged`, `Worth Tuesday`, `Contacted / Replied` — zero fake numbers), Quick-Launch 1-click Preset cards (jump to Researcher & run live), and **Recent Weekly Batches** table (click any saved batch to reopen its Verdict, Matrix, Weekly Plan & Drafts in `0ms`; delete button).
+- **Researcher:** The full `SalvoWorkspace` engine intact (10-way parallel crawl, Nexus Ultra-fast SSE, auto-collapse bar, HUD, Editorial Verdict, Whole-Batch ~2s Re-angle + Compare Strip, Account Matrix, Inspector with `[[sig:N]]` highlight, Score Breakdown, Day-3/Day-7, Honesty Checklist, CSV Export). Every completed batch auto-saves to `demo-workspace.ts` history; saved batches load cleanly.
+- **Weekly Plan:** Full-width dedicated 3-column **Today (Tuesday) / Thursday Wave / Skip Entirely** board for the active/latest batch, paired with a right-side Account Inspector drawer on click (score breakdown, evidence email tabs, honesty audit, LinkedIn DM, Contacted/Replied marks). Crisp empty state with preset CTA if no batch is loaded.
+- **Demo Profile:** Switch demo profile (`Irham` ↔ `Alex`), customize default offer & target buyer, view live Fireworks Nexus health (`/api/health`), and 1-click **Clear All Local Data** (clears both saved batches and angle memory).
+
+### Demo Founder Profiles & Local Demo Workspace (`src/lib/demo-workspace.ts`)
+- **`services` — Irham** (`irham@demo.salvo`): Solo Services Founder · Selling HVAC & Plumbing website + missed-call automation · linked to `founder-services`.
+- **`saas` — Alex** (`alex@demo.salvo`): Solo SaaS Founder · Selling dev-tool docs-to-pipeline intelligence · linked to `founder-saas`.
+- SSR-safe `localStorage` store (zero DB): active demo profile, custom default offer/persona per profile, and **Saved Weekly Batches** (capped at the last 8 real runs executed in this browser — NEVER fake history). Helpers: `loadDemoWorkspace`, `switchDemoProfile`, `updateProfileDefaults`, `saveBatchToHistory`, `deleteSavedBatch`, `resetDemoWorkspace`.
+
+---
+
+## 3. Core Feature Contract (Must-Have Scope)
 
 Every feature below is built and must remain intact across any future edits by Nexus or other coding agents:
 
@@ -51,7 +74,7 @@ Every feature below is built and must remain intact across any future edits by N
 
 ---
 
-## 3. Research-Backed Founder Outbound Copy Rubric
+## 4. Research-Backed Founder Outbound Copy Rubric
 
 All LLM prompts ([prompts.ts](../src/lib/prompts.ts)) and deterministic audits ([honesty-check.ts](../src/lib/honesty-check.ts)) enforce real B2B founder-led outbound benchmarks:
 
@@ -67,19 +90,20 @@ All LLM prompts ([prompts.ts](../src/lib/prompts.ts)) and deterministic audits (
 
 ---
 
-## 4. The Honesty Constitution (Non-Negotiable Rules)
+## 5. The Honesty Constitution (Non-Negotiable Rules)
 
 Any agent editing Salvo MUST obey these hard boundaries without exception:
-1. **No fake metrics anywhere:** Never show invented reply-rate percentages (`"74% likely to reply"`), fake user counts, fake testimonials, or `"Trusted by..."` logos.
-2. **No black-box scores:** `icpScore` MUST always equal `segmentFit.score + budgetSignal.score + timingSignal.score + reachability.score`, computed strictly in TypeScript — never trusted directly from an LLM integer.
-3. **Honest Reachability definition:** `Contact Access (/20)` strictly measures public contact, booking, team, or founder visibility found on crawled pages. Never imply email verification or SMTP checks.
-4. **Honest Local Memory:** Never show Angle Memory banners unless the founder actually clicked `Contacted` or `Replied` locally. Label it explicitly as `Local memory` and always provide a 1-click clear button.
-5. **Honest Telemetry:** Display real `Elapsed`, `Tokens Streamed`, and `tok/s aggregate` (labeled `aggregate` across parallel streams, never misleadingly claiming single-stream speed as aggregate). Research compression (`~2.5 hrs → Xs`) must clearly state its baseline (`vs. ~15 min of tabs & notes per account`).
-6. **Zero auth, zero DB, zero sending:** Everything must work on a cold visit with zero login, zero setup, and zero email sending.
+1. **No fake metrics anywhere:** Never show invented reply-rate percentages (`"74% likely to reply"`), fake user counts, fake testimonials, or `"Trusted by..."` logos. Landing-page proof strips and Dashboard KPIs must cite only real architecture facts or real local data.
+2. **No fake history:** Saved Weekly Batches, Dashboard KPIs, and Recent Batches are strictly real runs executed in this browser and real local outcome marks — never seeded, mocked, or pre-filled. Reset/Clear All Local Data must remove them completely.
+3. **No black-box scores:** `icpScore` MUST always equal `segmentFit.score + budgetSignal.score + timingSignal.score + reachability.score`, computed strictly in TypeScript — never trusted directly from an LLM integer.
+4. **Honest Reachability definition:** `Contact Access (/20)` strictly measures public contact, booking, team, or founder visibility found on crawled pages. Never imply email verification or SMTP checks.
+5. **Honest Local Memory:** Never show Angle Memory banners unless the founder actually clicked `Contacted` or `Replied` locally. Label it explicitly as `Local memory` and always provide a 1-click clear button.
+6. **Honest Telemetry:** Display real `Elapsed`, `Tokens Streamed`, and `tok/s aggregate` (labeled `aggregate` across parallel streams, never misleadingly claiming single-stream speed as aggregate). Research compression (`~2.5 hrs → Xs`) must clearly state its baseline (`vs. ~15 min of tabs & notes per account`).
+7. **Zero real auth, zero DB, zero sending:** Demo accounts are 1-click local profiles only (`localStorage`, zero password, zero database). Everything must work on a cold visit with zero setup and zero email sending.
 
 ---
 
-## 5. Narrative Presets (Live-Crawl-Verified)
+## 6. Narrative Presets (Live-Crawl-Verified)
 
 Both presets are live-verified **10/10 crawlable** under a strict 3.0s crawl budget and intentionally include **2 real Skip accounts** so the Verdict Layer earns trust naturally:
 

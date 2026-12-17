@@ -8,6 +8,12 @@ Read this file first before modifying anything in this repository.
 - **One-liner:** *"Salvo is the outbound researcher for founders who sell it themselves: the right 10 accounts this week — judged, grounded in live site evidence, and drafted with Day-3/Day-7 follow-ups in ~5 seconds. No Clay budget, no SDR."*
 - **Core thesis:** **Judgment over volume.** Ten accounts is a founder's weekly selling capacity, not a demo limit. Salvo wins by naming who is *Worth Your Tuesday*, who to *Skip — save your shot*, and proving every line against live crawled websites at Ultra-fast speed.
 
+### Multi-Route Product Architecture
+Salvo is a complete startup product with three routes:
+- **`/` — Editorial Landing Page:** Slim header (Salvo mark · `How it works` · `Demo accounts` · `Sign in` · vermilion `Open Demo App →`), hero above the fold on 1280×800, an **honest proof strip** (real architecture/benchmark facts only), a static **Product Anatomy** preview (Verdict · Click-to-Trace Evidence · Weekly Plan + Day-3/Day-7), a 1-click **Judge Demo Access** band (`#demo`), and a quiet footer (`Built with Nexus / Fireworks Ultra-fast`). Swiss editorial restraint — Linear/Resend discipline, zero AI slop.
+- **`/login` — 1-Click Demo Account Entry:** Centered, crisp choice of the two demo founder profiles. Zero password typing; selecting a profile writes to `localStorage` and redirects to `/app`.
+- **`/app` — Full SaaS Dashboard Shell:** Slim left sidebar (desktop) / compact tab bar (mobile 375px) + top bar (Salvo mark → `/`, active Demo Founder badge, `How it works`, `Switch demo` → `/login`). Four tabs: **Dashboard** (greeting, 4 honest local KPI cards, Quick-Launch presets, Recent Weekly Batches), **Researcher** (the full `SalvoWorkspace` engine), **Weekly Plan** (full-width 3-column Tuesday / Thursday / Skip board + right-side Account Inspector drawer), and **Demo Profile** (switch profile, edit default offer/persona, live Nexus health, Clear All Local Data). Cold visits to `/app` auto-select the default demo profile and never block or force `/login`. Supports `?preset=founder-services|founder-saas&autorun=1` to open Researcher and stream immediately.
+
 Detailed references live in `docs/`:
 - `docs/product-spec.md` — Positioning, user persona, feature scope, honesty constitution, outbound copy benchmarks.
 - `docs/taste-and-design.md` — Visual design system, exact color/typography tokens, layout rules, anti-AI-slop ban list, founder copy voice.
@@ -17,11 +23,11 @@ Detailed references live in `docs/`:
 ---
 
 ## 2. Hard Product & Honesty Rules (Never Violate)
-1. **No auth, no database, no sending email, no CRM sync.** Everything works on a cold visit and ends at drafts + weekly plan + CSV/clipboard export.
-2. **No fake metrics anywhere:** Zero invented reply percentages (`"78% reply chance"`), zero fake user counts, zero testimonials, zero `"Trusted by"`.
+1. **No real auth, no database, no sending email, no CRM sync.** Demo accounts are 1-click local profiles stored only in `localStorage` (`src/lib/demo-workspace.ts`, zero DB). Everything works on a cold visit and ends at drafts + weekly plan + CSV/clipboard export.
+2. **No fake metrics anywhere:** Zero invented reply percentages (`"78% reply chance"`), zero fake user counts, zero testimonials, zero `"Trusted by"`. Dashboard KPIs are computed strictly from real `localStorage` runs and founder outcome marks — never seeded or invented. Saved Weekly Batches are strictly real runs executed in this browser (cap: last 8), NEVER fake history.
 3. **Explainable scoring in code:** `icpScore` MUST always be computed in TypeScript (`src/lib/prompts.ts`) as `segmentFit + budgetSignal + timingSignal + reachability` (`30 + 25 + 25 + 20 = 100`). Missing site evidence must say `"No signal found"`. `reachability` strictly means public site contact/booking/team access (never claim email verification).
 4. **Judgment over spam:** `Skip` accounts intentionally omit Day-3/Day-7 follow-ups and are excluded from CSV export by default (`No Skips`).
-5. **Local memory honesty:** `src/lib/angle-memory.ts` (`localStorage` only) must ONLY display memory banners when the founder actually marked `Contacted` or `Replied`, labeled `Local memory` with a 1-click clear button.
+5. **Local memory honesty:** `src/lib/angle-memory.ts` and `src/lib/demo-workspace.ts` (`localStorage` only) must ONLY display memory banners / history when the founder actually marked `Contacted` or `Replied` or ran a real batch, labeled `Local memory` with a 1-click clear button. **Clear All Local Data** in Demo Profile clears both saved batches and angle memory.
 
 ---
 
@@ -37,7 +43,10 @@ Detailed references live in `docs/`:
   - Purple / indigo / violet hues or decorative gradients (`purple-*`, `indigo-*`, `violet-*`, `bg-gradient-to-*`)
   - Glassmorphism (`backdrop-blur-*`)
   - Any emoji in UI (`🔥`, `🚀`, `⚡`, `🤖`, `✅`, `❌`) — use crisp `lucide-react` stroke icons only
-  - Marketing hero landing pages in front of the tool
+  - AI-slop landing patterns: fake testimonials, fake user/logo counts, `"Trusted by"`, pricing tiers, hype superlatives, animated decorative blobs
+  - Dark-mode/purple dashboard chrome, neon glow, glassy cards
+
+The `/` route is deliberately a **restrained Swiss Editorial Landing Page** (editorial typography + hairline grids + one vermilion accent), NOT a generic SaaS marketing template. `/app` is a working workspace, not a landing page: a cold visit lands on the Dashboard with an auto-selected demo profile.
 
 ---
 
@@ -54,4 +63,5 @@ Detailed references live in `docs/`:
 ```bash
 pnpm typecheck && pnpm build
 grep -rnE "purple|indigo|violet|backdrop-blur|trusted by|reply rate|🤖|🔥|⚡|🚀|✅|❌" src/ || echo "Taste gate PASS"
+pnpm test
 ```
