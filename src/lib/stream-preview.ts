@@ -40,6 +40,8 @@ export interface PartialRowFields {
   firstQuote?: string;
   emailSubject?: string;
   emailBody?: string;
+  followupDay3?: string;
+  followupDay7?: string;
   linkedinDm?: string;
 }
 
@@ -56,6 +58,8 @@ export function extractPartialRowFields(raw: string): PartialRowFields {
   const firstQuote = extractPartialStringField(raw, "quote");
   const emailSubject = extractPartialStringField(raw, "emailSubject");
   const emailBody = extractPartialStringField(raw, "emailBody");
+  const followupDay3 = extractPartialStringField(raw, "followupDay3");
+  const followupDay7 = extractPartialStringField(raw, "followupDay7");
   const linkedinDm = extractPartialStringField(raw, "linkedinDm");
 
   return {
@@ -65,6 +69,8 @@ export function extractPartialRowFields(raw: string): PartialRowFields {
     firstQuote,
     emailSubject,
     emailBody,
+    followupDay3,
+    followupDay7,
     linkedinDm,
   };
 }

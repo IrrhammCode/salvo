@@ -4,12 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowUpRight,
+  Calendar,
   Check,
   ChevronRight,
   Copy,
   Download,
   ExternalLink,
   Globe,
+  History,
+  LayoutList,
   Loader2,
   MessageSquare,
   Play,
@@ -18,18 +21,29 @@ import {
   ShieldAlert,
   Sparkles,
   Square,
+  Trash2,
   Zap,
 } from "lucide-react";
 import { BatchReangleBar } from "@/components/BatchReangleBar";
 import { EvidenceEmailPanel } from "@/components/EvidenceEmailPanel";
+import { HonestyChecklist } from "@/components/HonestyChecklist";
 import { ScoreBreakdownPanel } from "@/components/ScoreBreakdownPanel";
 import { VerdictPanel } from "@/components/VerdictPanel";
-import { buildOutboundCsv, triggerCsvDownload } from "@/lib/csv";
+import { WeeklyRhythmPanel } from "@/components/WeeklyRhythmPanel";
+import {
+  clearAngleMemory,
+  incrementBatchRunCount,
+  loadAngleMemory,
+  setDomainOutcome,
+  summarizeAngleMemory,
+  type AngleMemoryStore,
+} from "@/lib/angle-memory";
+import { assignWeeklySlots, buildOutboundCsv, triggerCsvDownload } from "@/lib/csv";
 import {
   computeDeterministicHookQuality,
   stripSignalMarkers,
 } from "@/lib/evidence-markup";
-import { STARTER_PRESETS } from "@/lib/presets";
+import { FOUNDER_PRESETS } from "@/lib/presets";
 import { buildFallbackVerdict, getAngleOption } from "@/lib/prompts";
 import { extractPartialRowFields } from "@/lib/stream-preview";
 import {
@@ -40,6 +54,7 @@ import {
   type BatchTelemetry,
   type BatchVerdict,
   type CrawledPage,
+  type FounderOutcomeStatus,
   type PresetBatch,
 } from "@/lib/types";
 
@@ -116,13 +131,15 @@ function buildAngleSnapshot(
   const whyAngleWorks =
     doneRows.length === 0
       ? "No completed accounts to compare."
-      : `${groundedRowsCount}/${doneRows.length} emails cite a live site signal; ${spamFreeCount}/${doneRows.length} clear all spam-risk checks.`;
+      : `${groundedRowsCount}/${doneRows.length} emails cite a live site signal; ${spamFreeCount}/${doneRows.length} pass all spam-risk checks.`;
 
   const rowDrafts: AngleRunSnapshot["rowDrafts"] = {};
   for (const row of doneRows) {
     rowDrafts[row.id] = {
       emailSubject: row.emailSubject,
       emailBody: row.emailBody,
+      followupDay3: row.followupDay3,
+      followupDay7: row.followupDay7,
       linkedinDm: row.linkedinDm,
       hookSummary: row.hookSummary,
       inferenceMs: row.inferenceMs,
@@ -200,6 +217,7 @@ export function SalvoWorkspace() {
   const [domainsInput, setDomainsInput] = useState("");
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [batchAngle, setBatchAngle] = useState<AngleId>("default");
+  const [viewMode, setViewMode] = useState<"matrix" | "weekly">("matrix");
 
   const [rows, setRows] = useState<BatchRowResult[]>([]);
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
@@ -209,11 +227,11 @@ export function SalvoWorkspace() {
   const [reanglingRowId, setReanglingRowId] = useState<string | null>(null);
   const [exportFilter, setExportFilter] = useState<"qualified" | "all">("qualified");
 
-  // Stage 2: Editorial Verdict Layer state
+  // Stage 2: Editorial Verdict Layer
   const [verdict, setVerdict] = useState<BatchVerdict | null>(null);
   const [verdictLoading, setVerdictLoading] = useState(false);
 
-  // Stage 3: Whole-Batch Re-Angle + Compare Angles state
+  // Stage 3: Whole-Batch Re-Angle + Compare Angles
   const [batchReangling, setBatchReangling] = useState(false);
   const [reangleTargetAngle, setReangleTargetAngle] = useState<AngleId | null>(null);
   const [reangleElapsedMs, setReangleElapsedMs] = useState(0);
@@ -221,6 +239,13 @@ export function SalvoWorkspace() {
   const [angleSnapshots, setAngleSnapshots] = useState<
     Partial<Record<AngleId, AngleRunSnapshot>>
   >({});
+
+  // Stage 6: Local-First Angle Memory (localStorage only, clearable in 1 click)
+  const [memoryStore, setMemoryStore] = useState<AngleMemoryStore>({
+    outcomes: {},
+    runsCount: 0,
+  });
+  const [angleFromMemory, setAngleFromMemory] = useState(false);
 
   const [telemetry, setTelemetry] = useState<BatchTelemetry>({
     running: false,
@@ -247,11 +272,20 @@ export function SalvoWorkspace() {
     rowsRef.current = rows;
   }, [rows]);
 
+  // Hydrate health + local-first angle memory on mount
   useEffect(() => {
     fetch("/api/health")
       .then((res) => res.json())
       .then((data: HealthState) => setHealth(data))
       .catch(() => setHealth(null));
+
+    const loaded = loadAngleMemory();
+    setMemoryStore(loaded);
+    const summary = summarizeAngleMemory(loaded);
+    if (summary.recommendedAngle) {
+      setBatchAngle(summary.recommendedAngle);
+      setAngleFromMemory(true);
+    }
 
     return () => {
       abortRef.current?.abort();
@@ -260,6 +294,11 @@ export function SalvoWorkspace() {
       if (reangleRafRef.current) cancelAnimationFrame(reangleRafRef.current);
     };
   }, []);
+
+  const memorySummary = useMemo(
+    () => summarizeAngleMemory(memoryStore),
+    [memoryStore],
+  );
 
   const parsedDomains = useMemo(
     () => normalizeClientDomainPreview(domainsInput),
@@ -270,6 +309,21 @@ export function SalvoWorkspace() {
     () => rows.find((r) => r.id === selectedRowId) ?? rows[0] ?? null,
     [rows, selectedRowId],
   );
+
+  const weeklySlots = useMemo(() => assignWeeklySlots(rows), [rows]);
+
+  const weeklyCounts = useMemo(() => {
+    let today = 0;
+    let thursday = 0;
+    let skip = 0;
+    for (const r of rows) {
+      const slot = weeklySlots[r.id];
+      if (slot === "today") today += 1;
+      else if (slot === "thursday") thursday += 1;
+      else if (r.status === "done" || r.status === "blocked") skip += 1;
+    }
+    return { today, thursday, skip };
+  }, [rows, weeklySlots]);
 
   const stopTimer = useCallback(() => {
     if (rafRef.current) {
@@ -294,10 +348,33 @@ export function SalvoWorkspace() {
     }, 1600);
   }, []);
 
+  const handleSetOutcome = useCallback(
+    (row: BatchRowResult, status: FounderOutcomeStatus) => {
+      setMemoryStore((prev) =>
+        setDomainOutcome(prev, {
+          domain: row.domain,
+          companyName: row.companyName,
+          angle: row.angle,
+          status,
+        }),
+      );
+    },
+    [],
+  );
+
+  const handleClearMemory = useCallback(() => {
+    setMemoryStore(clearAngleMemory());
+    setAngleFromMemory(false);
+  }, []);
+
   const synthesizeVerdict = useCallback(
-    async (currentRows: BatchRowResult[], currentOffer: string, angle: AngleId) => {
+    async (
+      currentRows: BatchRowResult[],
+      currentOffer: string,
+      angle: AngleId,
+      localMemoryNote?: string | null,
+    ) => {
       if (currentRows.length === 0) return;
-      // Show instant deterministic verdict immediately while Fireworks editorial synthesis streams in (<0.8s)
       setVerdict(buildFallbackVerdict(currentRows, angle));
       setVerdictLoading(true);
       try {
@@ -308,6 +385,7 @@ export function SalvoWorkspace() {
             offer: currentOffer,
             angle,
             rows: currentRows,
+            localMemoryNote: localMemoryNote || undefined,
           }),
         });
         if (res.ok) {
@@ -315,7 +393,7 @@ export function SalvoWorkspace() {
           setVerdict(data);
         }
       } catch {
-        // Fallback verdict is already displayed cleanly
+        // Fallback verdict is already shown cleanly
       } finally {
         setVerdictLoading(false);
       }
@@ -341,7 +419,7 @@ export function SalvoWorkspace() {
         return;
       }
       if (effectiveOffer.length < 10) {
-        setGlobalError("Describe your offer in at least one sentence before running.");
+        setGlobalError("Describe what you sell in at least one concise sentence.");
         return;
       }
 
@@ -371,6 +449,8 @@ export function SalvoWorkspace() {
         signals: [],
         emailSubject: "",
         emailBody: "",
+        followupDay3: "",
+        followupDay7: "",
         linkedinDm: "",
         angle: effectiveAngle,
         crawledPages: [],
@@ -526,6 +606,8 @@ export function SalvoWorkspace() {
                         verdictReason: partial.verdictReason || row.verdictReason,
                         emailSubject: partial.emailSubject || row.emailSubject,
                         emailBody: partial.emailBody || row.emailBody,
+                        followupDay3: partial.followupDay3 || row.followupDay3,
+                        followupDay7: partial.followupDay7 || row.followupDay7,
                         linkedinDm: partial.linkedinDm || row.linkedinDm,
                       }
                     : row,
@@ -552,6 +634,8 @@ export function SalvoWorkspace() {
                         signals: resData.signals || [],
                         emailSubject: resData.emailSubject || "",
                         emailBody: resData.emailBody || "",
+                        followupDay3: resData.followupDay3 || "",
+                        followupDay7: resData.followupDay7 || "",
                         linkedinDm: resData.linkedinDm || "",
                         hookSummary: resData.hookSummary,
                         angle: payload.angle || row.angle,
@@ -583,7 +667,9 @@ export function SalvoWorkspace() {
               );
             } else if (eventName === "batch_done") {
               stopTimer();
-              const finalElapsed = payload.totalElapsedMs ?? Math.round(performance.now() - startedAtRef.current);
+              const finalElapsed =
+                payload.totalElapsedMs ??
+                Math.round(performance.now() - startedAtRef.current);
               const finalTokens = payload.totalTokens ?? 0;
               const finalTps = payload.aggregateTokensPerSec ?? 0;
 
@@ -599,6 +685,8 @@ export function SalvoWorkspace() {
                 usedFallback: Boolean(payload.usedFallback),
               }));
 
+              setMemoryStore((prev) => incrementBatchRunCount(prev));
+
               const snapshot = buildAngleSnapshot(
                 effectiveAngle,
                 rowsRef.current,
@@ -607,7 +695,21 @@ export function SalvoWorkspace() {
                 finalTps,
               );
               setAngleSnapshots({ [effectiveAngle]: snapshot });
-              void synthesizeVerdict(rowsRef.current, effectiveOffer, effectiveAngle);
+
+              // Focus top-scoring qualified account automatically so inspector shows the sharpest example immediately
+              const topQualified = [...rowsRef.current]
+                .filter((r) => r.status === "done" && r.verdict !== "skip")
+                .sort((a, b) => b.icpScore - a.icpScore)[0];
+              if (topQualified) {
+                setSelectedRowId(topQualified.id);
+              }
+
+              void synthesizeVerdict(
+                rowsRef.current,
+                effectiveOffer,
+                effectiveAngle,
+                memorySummary.verdictMemoryNote,
+              );
             }
           }
         }
@@ -623,15 +725,23 @@ export function SalvoWorkspace() {
         );
       }
     },
-    [batchAngle, domainsInput, offer, stopReangleTimer, stopTimer, synthesizeVerdict, targetPersona],
+    [
+      batchAngle,
+      domainsInput,
+      memorySummary.verdictMemoryNote,
+      offer,
+      stopReangleTimer,
+      stopTimer,
+      synthesizeVerdict,
+      targetPersona,
+    ],
   );
 
-  // Stage 3: Whole-batch live re-angle (~2s, zero re-crawl!) + Compare Angles strip
+  // Whole-batch live re-angle (~2s, zero re-crawl) + Compare Angles Strip
   const handleBatchReangle = useCallback(
     async (targetAngle: AngleId) => {
       if (telemetry.running || batchReangling) return;
 
-      // Instant 0ms restore if this angle was already run on this batch
       const cached = angleSnapshots[targetAngle];
       if (cached) {
         setBatchAngle(targetAngle);
@@ -643,6 +753,8 @@ export function SalvoWorkspace() {
             angle: targetAngle,
             emailSubject: draft.emailSubject,
             emailBody: draft.emailBody,
+            followupDay3: draft.followupDay3,
+            followupDay7: draft.followupDay7,
             linkedinDm: draft.linkedinDm,
             hookSummary: draft.hookSummary,
             inferenceMs: draft.inferenceMs,
@@ -652,7 +764,12 @@ export function SalvoWorkspace() {
         });
         rowsRef.current = restored;
         setRows(restored);
-        void synthesizeVerdict(restored, offer, targetAngle);
+        void synthesizeVerdict(
+          restored,
+          offer,
+          targetAngle,
+          memorySummary.verdictMemoryNote,
+        );
         return;
       }
 
@@ -665,6 +782,7 @@ export function SalvoWorkspace() {
       reangleAbortRef.current = controller;
 
       setBatchAngle(targetAngle);
+      setAngleFromMemory(false);
       setBatchReangling(true);
       setReangleTargetAngle(targetAngle);
       setReangleElapsedMs(0);
@@ -742,6 +860,8 @@ export function SalvoWorkspace() {
                         angle: targetAngle,
                         emailSubject: partial.emailSubject || row.emailSubject,
                         emailBody: partial.emailBody || row.emailBody,
+                        followupDay3: partial.followupDay3 || row.followupDay3,
+                        followupDay7: partial.followupDay7 || row.followupDay7,
                         linkedinDm: partial.linkedinDm || row.linkedinDm,
                       }
                     : row,
@@ -757,6 +877,8 @@ export function SalvoWorkspace() {
                         angle: targetAngle,
                         emailSubject: payload.emailSubject || row.emailSubject,
                         emailBody: payload.emailBody || row.emailBody,
+                        followupDay3: payload.followupDay3 ?? "",
+                        followupDay7: payload.followupDay7 ?? "",
                         linkedinDm: payload.linkedinDm || row.linkedinDm,
                         hookSummary: payload.hookSummary || row.hookSummary,
                         inferenceMs: payload.inferenceMs ?? row.inferenceMs,
@@ -768,7 +890,9 @@ export function SalvoWorkspace() {
               );
             } else if (eventName === "reangle_done") {
               stopReangleTimer();
-              const elapsed = payload.elapsedMs ?? Math.round(performance.now() - reangleStartedAtRef.current);
+              const elapsed =
+                payload.elapsedMs ??
+                Math.round(performance.now() - reangleStartedAtRef.current);
               const tokens = payload.totalTokens ?? 0;
               const tps = payload.tokensPerSec ?? 0;
               setReangleElapsedMs(elapsed);
@@ -785,7 +909,12 @@ export function SalvoWorkspace() {
                 ...prev,
                 [targetAngle]: snapshot,
               }));
-              void synthesizeVerdict(rowsRef.current, offer, targetAngle);
+              void synthesizeVerdict(
+                rowsRef.current,
+                offer,
+                targetAngle,
+                memorySummary.verdictMemoryNote,
+              );
             }
           }
         }
@@ -804,6 +933,7 @@ export function SalvoWorkspace() {
     [
       angleSnapshots,
       batchReangling,
+      memorySummary.verdictMemoryNote,
       offer,
       stopReangleTimer,
       synthesizeVerdict,
@@ -921,7 +1051,8 @@ export function SalvoWorkspace() {
                       status: "streaming",
                       crawlStatus: payload.crawlStatus || "ok",
                       crawledPages: payload.crawledPages || r.crawledPages,
-                      crawledContextText: payload.crawledContextText || r.crawledContextText,
+                      crawledContextText:
+                        payload.crawledContextText || r.crawledContextText,
                       crawlMs: payload.crawlMs ?? r.crawlMs,
                     }
                   : r,
@@ -949,6 +1080,8 @@ export function SalvoWorkspace() {
                       ...r,
                       emailSubject: partial.emailSubject || r.emailSubject,
                       emailBody: partial.emailBody || r.emailBody,
+                      followupDay3: partial.followupDay3 || r.followupDay3,
+                      followupDay7: partial.followupDay7 || r.followupDay7,
                       linkedinDm: partial.linkedinDm || r.linkedinDm,
                     }
                   : r,
@@ -971,6 +1104,8 @@ export function SalvoWorkspace() {
                       signals: resData.signals || [],
                       emailSubject: resData.emailSubject || "",
                       emailBody: resData.emailBody || "",
+                      followupDay3: resData.followupDay3 || "",
+                      followupDay7: resData.followupDay7 || "",
                       linkedinDm: resData.linkedinDm || "",
                       hookSummary: resData.hookSummary,
                       angle: payload.angle || nextAngle,
@@ -984,7 +1119,12 @@ export function SalvoWorkspace() {
                   : r,
               ),
             );
-            void synthesizeVerdict(rowsRef.current, offer, batchAngle);
+            void synthesizeVerdict(
+              rowsRef.current,
+              offer,
+              batchAngle,
+              memorySummary.verdictMemoryNote,
+            );
           } else if (eventName === "row_error") {
             updateRows((prev) =>
               prev.map((r) =>
@@ -1052,15 +1192,19 @@ export function SalvoWorkspace() {
         ? doneRows.filter((r) => r.verdict !== "skip")
         : doneRows;
     if (exportRows.length === 0) return;
-    const csv = buildOutboundCsv(exportRows);
+    const csv = buildOutboundCsv(exportRows, weeklySlots);
     triggerCsvDownload(
       csv,
-      `salvo-week-${exportFilter}-${new Date().toISOString().slice(0, 10)}.csv`,
+      `salvo-this-weeks-10-${exportFilter}-${new Date().toISOString().slice(0, 10)}.csv`,
     );
   };
 
   const activeModelDisplay =
     telemetry.model || health?.defaultModelShort || "deepseek-v4p1-flash-1017-ultrafast";
+
+  const selectedOutcomeStatus: FounderOutcomeStatus = selectedRow
+    ? memoryStore.outcomes[selectedRow.domain.toLowerCase()]?.status ?? "none"
+    : "none";
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
@@ -1082,6 +1226,20 @@ export function SalvoWorkspace() {
           </div>
 
           <div className="flex items-center gap-2 text-xs">
+            {memorySummary.hasData && (
+              <button
+                type="button"
+                onClick={handleClearMemory}
+                title="Clear locally saved contacted/replied marks"
+                className="hidden cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1 font-mono text-[11px] text-ink-muted hover:border-ink hover:text-ink sm:inline-flex"
+              >
+                <History className="h-3 w-3 text-accent" />
+                <span>
+                  Local: {memorySummary.totalContacted} sent · {memorySummary.totalReplied} replied
+                </span>
+                <Trash2 className="h-3 w-3 text-ink-subtle" />
+              </button>
+            )}
             <span className="hidden rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-[11px] text-ink-muted md:inline-flex">
               {activeModelDisplay}
             </span>
@@ -1112,9 +1270,9 @@ export function SalvoWorkspace() {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
-                Try a founder batch
+                One-click founder batches
               </span>
-              {STARTER_PRESETS.map((preset) => {
+              {FOUNDER_PRESETS.map((preset) => {
                 const isSelected = activePresetId === preset.id;
                 return (
                   <button
@@ -1141,7 +1299,7 @@ export function SalvoWorkspace() {
           </div>
 
           <div className="grid gap-4 lg:grid-cols-12">
-            {/* Left: Offer + Persona */}
+            {/* Left: Offer + Buyer + Starting Angle */}
             <div className="flex flex-col gap-3 lg:col-span-7">
               <div>
                 <label
@@ -1179,16 +1337,26 @@ export function SalvoWorkspace() {
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="angle-select"
-                    className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-muted"
-                  >
-                    Starting Angle
-                  </label>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="angle-select"
+                      className="text-xs font-semibold uppercase tracking-wider text-ink-muted"
+                    >
+                      Starting Angle
+                    </label>
+                    {angleFromMemory && memorySummary.recommendedAngleLabel && (
+                      <span className="font-mono text-[10px] text-accent">
+                        from local memory
+                      </span>
+                    )}
+                  </div>
                   <select
                     id="angle-select"
                     value={batchAngle}
-                    onChange={(e) => setBatchAngle(e.target.value as AngleId)}
+                    onChange={(e) => {
+                      setBatchAngle(e.target.value as AngleId);
+                      setAngleFromMemory(false);
+                    }}
                     className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink outline-none transition focus:border-ink"
                   >
                     {ANGLE_OPTIONS.map((opt) => (
@@ -1219,7 +1387,7 @@ export function SalvoWorkspace() {
                 rows={5}
                 value={domainsInput}
                 onChange={(e) => setDomainsInput(e.target.value)}
-                placeholder={"linear.app\nposthog.com\nresend.com\nsupabase.com"}
+                placeholder={"bonfe.com\nchristophersplumbing.com\ncooperclimatecontrol.com\nroto-rooter.com"}
                 className="flex-1 resize-none rounded-lg border border-border bg-canvas px-3 py-2.5 font-mono text-xs leading-relaxed text-ink outline-none transition placeholder:text-ink-subtle focus:border-ink"
               />
             </div>
@@ -1228,7 +1396,7 @@ export function SalvoWorkspace() {
           {/* Action Row */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5">
             <div className="text-xs text-ink-muted">
-              Replaces 15 open tabs, spreadsheets, and skipped research — judged, grounded, and drafted in ~5s.
+              Replaces 15 open tabs, spreadsheets, ChatGPT, and skipped research — judged, grounded, and drafted with Day-3/Day-7 follow-ups in ~5s.
             </div>
 
             <div className="flex items-center gap-2">
@@ -1250,7 +1418,9 @@ export function SalvoWorkspace() {
                 >
                   <Zap className="h-3.5 w-3.5 fill-current" />
                   Research{" "}
-                  {parsedDomains.length > 0 ? `These ${parsedDomains.length}` : "This Week's 10"}
+                  {parsedDomains.length > 0
+                    ? `These ${parsedDomains.length}`
+                    : "This Week's 10"}
                 </button>
               )}
             </div>
@@ -1353,7 +1523,9 @@ export function SalvoWorkspace() {
             loading={verdictLoading}
             totalRows={rows.length}
             selectedDomain={selectedRow?.domain}
+            memorySummary={memorySummary}
             onSelectDomain={handleSelectDomainFromVerdict}
+            onClearMemory={handleClearMemory}
           />
         )}
 
@@ -1379,12 +1551,29 @@ export function SalvoWorkspace() {
                 You don&apos;t need 500 leads. You need the right 10 this week.
               </h1>
               <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
-                Salvo is the outbound researcher for founders who sell it themselves — pick 10 accounts, see which 3 deserve your Tuesday, which ones to skip, and get site-grounded drafts in ~5 seconds. No Clay budget, no SDR.
+                Salvo is the outbound researcher for founders who sell it themselves — pick 10 accounts, see which 3 deserve your Tuesday and which to skip, with live-site proof and Day-3/Day-7 follow-ups drafted in ~5 seconds. No Clay budget, no SDR.
               </p>
             </div>
 
+            {memorySummary.hasData && memorySummary.bannerText && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent-border bg-accent-soft/50 px-3.5 py-2.5 text-xs text-ink">
+                <div className="flex items-center gap-2">
+                  <History className="h-3.5 w-3.5 shrink-0 text-accent" />
+                  <span>{memorySummary.bannerText}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClearMemory}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 font-mono text-[10px] text-ink-muted hover:text-ink"
+                >
+                  <Trash2 className="h-2.5 w-2.5" />
+                  Clear
+                </button>
+              </div>
+            )}
+
             <div className="mt-5 grid gap-3 md:grid-cols-2">
-              {STARTER_PRESETS.map((preset) => (
+              {FOUNDER_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
@@ -1400,6 +1589,9 @@ export function SalvoWorkspace() {
                   <div className="mt-1.5 text-sm font-semibold text-ink">
                     {preset.name}
                   </div>
+                  <p className="mt-0.5 text-xs font-medium text-ink/80">
+                    {preset.situation}
+                  </p>
                   <p className="mt-1 text-xs leading-relaxed text-ink-muted">
                     {preset.summary}
                   </p>
@@ -1421,13 +1613,42 @@ export function SalvoWorkspace() {
             </div>
           </section>
         ) : (
-          /* Main Split Results Matrix + Account Inspector */
+          /* Main Split Workspace: Matrix OR Weekly Rhythm + Account Inspector */
           <section className="grid gap-5 lg:grid-cols-12">
-            {/* Left: Streaming Accounts Matrix */}
-            <div className="flex flex-col rounded-xl border border-border bg-surface lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-                <div className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                  This Week&apos;s Accounts ({rows.length})
+            {/* Left: Matrix / Weekly Rhythm Switcher */}
+            <div className="flex flex-col gap-3 lg:col-span-7">
+              {/* View Mode + Export Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3.5 py-2.5">
+                <div className="inline-flex rounded-lg border border-border bg-canvas p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("matrix")}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
+                      viewMode === "matrix"
+                        ? "bg-surface text-ink shadow-xs"
+                        : "text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    <LayoutList className="h-3.5 w-3.5" />
+                    Account Matrix ({rows.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("weekly")}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
+                      viewMode === "weekly"
+                        ? "bg-surface text-ink shadow-xs"
+                        : "text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    <Calendar className="h-3.5 w-3.5" />
+                    This Week&apos;s Plan
+                    {doneRows.length > 0 && (
+                      <span className="font-mono text-[10px] text-ink-subtle">
+                        ({weeklyCounts.today}/{weeklyCounts.thursday}/{weeklyCounts.skip})
+                      </span>
+                    )}
+                  </button>
                 </div>
 
                 {doneRows.length > 0 && (
@@ -1460,6 +1681,7 @@ export function SalvoWorkspace() {
                     <button
                       type="button"
                       onClick={handleExportCsv}
+                      title="Includes Email 1, Day-3 follow-up, Day-7 follow-up, LinkedIn DM, and weekly day slot"
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-ink bg-ink px-2.5 py-1 text-xs font-medium text-canvas transition hover:bg-ink/90"
                     >
                       <Download className="h-3.5 w-3.5" />
@@ -1469,141 +1691,178 @@ export function SalvoWorkspace() {
                 )}
               </div>
 
-              <div className="divide-y divide-border">
-                {rows.map((row) => {
-                  const isSelected = selectedRow?.id === row.id;
-                  const topSignal = row.signals[0];
+              {viewMode === "weekly" ? (
+                <WeeklyRhythmPanel
+                  rows={rows}
+                  selectedRowId={selectedRow?.id ?? null}
+                  outcomes={memoryStore.outcomes}
+                  onSelectRow={(id) => setSelectedRowId(id)}
+                  onSetOutcome={handleSetOutcome}
+                />
+              ) : (
+                <div className="overflow-hidden rounded-xl border border-border bg-surface">
+                  <div className="divide-y divide-border">
+                    {rows.map((row) => {
+                      const isSelected = selectedRow?.id === row.id;
+                      const topSignal = row.signals[0];
+                      const slot = weeklySlots[row.id];
+                      const outcome =
+                        memoryStore.outcomes[row.domain.toLowerCase()]?.status ?? "none";
 
-                  return (
-                    <div
-                      key={row.id}
-                      onClick={() => setSelectedRowId(row.id)}
-                      className={`cursor-pointer px-4 py-3.5 transition ${
-                        isSelected ? "bg-accent-soft/40" : "hover:bg-canvas/80"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="truncate text-sm font-semibold text-ink">
-                              {row.companyName}
-                            </span>
-                            <span className="font-mono text-[11px] text-ink-subtle">
-                              {row.domain}
-                            </span>
+                      return (
+                        <div
+                          key={row.id}
+                          onClick={() => setSelectedRowId(row.id)}
+                          className={`cursor-pointer px-4 py-3.5 transition ${
+                            isSelected ? "bg-accent-soft/40" : "hover:bg-canvas/80"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="truncate text-sm font-semibold text-ink">
+                                  {row.companyName}
+                                </span>
+                                <span className="font-mono text-[11px] text-ink-subtle">
+                                  {row.domain}
+                                </span>
 
-                            {row.status === "queued" && (
-                              <span className="font-mono text-[11px] text-ink-subtle">
-                                Queued
-                              </span>
-                            )}
-                            {row.status === "crawling" && (
-                              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-muted">
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                                Crawling live site
-                              </span>
-                            )}
-                            {row.status === "streaming" && (
-                              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-accent">
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                                Streaming · {row.completionTokens} tok
-                              </span>
-                            )}
-                            {row.status === "done" && (
-                              <VerdictBadge verdict={row.verdict} />
-                            )}
-                            {row.status === "blocked" && (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-800">
-                                <ShieldAlert className="h-3 w-3" />
-                                Crawl Blocked
-                              </span>
-                            )}
-                            {row.status === "error" && (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-0.5 font-mono text-[11px] font-medium text-red-800">
-                                Error
-                              </span>
-                            )}
-                          </div>
-
-                          {row.status === "done" && (
-                            <div className="mt-1.5 space-y-1">
-                              <p className="line-clamp-1 text-xs text-ink-muted">
-                                {row.verdict === "skip" && row.disqualifyingSignal
-                                  ? `Skip: ${row.disqualifyingSignal}`
-                                  : row.verdictReason}
-                              </p>
-                              {topSignal && (
-                                <div className="flex items-center gap-1.5 text-xs">
-                                  <span className="shrink-0 rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] uppercase text-ink-muted">
-                                    {topSignal.source}
+                                {row.status === "queued" && (
+                                  <span className="font-mono text-[11px] text-ink-subtle">
+                                    Queued
                                   </span>
-                                  <span className="truncate text-ink">
-                                    &ldquo;{topSignal.quote}&rdquo;
+                                )}
+                                {row.status === "crawling" && (
+                                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-muted">
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                    Crawling live site
                                   </span>
+                                )}
+                                {row.status === "streaming" && (
+                                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-accent">
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                    Streaming · {row.completionTokens} tok
+                                  </span>
+                                )}
+                                {row.status === "done" && (
+                                  <>
+                                    <VerdictBadge verdict={row.verdict} />
+                                    {slot === "today" && (
+                                      <span className="rounded bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-emerald-800 border border-emerald-200/80">
+                                        Tue
+                                      </span>
+                                    )}
+                                    {slot === "thursday" && (
+                                      <span className="rounded bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-muted border border-border">
+                                        Thu
+                                      </span>
+                                    )}
+                                  </>
+                                )}
+                                {outcome === "replied" && (
+                                  <span className="rounded bg-emerald-700 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white">
+                                    Replied
+                                  </span>
+                                )}
+                                {outcome === "contacted" && (
+                                  <span className="rounded bg-ink px-1.5 py-0.5 font-mono text-[10px] font-medium text-canvas">
+                                    Contacted
+                                  </span>
+                                )}
+                                {row.status === "blocked" && (
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-800">
+                                    <ShieldAlert className="h-3 w-3" />
+                                    Crawl Blocked
+                                  </span>
+                                )}
+                                {row.status === "error" && (
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-0.5 font-mono text-[11px] font-medium text-red-800">
+                                    Error
+                                  </span>
+                                )}
+                              </div>
+
+                              {row.status === "done" && (
+                                <div className="mt-1.5 space-y-1">
+                                  <p className="line-clamp-1 text-xs text-ink-muted">
+                                    {row.verdict === "skip" && row.disqualifyingSignal
+                                      ? `Skip: ${row.disqualifyingSignal}`
+                                      : row.verdictReason}
+                                  </p>
+                                  {topSignal && (
+                                    <div className="flex items-center gap-1.5 text-xs">
+                                      <span className="shrink-0 rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] uppercase text-ink-muted">
+                                        {topSignal.source}
+                                      </span>
+                                      <span className="truncate text-ink">
+                                        &ldquo;{topSignal.quote}&rdquo;
+                                      </span>
+                                    </div>
+                                  )}
                                 </div>
                               )}
-                            </div>
-                          )}
 
-                          {row.status === "streaming" && (
-                            <div className="mt-1.5 text-xs text-ink-muted">
-                              {row.emailSubject ? (
-                                <span className="line-clamp-1 font-medium text-ink">
-                                  Subject: {row.emailSubject}
-                                </span>
-                              ) : row.verdictReason ? (
-                                <span className="line-clamp-1">{row.verdictReason}</span>
-                              ) : (
-                                <span className="font-mono text-[11px] text-ink-subtle">
-                                  Reading {row.crawledPages.length || 1} live page(s), scoring fit &amp; drafting outreach…
-                                </span>
+                              {row.status === "streaming" && (
+                                <div className="mt-1.5 text-xs text-ink-muted">
+                                  {row.emailSubject ? (
+                                    <span className="line-clamp-1 font-medium text-ink">
+                                      Subject: {row.emailSubject}
+                                    </span>
+                                  ) : row.verdictReason ? (
+                                    <span className="line-clamp-1">{row.verdictReason}</span>
+                                  ) : (
+                                    <span className="font-mono text-[11px] text-ink-subtle">
+                                      Reading {row.crawledPages.length || 1} live page(s), scoring fit &amp; drafting 3-touch cadence…
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+
+                              {row.status === "blocked" && (
+                                <p className="mt-1 text-xs text-amber-900">
+                                  {row.crawlErrorReason} — select row to paste a 1-line note or retry.
+                                </p>
+                              )}
+
+                              {row.status === "error" && (
+                                <p className="mt-1 text-xs text-red-700">
+                                  {row.errorMessage}
+                                </p>
                               )}
                             </div>
-                          )}
 
-                          {row.status === "blocked" && (
-                            <p className="mt-1 text-xs text-amber-900">
-                              {row.crawlErrorReason} — select row to paste a 1-line note or retry.
-                            </p>
-                          )}
-
-                          {row.status === "error" && (
-                            <p className="mt-1 text-xs text-red-700">
-                              {row.errorMessage}
-                            </p>
-                          )}
+                            <div className="flex shrink-0 flex-col items-end gap-1">
+                              {row.status === "done" ? (
+                                <>
+                                  <ScorePill score={row.icpScore} verdict={row.verdict} />
+                                  <span className="font-mono text-[10px] tabular-nums text-ink-subtle">
+                                    {(row.inferenceMs / 1000).toFixed(2)}s ·{" "}
+                                    {Math.round(row.tokensPerSec)} tok/s
+                                  </span>
+                                </>
+                              ) : (
+                                <ChevronRight className="h-4 w-4 text-ink-subtle" />
+                              )}
+                            </div>
+                          </div>
                         </div>
-
-                        <div className="flex shrink-0 flex-col items-end gap-1">
-                          {row.status === "done" ? (
-                            <>
-                              <ScorePill score={row.icpScore} verdict={row.verdict} />
-                              <span className="font-mono text-[10px] tabular-nums text-ink-subtle">
-                                {(row.inferenceMs / 1000).toFixed(2)}s ·{" "}
-                                {Math.round(row.tokensPerSec)} tok/s
-                              </span>
-                            </>
-                          ) : (
-                            <ChevronRight className="h-4 w-4 text-ink-subtle" />
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Right: Account Inspector (Explainable Score + Interactive Evidence Email + LinkedIn DM) */}
+            {/* Right: Account Inspector */}
             <div className="flex flex-col rounded-xl border border-border bg-surface lg:col-span-5">
               {selectedRow ? (
                 <div className="flex flex-1 flex-col">
                   {/* Inspector Header */}
                   <div className="border-b border-border px-4 py-3.5">
                     <div className="flex items-start justify-between gap-3">
-                      <div>
+                      <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="text-base font-semibold text-ink">
+                          <h2 className="truncate text-base font-semibold text-ink">
                             {selectedRow.companyName}
                           </h2>
                           {selectedRow.status === "done" && (
@@ -1623,7 +1882,7 @@ export function SalvoWorkspace() {
                       </div>
 
                       {selectedRow.status === "done" && (
-                        <div className="text-right">
+                        <div className="shrink-0 text-right">
                           <div className="font-mono text-2xl font-semibold tabular-nums text-ink">
                             {selectedRow.icpScore}
                             <span className="text-xs font-normal text-ink-subtle">
@@ -1651,6 +1910,56 @@ export function SalvoWorkspace() {
                           selectedRow.verdictReason
                         )}
                       </p>
+                    )}
+
+                    {/* Local-First Founder Outcome Tracking (feeds Angle Memory) */}
+                    {selectedRow.status === "done" && selectedRow.verdict !== "skip" && (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+                          Log outcome (local only)
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleSetOutcome(
+                                selectedRow,
+                                selectedOutcomeStatus === "contacted"
+                                  ? "none"
+                                  : "contacted",
+                              )
+                            }
+                            className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-medium transition ${
+                              selectedOutcomeStatus === "contacted" ||
+                              selectedOutcomeStatus === "replied"
+                                ? "border-ink bg-ink text-canvas"
+                                : "border-border bg-canvas text-ink-muted hover:border-ink hover:text-ink"
+                            }`}
+                          >
+                            <Check className="h-2.5 w-2.5" />
+                            Contacted
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleSetOutcome(
+                                selectedRow,
+                                selectedOutcomeStatus === "replied"
+                                  ? "contacted"
+                                  : "replied",
+                              )
+                            }
+                            className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-medium transition ${
+                              selectedOutcomeStatus === "replied"
+                                ? "border-emerald-700 bg-emerald-700 text-white"
+                                : "border-border bg-canvas text-ink-muted hover:border-emerald-600 hover:text-emerald-800"
+                            }`}
+                          >
+                            <MessageSquare className="h-2.5 w-2.5" />
+                            Replied
+                          </button>
+                        </div>
+                      </div>
                     )}
                   </div>
 
@@ -1752,7 +2061,9 @@ export function SalvoWorkspace() {
                                 <button
                                   key={opt.id}
                                   type="button"
-                                  disabled={reanglingRowId === selectedRow.id || batchReangling}
+                                  disabled={
+                                    reanglingRowId === selectedRow.id || batchReangling
+                                  }
                                   onClick={() =>
                                     void runSingleRow(selectedRow, { angle: opt.id })
                                   }
@@ -1770,19 +2081,31 @@ export function SalvoWorkspace() {
                         </div>
                       )}
 
-                      {/* Stage 3: Cold Email + Interactive Bidirectional Evidence Chain */}
+                      {/* Stage 3 + 4: 3-Touch Email (Email 1 / Day 3 / Day 7) + Interactive Evidence Chain */}
                       <EvidenceEmailPanel
                         key={`evidence-${selectedRow.id}`}
                         rowId={selectedRow.id}
                         status={selectedRow.status}
+                        verdict={selectedRow.verdict}
                         emailSubject={selectedRow.emailSubject}
                         emailBody={selectedRow.emailBody}
+                        followupDay3={selectedRow.followupDay3}
+                        followupDay7={selectedRow.followupDay7}
                         signals={selectedRow.signals}
-                        copied={copiedKey === `email-${selectedRow.id}`}
-                        onCopyEmail={(clean) =>
-                          void copyText(`email-${selectedRow.id}`, clean)
-                        }
+                        copiedKey={copiedKey}
+                        onCopyText={(key, clean) => void copyText(key, clean)}
                       />
+
+                      {/* Stage 4 (E): Reply-Likelihood Honesty Checklist */}
+                      {selectedRow.status === "done" && (
+                        <HonestyChecklist
+                          emailBody={selectedRow.emailBody}
+                          followupDay3={selectedRow.followupDay3}
+                          followupDay7={selectedRow.followupDay7}
+                          signals={selectedRow.signals}
+                          verdict={selectedRow.verdict}
+                        />
+                      )}
 
                       {/* LinkedIn DM */}
                       <div className="rounded-lg border border-border bg-surface p-3.5">
@@ -1837,7 +2160,7 @@ export function SalvoWorkspace() {
       <footer className="border-t border-border bg-canvas py-4">
         <div className="mx-auto flex max-w-[1340px] flex-wrap items-center justify-between gap-3 px-4 text-xs text-ink-subtle sm:px-6">
           <span>
-            How it works: crawl → score → write, all parallel on Fireworks Ultra-fast. Ends at export; never sends on your behalf.
+            How it works: crawl → score → write, all parallel on Fireworks Ultra-fast. Ends at export + follow-up drafts; never sends email.
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 font-medium text-ink-muted">
             <Zap className="h-3 w-3 fill-accent text-accent" />

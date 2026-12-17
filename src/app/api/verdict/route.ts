@@ -3,7 +3,7 @@ import { getFireworksApiKey, streamFireworksCompletion } from "@/lib/fireworks";
 import {
   buildFallbackVerdict,
   buildVerdictMessages,
-  extractJsonObject,
+  safeParseLlmJson,
 } from "@/lib/prompts";
 import type { AngleId, BatchRowResult, BatchVerdict } from "@/lib/types";
 
@@ -15,6 +15,7 @@ interface VerdictRequestBody {
   offer?: string;
   angle?: AngleId;
   rows?: BatchRowResult[];
+  localMemoryNote?: string;
 }
 
 export async function POST(req: NextRequest) {
@@ -40,7 +41,12 @@ export async function POST(req: NextRequest) {
 
   const startedAt = performance.now();
   try {
-    const messages = buildVerdictMessages({ offer, angle, rows });
+    const messages = buildVerdictMessages({
+      offer,
+      angle,
+      rows,
+      localMemoryNote: body.localMemoryNote,
+    });
     let finalContent = "";
     let completionTokens = 0;
 
@@ -56,7 +62,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const parsed = JSON.parse(extractJsonObject(finalContent)) as Partial<BatchVerdict>;
+    const parsed = safeParseLlmJson<Partial<BatchVerdict>>(finalContent);
     const rowByDomain = new Map(rows.map((r) => [r.domain.toLowerCase(), r]));
 
     const contactFirst = Array.isArray(parsed.contactFirst)

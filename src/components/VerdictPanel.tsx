@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowUpRight, Ban, CheckCircle2, Loader2 } from "lucide-react";
+import { ArrowUpRight, Ban, CheckCircle2, History, Loader2, Trash2 } from "lucide-react";
+import type { AngleMemorySummary } from "@/lib/angle-memory";
 import { getAngleOption } from "@/lib/prompts";
 import type { BatchVerdict } from "@/lib/types";
 
@@ -9,7 +10,9 @@ interface VerdictPanelProps {
   loading: boolean;
   totalRows: number;
   selectedDomain?: string;
+  memorySummary: AngleMemorySummary;
   onSelectDomain: (domain: string) => void;
+  onClearMemory: () => void;
 }
 
 export function VerdictPanel({
@@ -17,7 +20,9 @@ export function VerdictPanel({
   loading,
   totalRows,
   selectedDomain,
+  memorySummary,
   onSelectDomain,
+  onClearMemory,
 }: VerdictPanelProps) {
   if (!verdict && !loading) return null;
 
@@ -52,6 +57,24 @@ export function VerdictPanel({
           ) : null}
         </div>
       </div>
+
+      {/* Honest Local Angle Memory Strip (only shown when real local marks exist) */}
+      {memorySummary.hasData && memorySummary.bannerText && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-accent-soft/55 px-5 py-2 text-xs text-ink">
+          <div className="flex items-center gap-2">
+            <History className="h-3.5 w-3.5 shrink-0 text-accent" />
+            <span>{memorySummary.bannerText}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onClearMemory}
+            className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 font-mono text-[10px] font-medium text-ink-muted hover:border-ink hover:text-ink"
+          >
+            <Trash2 className="h-2.5 w-2.5" />
+            Clear local memory
+          </button>
+        </div>
+      )}
 
       {verdict ? (
         <div className="divide-y divide-border">
@@ -128,7 +151,7 @@ export function VerdictPanel({
                 </div>
               ) : (
                 <p className="rounded-lg border border-border bg-canvas p-3 text-xs text-ink-muted">
-                  No account cleared the high-conviction contact bar in this batch. Review the skips and try a tighter list.
+                  No account cleared the high-conviction contact bar in this batch. Review the skips and refine your list.
                 </p>
               )}
             </div>
@@ -183,7 +206,7 @@ export function VerdictPanel({
                 </div>
               ) : (
                 <div className="rounded-lg border border-border bg-surface p-3 text-xs text-ink-muted">
-                  No hard disqualifiers flagged in this set — inspect each account&apos;s score breakdown before sending.
+                  No hard disqualifiers flagged in this set — check each account&apos;s score breakdown before sending.
                 </div>
               )}
             </div>

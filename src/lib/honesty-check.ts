@@ -1,0 +1,201 @@
+import {
+  extractReferencedSignalIds,
+  stripSignalMarkers,
+} from "./evidence-markup";
+import type { EvidenceSignal, RowVerdict } from "./types";
+
+export interface HonestyCheckItem {
+  id: string;
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface EmailHonestyAudit {
+  personalizationDepth: "deep" | "grounded" | "thin";
+  personalizationLabel: string;
+  wordCount: number;
+  spamFlags: string[];
+  checks: HonestyCheckItem[];
+  passedCount: number;
+  totalCount: number;
+}
+
+const GENERIC_OPENERS: Array<{ pattern: RegExp; label: string }> = [
+  { pattern: /hope this (email )?finds you well/i, label: '"hope this finds you well"' },
+  { pattern: /i hope you('re| are) doing well/i, label: '"hope you are doing well"' },
+  { pattern: /i came across your website/i, label: '"came across your website"' },
+  { pattern: /^my name is\b/im, label: '"my name is" opener' },
+  { pattern: /just wanted to reach out/i, label: '"just wanted to reach out"' },
+  { pattern: /reaching out because/i, label: '"reaching out because"' },
+  { pattern: /\bquick question\b/i, label: '"quick question" cliché' },
+];
+
+const HYPE_WORDS = [
+  "revolutionary",
+  "game-changer",
+  "game changer",
+  "synergy",
+  "skyrocket",
+  "10x",
+  "cutting-edge",
+  "disruptive",
+  "guaranteed",
+  "unlock your potential",
+  "transform your business",
+  "best-in-class",
+  "world-class",
+];
+
+const LAZY_FOLLOWUP_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
+  { pattern: /just bumping/i, label: '"just bumping"' },
+  { pattern: /bumping this/i, label: '"bumping this"' },
+  { pattern: /circling back/i, label: '"circling back"' },
+  { pattern: /touching base/i, label: '"touching base"' },
+  { pattern: /did you get a chance to see/i, label: '"did you see my last email"' },
+  { pattern: /floating this to the top/i, label: '"floating to the top"' },
+];
+
+export function auditEmailHonesty(params: {
+  emailBody: string;
+  followupDay3?: string;
+  followupDay7?: string;
+  signals: EvidenceSignal[];
+  verdict: RowVerdict;
+}): EmailHonestyAudit {
+  const cleanBody = stripSignalMarkers(params.emailBody || "").trim();
+  const cleanDay3 = stripSignalMarkers(params.followupDay3 || "").trim();
+  const cleanDay7 = stripSignalMarkers(params.followupDay7 || "").trim();
+
+  const words = cleanBody ? cleanBody.split(/\s+/).filter(Boolean) : [];
+  const wordCount = words.length;
+
+  const citedIds = extractReferencedSignalIds(params.emailBody || "", params.signals);
+  const personalizationDepth: EmailHonestyAudit["personalizationDepth"] =
+    citedIds.length >= 2 ? "deep" : citedIds.length === 1 ? "grounded" : "thin";
+
+  const personalizationLabel =
+    personalizationDepth === "deep"
+      ? `Deep (${citedIds.length} site signals cited)`
+      : personalizationDepth === "grounded"
+        ? "Grounded (1 live site signal cited)"
+        : "Thin (no live signal explicitly cited)";
+
+  const spamFlags: string[] = [];
+
+  // 1. Generic opener check
+  const matchedOpeners = GENERIC_OPENERS.filter((g) => g.pattern.test(cleanBody)).map(
+    (g) => g.label,
+  );
+  if (matchedOpeners.length > 0) {
+    spamFlags.push(`Generic opener: ${matchedOpeners[0]}`);
+  }
+
+  // 2. Hype words check
+  const lowerBody = cleanBody.toLowerCase();
+  const matchedHype = HYPE_WORDS.filter((w) => lowerBody.includes(w));
+  if (matchedHype.length > 0) {
+    spamFlags.push(`Hype language: "${matchedHype[0]}"`);
+  }
+
+  // 3. Link hygiene check
+  const linkMatches = cleanBody.match(/https?:\/\/\S+/gi) || [];
+  if (linkMatches.length > 1) {
+    spamFlags.push(`${linkMatches.length} links in cold email (spam filter risk)`);
+  }
+
+  // 4. Exclamation / hype punctuation check
+  const exclamationCount = (cleanBody.match(/!/g) || []).length;
+  if (exclamationCount >= 2) {
+    spamFlags.push(`${exclamationCount} exclamation marks (reads promotional)`);
+  }
+
+  // 5. Length check
+  const concisePassed = wordCount > 0 && wordCount <= 95;
+  if (wordCount > 110) {
+    spamFlags.push(`${wordCount} words (too long for cold founder email)`);
+  }
+
+  // 6. Follow-up anti-bump discipline (for qualified accounts)
+  const combinedFollowups = `${cleanDay3} ${cleanDay7}`.trim();
+  const matchedLazyFollowup = LAZY_FOLLOWUP_PATTERNS.filter((f) =>
+    f.pattern.test(combinedFollowups),
+  ).map((f) => f.label);
+  if (matchedLazyFollowup.length > 0) {
+    spamFlags.push(`Lazy follow-up filler: ${matchedLazyFollowup[0]}`);
+  }
+
+  const checks: HonestyCheckItem[] = [
+    {
+      id: "evidence",
+      label: "Live-site hook",
+      passed: citedIds.length >= 1,
+      detail:
+        citedIds.length >= 1
+          ? `References ${citedIds.length} pulled signal${citedIds.length > 1 ? "s" : ""} from crawled pages`
+          : "No live signal linked — tighten opening line before sending",
+    },
+    {
+      id: "brevity",
+      label: "Founder brevity",
+      passed: concisePassed,
+      detail:
+        wordCount === 0
+          ? "No draft yet"
+          : concisePassed
+            ? `${wordCount} words (reads cleanly on mobile)`
+            : `${wordCount} words — trim under 95 words before sending`,
+    },
+    {
+      id: "opener",
+      label: "Zero generic opener",
+      passed: matchedOpeners.length === 0,
+      detail:
+        matchedOpeners.length === 0
+          ? "Opens directly on observation, no template filler"
+          : `Flagged ${matchedOpeners.join(", ")}`,
+    },
+    {
+      id: "hype",
+      label: "Zero hype & link bloat",
+      passed:
+        matchedHype.length === 0 && linkMatches.length <= 1 && exclamationCount < 2,
+      detail:
+        matchedHype.length === 0 && linkMatches.length <= 1 && exclamationCount < 2
+          ? `Plain tone, ${linkMatches.length} link${linkMatches.length === 1 ? "" : "s"}`
+          : [
+              matchedHype.length > 0 ? `hype: "${matchedHype[0]}"` : "",
+              linkMatches.length > 1 ? `${linkMatches.length} links` : "",
+              exclamationCount >= 2 ? `${exclamationCount} "!" marks` : "",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+    },
+  ];
+
+  if (params.verdict !== "skip" && combinedFollowups.length > 0) {
+    checks.push({
+      id: "followups",
+      label: "Non-generic Day-3 / Day-7",
+      passed: matchedLazyFollowup.length === 0 && cleanDay3.length > 15 && cleanDay7.length > 15,
+      detail:
+        matchedLazyFollowup.length > 0
+          ? `Flagged ${matchedLazyFollowup[0]}`
+          : cleanDay3.length > 15 && cleanDay7.length > 15
+            ? "Both follow-ups add a fresh angle — zero 'just bumping' filler"
+            : "One follow-up draft is short or missing",
+    });
+  }
+
+  const passedCount = checks.filter((c) => c.passed).length;
+
+  return {
+    personalizationDepth,
+    personalizationLabel,
+    wordCount,
+    spamFlags,
+    checks,
+    passedCount,
+    totalCount: checks.length,
+  };
+}

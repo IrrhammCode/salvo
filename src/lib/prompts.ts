@@ -32,6 +32,8 @@ export interface ParsedRowOutput {
   signals: EvidenceSignal[];
   emailSubject: string;
   emailBody: string;
+  followupDay3: string;
+  followupDay7: string;
   linkedinDm: string;
   hookSummary?: string;
 }
@@ -56,11 +58,13 @@ Core rules:
    - budgetSignal (0-25): commercial scale, paid tiers, multi-location/team size, or clear revenue cues on site. If missing, set signalFound=false, score <= 5, reason="No budget signal found on crawled pages."
    - timingSignal (0-25): hiring, recent launch/blog activity, or visible funnel/conversion gap on site. If missing, set signalFound=false, score <= 5, reason="No timing signal found on crawled pages."
    - reachability (0-20): strictly public contact, booking, founder/team visibility on site (never claim email verification). If missing, set signalFound=false, score <= 4, reason="No public contact/team signal found."
-4. FOUNDER-GRADE EMAIL WITH INLINE EVIDENCE LINKS:
-   - Cold email: under 90 words, plain founder-to-founder tone, ZERO clichés ("I hope this finds you well", "came across your website", "game-changer", "revolutionize", "synergy", "quick question"), zero emoji, no filler sign-off.
-   - CRITICAL: In emailBody, reference at least 1 extracted signal and wrap the exact short phrase referencing signal id N inside [[sig:N]]...[[/sig]] markers (e.g. "Noticed on your pricing page that [[sig:1]]custom enterprise tiers require a sales call[[/sig]]..."). Keep the text natural when markers are stripped.
-   - LinkedIn DM: 1-2 conversational sentences, under 40 words, no pitch-slap.
-   - Even if verdict is "skip", still fill disqualifyingSignal clearly and provide a short note/draft.
+4. FOUNDER-GRADE 3-TOUCH OUTBOUND WITH INLINE EVIDENCE LINKS:
+   - First email (emailBody): under 88 words, plain founder-to-founder tone, ZERO clichés ("I hope this finds you well", "came across your website", "game-changer", "revolutionize", "synergy", "quick question"), zero emoji, no filler sign-off.
+   - CRITICAL: In emailBody, reference at least 1 extracted signal and wrap the exact short phrase referencing signal id N inside [[sig:N]]...[[/sig]] markers (e.g. "Noticed on your pricing page that [[sig:1]]custom enterprise tiers require a sales call[[/sig]]..."). Keep the text completely natural when markers are stripped.
+   - Follow-ups (ONLY if verdict is "contact" or "consider"; leave empty "" if verdict is "skip"):
+     * followupDay3: under 45 words. Approach from a DIFFERENT angle or cite signal #2 using [[sig:2]]...[[/sig]] if available. NEVER write "just bumping", "circling back", "touching base", or "did you see my last email".
+     * followupDay7: under 40 words. Sharp, low-friction final note with one concrete takeaway or clean graceful exit referencing the site reality. NEVER needy or pushy.
+   - LinkedIn DM: 1-2 conversational sentences, under 38 words, zero pitch-slap.
 5. OUTPUT STRICTLY VALID JSON ONLY — no markdown fences, no commentary before or after the JSON object.`;
 
   const userPrompt = `Founder's offer:
@@ -93,9 +97,11 @@ Return a single JSON object with EXACTLY these keys:
     { "id": 3, "source": "${input.availableSources[2] || input.availableSources[0] || "homepage"}", "quote": "third exact phrase if available (omit if none)", "whyItMatters": "1 short line" }
   ],
   "emailSubject": "short natural subject (3-6 words, no hype)",
-  "emailBody": "concise founder cold email (<90 words) with [[sig:1]]exact referencing phrase[[/sig]] inline",
-  "linkedinDm": "conversational LinkedIn DM (<40 words)",
-  "hookSummary": "1 short phrase describing the exact email hook used"
+  "emailBody": "concise founder cold email (<88 words) with [[sig:1]]exact referencing phrase[[/sig]] inline",
+  "followupDay3": "if contact/consider: <45 words fresh angle referencing signal 2 or 1 with [[sig:N]]...[[/sig]], NEVER 'just bumping'; if skip: empty string",
+  "followupDay7": "if contact/consider: <40 words crisp closing note referencing site context; if skip: empty string",
+  "linkedinDm": "conversational LinkedIn DM (<38 words)",
+  "hookSummary": "8-14 word summary of the concrete email hook used"
 }`;
 
   return [
@@ -121,14 +127,22 @@ export function buildReangleRowMessages(input: ReangleRowInput): ChatMessage[] {
     .map((s) => `[sig:${s.id} | ${s.source}] "${s.quote}" (${s.whyItMatters})`)
     .join("\n");
 
-  const systemPrompt = `You rewrite a solo founder's cold email and LinkedIn DM for a specific outreach angle using ONLY the verified website signals provided.
+  const skipFollowups = input.verdict === "skip";
+
+  const systemPrompt = `You rewrite a solo founder's outbound drafts for a specific outreach angle using ONLY the verified website signals provided.
 Rules:
-1. Keep the email under 85 words, plain founder-to-founder tone, ZERO clichés, zero emoji.
+1. Keep emailBody under 85 words, plain founder-to-founder tone, ZERO clichés, zero emoji.
 2. Wrap the exact phrase in emailBody referencing signal N with [[sig:N]]...[[/sig]] markers (use at least one signal id from the list).
-3. Make the new angle unmistakably distinct from generic outreach — angle the hook, subject, and CTA sharply around "${angleObj.label}".
-4. Output ONLY valid JSON with no markdown fences.`;
+3. Make the new angle unmistakably distinct — angle subject, email, and follow-ups sharply around "${angleObj.label}".
+4. ${
+    skipFollowups
+      ? 'This account is marked "skip" — leave followupDay3 and followupDay7 as empty strings "".'
+      : 'Write followupDay3 (<45 words, fresh angle referencing signal 2 or 1, NEVER "just bumping" / "circling back") and followupDay7 (<38 words, crisp closing note).'
+  }
+5. Output ONLY valid JSON with no markdown fences.`;
 
   const userPrompt = `Company: ${input.companyName} (${input.domain})
+Verdict: ${input.verdict}
 Offer: ${input.offer.trim()}
 Target buyer: ${input.targetPersona?.trim() || "Founder / Owner / Head of Growth"}
 New angle: ${angleObj.label} — ${angleObj.instruction}
@@ -143,6 +157,8 @@ Return JSON only:
 {
   "emailSubject": "3-6 words tailored to ${angleObj.label}",
   "emailBody": "under 85 words with [[sig:1]]referencing phrase[[/sig]] inline",
+  "followupDay3": "${skipFollowups ? "" : "under 45 words fresh angle, zero 'just bumping'"}",
+  "followupDay7": "${skipFollowups ? "" : "under 38 words crisp closing note"}",
   "linkedinDm": "under 38 words tailored to ${angleObj.label}",
   "hookSummary": "8-14 word summary of the concrete hook under this angle"
 }`;
@@ -157,6 +173,7 @@ export function buildVerdictMessages(params: {
   offer: string;
   angle: AngleId;
   rows: BatchRowResult[];
+  localMemoryNote?: string;
 }): ChatMessage[] {
   const angleObj = getAngleOption(params.angle);
   const compactRows = params.rows.map((r) => ({
@@ -178,13 +195,14 @@ export function buildVerdictMessages(params: {
 You just reviewed this week's batch of up to 10 accounts. Deliver an editorial verdict — NOT enterprise CRM jargon and NOT generic praise.
 Rules:
 1. "contactFirst": pick the top 3 highest-conviction accounts worth the founder's Tuesday, ranked #1 to #3, with one sharp evidence-backed sentence each. Never pick a "skip" or "blocked" account.
-2. "skipList": list every account marked "skip" (or clearly disqualified/blocked) with the exact disqualifying signal named concisely (e.g. "National franchise — corporate IT stack, not owner-operated" or "Wrong segment — enterprise payments giant"). If fewer than 2 are marked skip, include the lowest-scoring weak fit if score < 60; otherwise list only genuine skips/blocks.
+2. "skipList": list every account marked "skip" (or clearly disqualified/blocked) with the exact disqualifying signal named concisely (e.g. "National franchise — corporate IT stack, not owner-operated" or "Wrong segment — enterprise payments giant").
 3. "patternAcrossBatch": ONE crisp editorial insight sentence (max 28 words) naming what these accounts share, where the offer lands hardest, and what angle the site evidence actually supports.
-4. "recommendedAngleNote": ONE short sentence evaluating how well the current angle ("${angleObj.label}") fits the evidence found across this batch.
+4. "recommendedAngleNote": ONE short sentence evaluating how well the current angle ("${angleObj.label}") fits the live site evidence across this batch.
 5. Output strictly valid JSON only.`;
 
   const userPrompt = `Founder's offer: ${params.offer.trim()}
 Active angle: ${angleObj.label}
+${params.localMemoryNote ? `Founder's local outcome note: ${params.localMemoryNote}` : ""}
 
 Batch results (${compactRows.length} accounts):
 ${JSON.stringify(compactRows, null, 2)}
@@ -255,13 +273,64 @@ export function extractJsonObject(raw: string): string {
   return cleaned;
 }
 
+/**
+ * Tolerant JSON parser: handles standard JSON first, then repairs common LLM
+ * formatting glitches (trailing commas, raw control newlines inside string values).
+ */
+export function safeParseLlmJson<T = Record<string, unknown>>(raw: string): T {
+  const extracted = extractJsonObject(raw);
+  try {
+    return JSON.parse(extracted) as T;
+  } catch {
+    // Repair trailing commas before } or ] and unescaped control characters inside strings
+    let repaired = extracted.replace(/,\s*([}\]])/g, "$1");
+
+    // Escape literal newlines/tabs that appear inside JSON string literals
+    let out = "";
+    let inString = false;
+    let escaped = false;
+    for (let i = 0; i < repaired.length; i++) {
+      const ch = repaired[i];
+      if (escaped) {
+        out += ch;
+        escaped = false;
+        continue;
+      }
+      if (ch === "\\" && inString) {
+        out += ch;
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inString = !inString;
+        out += ch;
+        continue;
+      }
+      if (inString && ch === "\n") {
+        out += "\\n";
+        continue;
+      }
+      if (inString && ch === "\r") {
+        continue;
+      }
+      if (inString && ch === "\t") {
+        out += "\\t";
+        continue;
+      }
+      out += ch;
+    }
+    repaired = out;
+
+    return JSON.parse(repaired) as T;
+  }
+}
+
 export function parseRowJsonOutput(
   rawContent: string,
   fallbackCompanyName: string,
   defaultSource: CrawlSourceType = "homepage",
 ): ParsedRowOutput {
-  const jsonText = extractJsonObject(rawContent);
-  const data = JSON.parse(jsonText) as Record<string, unknown>;
+  const data = safeParseLlmJson<Record<string, unknown>>(rawContent);
 
   const rawBreakdown = (data.scoreBreakdown ?? {}) as Record<
     string,
@@ -357,6 +426,18 @@ export function parseRowJsonOutput(
       typeof data.emailSubject === "string" ? data.emailSubject.trim() : "",
     emailBody:
       typeof data.emailBody === "string" ? data.emailBody.trim() : "",
+    followupDay3:
+      verdict === "skip"
+        ? ""
+        : typeof data.followupDay3 === "string"
+          ? data.followupDay3.trim()
+          : "",
+    followupDay7:
+      verdict === "skip"
+        ? ""
+        : typeof data.followupDay7 === "string"
+          ? data.followupDay7.trim()
+          : "",
     linkedinDm:
       typeof data.linkedinDm === "string" ? data.linkedinDm.trim() : "",
     hookSummary:
@@ -399,9 +480,9 @@ export function buildFallbackVerdict(
     angle,
     patternAcrossBatch:
       contactFirst.length > 0
-        ? `Only ${contactFirst.length} of ${rows.length} accounts clear the bar for personalized founder outreach; skip the rest to protect your week.`
+        ? `Only ${contactFirst.length} of ${rows.length} accounts clear the bar for founder-led outreach this week; skip the rest and protect your calendar.`
         : `Most accounts in this batch lacked verifiable fit signals for this offer.`,
-    recommendedAngleNote: `Drafted with the ${angleObj.label} angle anchored in live crawled pages.`,
+    recommendedAngleNote: `Drafted with the ${angleObj.label} angle grounded in live crawled pages.`,
     contactFirst,
     skipList,
     elapsedMs: 0,

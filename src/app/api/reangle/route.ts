@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getFireworksApiKey, streamFireworksCompletion } from "@/lib/fireworks";
-import { buildReangleRowMessages, extractJsonObject } from "@/lib/prompts";
+import { buildReangleRowMessages, safeParseLlmJson } from "@/lib/prompts";
 import type { AngleId, EvidenceSignal, RowVerdict } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
             for await (const evt of streamFireworksCompletion({
               messages,
               temperature: 0.35,
-              maxTokens: 320,
+              maxTokens: 480,
               signal: req.signal,
             })) {
               if (evt.type === "token") {
@@ -116,12 +116,14 @@ export async function POST(req: NextRequest) {
                 }
               } else if (evt.type === "done") {
                 totalTokens = Math.max(0, totalTokens + (evt.completionTokens - lastTokens));
-                const parsed = JSON.parse(extractJsonObject(evt.content)) as {
+                const parsed = safeParseLlmJson<{
                   emailSubject?: string;
                   emailBody?: string;
+                  followupDay3?: string;
+                  followupDay7?: string;
                   linkedinDm?: string;
                   hookSummary?: string;
-                };
+                }>(evt.content);
 
                 succeededCount += 1;
                 send("reangle_row_done", {
@@ -130,6 +132,14 @@ export async function POST(req: NextRequest) {
                   angle,
                   emailSubject: String(parsed.emailSubject || "").trim(),
                   emailBody: String(parsed.emailBody || "").trim(),
+                  followupDay3:
+                    row.verdict === "skip"
+                      ? ""
+                      : String(parsed.followupDay3 || "").trim(),
+                  followupDay7:
+                    row.verdict === "skip"
+                      ? ""
+                      : String(parsed.followupDay7 || "").trim(),
                   linkedinDm: String(parsed.linkedinDm || "").trim(),
                   hookSummary: String(parsed.hookSummary || "").trim(),
                   inferenceMs: evt.elapsedMs,

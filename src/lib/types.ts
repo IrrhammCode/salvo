@@ -106,6 +106,10 @@ export type RowRunStatus =
   | "blocked"
   | "error";
 
+export type WeeklySlot = "today" | "thursday" | "skip";
+
+export type FounderOutcomeStatus = "none" | "contacted" | "replied";
+
 export interface BatchRowResult {
   id: string;
   domain: string;
@@ -119,8 +123,9 @@ export interface BatchRowResult {
   signals: EvidenceSignal[];
   emailSubject: string;
   emailBody: string;
+  followupDay3: string;
+  followupDay7: string;
   linkedinDm: string;
-  hookSpecificity?: number; // 1-5 grounded specificity self-rating combined with deterministic signal check
   hookSummary?: string;
   angle: AngleId;
   crawledPages: CrawledPage[];
@@ -168,7 +173,7 @@ export interface AngleRunSnapshot {
   tokensPerSec: number;
   groundedRowsCount: number;
   totalRowsCount: number;
-  avgSpecificity: number; // 0-100 composite of deterministic signal grounding + brevity + zero-spam checks
+  avgSpecificity: number;
   strongestDomain: string;
   strongestCompany: string;
   strongestHook: string;
@@ -178,6 +183,8 @@ export interface AngleRunSnapshot {
     {
       emailSubject: string;
       emailBody: string;
+      followupDay3: string;
+      followupDay7: string;
       linkedinDm: string;
       hookSummary?: string;
       inferenceMs: number;
@@ -203,6 +210,7 @@ export interface BatchTelemetry {
 export interface PresetBatch {
   id: string;
   name: string;
+  situation: string;
   tag: string;
   summary: string;
   offer: string;

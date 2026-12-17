@@ -7,141 +7,265 @@ import {
   parseEmailEvidenceSegments,
   stripSignalMarkers,
 } from "@/lib/evidence-markup";
-import type { EvidenceSignal, RowRunStatus } from "@/lib/types";
+import type { EvidenceSignal, RowRunStatus, RowVerdict } from "@/lib/types";
+
+type TouchTab = "day0" | "day3" | "day7";
 
 interface EvidenceEmailPanelProps {
   rowId: string;
   status: RowRunStatus;
+  verdict: RowVerdict;
   emailSubject: string;
   emailBody: string;
+  followupDay3: string;
+  followupDay7: string;
   signals: EvidenceSignal[];
-  copied: boolean;
-  onCopyEmail: (cleanText: string) => void;
+  copiedKey: string | null;
+  onCopyText: (key: string, cleanText: string) => void;
 }
 
 export function EvidenceEmailPanel({
   rowId,
   status,
+  verdict,
   emailSubject,
   emailBody,
+  followupDay3,
+  followupDay7,
   signals,
-  copied,
-  onCopyEmail,
+  copiedKey,
+  onCopyText,
 }: EvidenceEmailPanelProps) {
+  const [activeTab, setActiveTab] = useState<TouchTab>("day0");
   const [hoveredSignalId, setHoveredSignalId] = useState<number | null>(null);
   const [pinnedSignalId, setPinnedSignalId] = useState<number | null>(null);
 
   const activeSignalId = hoveredSignalId ?? pinnedSignalId;
 
+  const activeRawText =
+    activeTab === "day0"
+      ? emailBody
+      : activeTab === "day3"
+        ? followupDay3
+        : followupDay7;
+
   const segments = useMemo(
-    () => parseEmailEvidenceSegments(emailBody, signals),
-    [emailBody, signals],
+    () => parseEmailEvidenceSegments(activeRawText, signals),
+    [activeRawText, signals],
   );
 
-  const referencedIds = useMemo(
-    () => new Set(extractReferencedSignalIds(emailBody, signals)),
-    [emailBody, signals],
-  );
+  const referencedIds = useMemo(() => {
+    const all = [
+      ...extractReferencedSignalIds(emailBody, signals),
+      ...extractReferencedSignalIds(followupDay3, signals),
+      ...extractReferencedSignalIds(followupDay7, signals),
+    ];
+    return new Set(all);
+  }, [emailBody, followupDay3, followupDay7, signals]);
 
   const cleanEmailBody = useMemo(() => stripSignalMarkers(emailBody), [emailBody]);
+  const cleanDay3 = useMemo(() => stripSignalMarkers(followupDay3), [followupDay3]);
+  const cleanDay7 = useMemo(() => stripSignalMarkers(followupDay7), [followupDay7]);
   const hasInteractiveLink = segments.some((s) => s.type === "signal");
+  const hasFollowups = verdict !== "skip" && (cleanDay3.length > 0 || cleanDay7.length > 0);
 
   const togglePin = (id: number) => {
     setPinnedSignalId((prev) => (prev === id ? null : id));
   };
 
+  const handleCopyActive = () => {
+    if (activeTab === "day0") {
+      onCopyText(
+        `email-${rowId}-day0`,
+        emailSubject ? `Subject: ${emailSubject}\n\n${cleanEmailBody}` : cleanEmailBody,
+      );
+    } else if (activeTab === "day3") {
+      onCopyText(`email-${rowId}-day3`, cleanDay3);
+    } else {
+      onCopyText(`email-${rowId}-day7`, cleanDay7);
+    }
+  };
+
+  const handleCopyFullSequence = () => {
+    const parts = [
+      `--- EMAIL 1 (TODAY) ---\nSubject: ${emailSubject}\n\n${cleanEmailBody}`,
+    ];
+    if (cleanDay3) {
+      parts.push(`--- DAY 3 FOLLOW-UP ---\n${cleanDay3}`);
+    }
+    if (cleanDay7) {
+      parts.push(`--- DAY 7 FOLLOW-UP ---\n${cleanDay7}`);
+    }
+    onCopyText(`seq-${rowId}`, parts.join("\n\n"));
+  };
+
+  const activeCopyKey = `email-${rowId}-${activeTab}`;
+
   return (
     <div className="space-y-4">
-      {/* Cold Email with Interactive Signal Highlights */}
+      {/* 3-Touch Email Card with Interactive Signal Highlights */}
       <div className="rounded-lg border border-border bg-surface p-3.5">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-            <Mail className="h-3.5 w-3.5" />
-            <span>First Email</span>
-            {hasInteractiveLink && (
-              <span className="hidden items-center gap-1 rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium normal-case text-accent sm:inline-flex">
-                <Link2 className="h-2.5 w-2.5" />
-                Click highlight to trace source
-              </span>
-            )}
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Mail className="h-3.5 w-3.5 text-ink-muted" />
+            <div className="inline-flex rounded-md border border-border bg-canvas p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setActiveTab("day0")}
+                className={`cursor-pointer rounded px-2 py-0.5 font-medium transition ${
+                  activeTab === "day0"
+                    ? "bg-surface text-ink shadow-xs"
+                    : "text-ink-subtle hover:text-ink"
+                }`}
+              >
+                Email 1
+              </button>
+              <button
+                type="button"
+                disabled={verdict === "skip"}
+                onClick={() => setActiveTab("day3")}
+                className={`cursor-pointer rounded px-2 py-0.5 font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                  activeTab === "day3"
+                    ? "bg-surface text-ink shadow-xs"
+                    : "text-ink-subtle hover:text-ink"
+                }`}
+              >
+                Day 3
+              </button>
+              <button
+                type="button"
+                disabled={verdict === "skip"}
+                onClick={() => setActiveTab("day7")}
+                className={`cursor-pointer rounded px-2 py-0.5 font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                  activeTab === "day7"
+                    ? "bg-surface text-ink shadow-xs"
+                    : "text-ink-subtle hover:text-ink"
+                }`}
+              >
+                Day 7
+              </button>
+            </div>
           </div>
 
-          {cleanEmailBody && (
-            <button
-              type="button"
-              onClick={() =>
-                onCopyEmail(
-                  emailSubject
-                    ? `Subject: ${emailSubject}\n\n${cleanEmailBody}`
-                    : cleanEmailBody,
-                )
-              }
-              className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-3 w-3 text-emerald-600" />
-                  Copied
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3 w-3" />
-                  Copy
-                </>
-              )}
-            </button>
-          )}
-        </div>
-
-        {emailSubject || emailBody ? (
-          <div className="space-y-2">
-            {emailSubject && (
-              <div className="border-b border-border pb-2 text-xs">
-                <span className="font-mono text-ink-subtle">Subject: </span>
-                <span className="font-semibold text-ink">{emailSubject}</span>
-              </div>
+          <div className="flex items-center gap-1.5">
+            {hasFollowups && (
+              <button
+                type="button"
+                onClick={handleCopyFullSequence}
+                className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
+              >
+                {copiedKey === `seq-${rowId}` ? (
+                  <>
+                    <Check className="h-3 w-3 text-emerald-600" />
+                    Copied 3-Touch
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" />
+                    Copy 3-Touch
+                  </>
+                )}
+              </button>
             )}
 
-            <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink">
-              {segments.map((seg, i) => {
-                if (seg.type === "text") {
-                  return <span key={`${rowId}-t-${i}`}>{seg.text}</span>;
-                }
-                const isLit = activeSignalId === seg.signalId;
-                return (
-                  <button
-                    key={`${rowId}-s-${i}`}
-                    type="button"
-                    onMouseEnter={() => setHoveredSignalId(seg.signalId)}
-                    onMouseLeave={() => setHoveredSignalId(null)}
-                    onClick={() => togglePin(seg.signalId)}
-                    className={`inline cursor-pointer rounded px-1 py-0.5 text-left font-medium transition ${
-                      isLit
-                        ? "bg-accent text-white shadow-xs"
-                        : "bg-accent-soft text-ink underline decoration-accent/70 decoration-2 underline-offset-2 hover:bg-accent/15"
+            {stripSignalMarkers(activeRawText) && (
+              <button
+                type="button"
+                onClick={handleCopyActive}
+                className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
+              >
+                {copiedKey === activeCopyKey ? (
+                  <>
+                    <Check className="h-3 w-3 text-emerald-600" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" />
+                    Copy
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {hasInteractiveLink && (
+          <div className="mb-2 inline-flex items-center gap-1 rounded bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-medium text-accent">
+            <Link2 className="h-2.5 w-2.5" />
+            Hover or click highlighted phrase to trace its live website source
+          </div>
+        )}
+
+        {activeTab === "day0" && emailSubject && (
+          <div className="mb-2 border-b border-border pb-2 text-xs">
+            <span className="font-mono text-ink-subtle">Subject: </span>
+            <span className="font-semibold text-ink">{emailSubject}</span>
+          </div>
+        )}
+
+        {activeTab !== "day0" && (
+          <div className="mb-2 border-b border-border pb-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+            {activeTab === "day3"
+              ? "Day 3 follow-up · Fresh grounded angle (never 'just bumping')"
+              : "Day 7 follow-up · Low-friction close"}
+          </div>
+        )}
+
+        {activeRawText ? (
+          <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink">
+            {segments.map((seg, i) => {
+              if (seg.type === "text") {
+                return <span key={`${rowId}-${activeTab}-t-${i}`}>{seg.text}</span>;
+              }
+              const isLit = activeSignalId === seg.signalId;
+              return (
+                <button
+                  key={`${rowId}-${activeTab}-s-${i}`}
+                  type="button"
+                  onMouseEnter={() => setHoveredSignalId(seg.signalId)}
+                  onMouseLeave={() => setHoveredSignalId(null)}
+                  onClick={() => togglePin(seg.signalId)}
+                  className={`inline cursor-pointer rounded px-1 py-0.5 text-left font-medium transition ${
+                    isLit
+                      ? "bg-accent text-white shadow-xs"
+                      : "bg-accent-soft text-ink underline decoration-accent/70 decoration-2 underline-offset-2 hover:bg-accent/15"
+                  }`}
+                  title={`Grounded in Evidence Signal #${seg.signalId} — click to pin`}
+                >
+                  {seg.text}
+                  <sup
+                    className={`ml-0.5 font-mono text-[9px] font-bold ${
+                      isLit ? "text-white/90" : "text-accent"
                     }`}
-                    title={`Grounded in Evidence Signal #${seg.signalId} — click to pin`}
                   >
-                    {seg.text}
-                    <sup
-                      className={`ml-0.5 font-mono text-[9px] font-bold ${
-                        isLit ? "text-white/90" : "text-accent"
-                      }`}
-                    >
-                      [{seg.signalId}]
-                    </sup>
-                  </button>
-                );
-              })}
-              {status === "streaming" && (
-                <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-accent align-middle" />
-              )}
-            </div>
+                    [{seg.signalId}]
+                  </sup>
+                </button>
+              );
+            })}
+            {status === "streaming" && (
+              <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-accent align-middle" />
+            )}
           </div>
         ) : (
           <div className="flex items-center gap-2 py-4 text-xs text-ink-subtle">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            Waiting for live crawl &amp; Fireworks stream…
+            {status === "streaming" || status === "crawling" || status === "queued" ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Waiting for live crawl &amp; Fireworks stream…
+              </>
+            ) : verdict === "skip" && activeTab !== "day0" ? (
+              <span>Follow-ups skipped — account disqualified to protect your week.</span>
+            ) : (
+              <span>No draft generated for this touch.</span>
+            )}
+          </div>
+        )}
+
+        {verdict === "skip" && status === "done" && (
+          <div className="mt-2.5 rounded border border-stone-200 bg-stone-50 px-2.5 py-1.5 font-mono text-[10px] text-stone-600">
+            Day-3 and Day-7 follow-ups intentionally omitted because this account is marked Skip.
           </div>
         )}
       </div>
@@ -203,7 +327,7 @@ export function EvidenceEmailPanel({
                           isHighlighted ? "text-accent" : "text-emerald-700"
                         }`}
                       >
-                        {isHighlighted ? "Active in email" : "Cited in email"}
+                        {isHighlighted ? "Active in draft" : "Cited in sequence"}
                       </span>
                     )}
                   </div>
