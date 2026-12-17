@@ -21,3 +21,7 @@ pnpm-debug.log*
 .DS_Store
 *.tsbuildinfo
 next-env.d.ts
+
+# Autonomous QA & local loop logs
+.autonomous-logs/
+.qa-screenshots/
