@@ -65,7 +65,8 @@
     - Clean empty state if no batch has been run yet (1-click launch buttons).
     - Verify in Chromium (`1280×800` + `375×812`) and commit.
 
-- [ ] **T07 — Demo Profile & Settings (`/app` Demo Profile) Polish**
+- [x] **T07 — Demo Profile & Settings (`/app` Demo Profile) Polish**
+  - Evidence: 1-click Irham↔Alex switch preserves batches; saved offer/persona pre-fills Researcher; live Nexus ping routed `deepseek-v4p1-flash-1214-ultrafast` (TTFT ~1.0s, ~580 tok/s) via `/api/stream-test`; Clear All Local Data requires inline confirm and wipes batches+memory; typecheck/build/test 10/10/taste PASS; Chromium 1280×800 & 375×812: 0 overflow, 0 console errors.
   - Make Demo Profile crisp and genuinely useful:
     - Switch between **Irham (Services Founder)** and **Alex (SaaS Founder)** in 1 click.
     - Edit & save default Offer and Target Buyer (verified to pre-populate Researcher when starting a new batch!).

@@ -10,6 +10,7 @@ import {
   Check,
   CircleHelp,
   LayoutDashboard,
+  Loader2,
   Play,
   RefreshCw,
   Search,
@@ -122,6 +123,17 @@ export function AppShell() {
   const [personaDraft, setPersonaDraft] = useState("");
   const [defaultsSaved, setDefaultsSaved] = useState(false);
   const [clearedNotice, setClearedNotice] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [pingRunning, setPingRunning] = useState(false);
+  const [pingError, setPingError] = useState<string | null>(null);
+  const [pingResult, setPingResult] = useState<{
+    model: string;
+    ttftMs: number;
+    tokensPerSec: number;
+    completionTokens: number;
+    elapsedMs: number;
+    preview: string;
+  } | null>(null);
 
   const nonceRef = useRef(0);
   const nextNonce = () => {
@@ -146,6 +158,118 @@ export function AppShell() {
       setHealthLoading(false);
     }
   }, []);
+
+  // 1-second live Fireworks Nexus ping via /api/stream-test (real routed model, TTFT, tok/s)
+  const handleNexusPing = useCallback(async () => {
+    if (pingRunning) return;
+    setPingRunning(true);
+    setPingError(null);
+    setPingResult(null);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const res = await fetch("/api/stream-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt:
+            "In one short sentence, name the fastest way to judge a B2B account from its website.",
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok || !res.body) {
+        throw new Error(`Ping failed (HTTP ${res.status})`);
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let preview = "";
+      let model = "";
+      let doneMetrics: {
+        ttftMs?: number;
+        tokensPerSec?: number;
+        completionTokens?: number;
+        elapsedMs?: number;
+      } | null = null;
+
+      while (true) {
+        const { done: streamDone, value } = await reader.read();
+        if (streamDone) break;
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split("\n\n");
+        buffer = frames.pop() ?? "";
+        for (const frame of frames) {
+          const eventLine = frame
+            .split("\n")
+            .find((line) => line.startsWith("event:"));
+          const eventName = eventLine ? eventLine.slice(6).trim() : "";
+          const dataLine = frame
+            .split("\n")
+            .find((line) => line.startsWith("data:"));
+          if (!dataLine) continue;
+          let payload: Record<string, unknown>;
+          try {
+            payload = JSON.parse(dataLine.slice(5).trim()) as Record<string, unknown>;
+          } catch {
+            continue;
+          }
+          if (eventName === "error") {
+            throw new Error(
+              typeof payload.message === "string" ? payload.message : "Ping failed.",
+            );
+          }
+          if (typeof payload.model === "string" && payload.model) {
+            model = payload.model;
+          }
+          if (eventName === "token" && typeof payload.text === "string") {
+            preview += payload.text;
+          }
+          if (eventName === "done") {
+            doneMetrics = {
+              ttftMs:
+                typeof payload.ttftMs === "number" ? payload.ttftMs : undefined,
+              tokensPerSec:
+                typeof payload.tokensPerSec === "number"
+                  ? payload.tokensPerSec
+                  : undefined,
+              completionTokens:
+                typeof payload.completionTokens === "number"
+                  ? payload.completionTokens
+                  : undefined,
+              elapsedMs:
+                typeof payload.elapsedMs === "number"
+                  ? payload.elapsedMs
+                  : undefined,
+            };
+          }
+        }
+      }
+
+      if (!doneMetrics) {
+        throw new Error("Ping ended without a completion event.");
+      }
+      setPingResult({
+        model: model || health?.defaultModel || "nexus",
+        ttftMs: doneMetrics.ttftMs ?? 0,
+        tokensPerSec: doneMetrics.tokensPerSec ?? 0,
+        completionTokens: doneMetrics.completionTokens ?? 0,
+        elapsedMs: doneMetrics.elapsedMs ?? 0,
+        preview: preview.trim().slice(0, 200),
+      });
+      void fetchHealth();
+    } catch (err) {
+      setPingError(
+        err instanceof Error
+          ? err.name === "AbortError"
+            ? "Ping timed out after 15s."
+            : err.message
+          : "Ping failed.",
+      );
+    } finally {
+      clearTimeout(timeout);
+      setPingRunning(false);
+    }
+  }, [pingRunning, health?.defaultModel, fetchHealth]);
 
   // Hydrate local demo workspace (SSR-safe: defaults render on server, localStorage after mount)
   useEffect(() => {
@@ -191,10 +315,13 @@ export function AppShell() {
     [memoryStore],
   );
 
+  const draftProfileRef = useRef<DemoProfileId | null>(null);
   useEffect(() => {
+    const profileChanged = draftProfileRef.current !== activeProfile.id;
+    draftProfileRef.current = activeProfile.id;
     setOfferDraft(profileDefaults.offer);
     setPersonaDraft(profileDefaults.targetPersona);
-    setDefaultsSaved(false);
+    if (profileChanged) setDefaultsSaved(false);
   }, [activeProfile.id, profileDefaults.offer, profileDefaults.targetPersona]);
 
   // Close the How-it-works dialog on Esc
@@ -282,6 +409,7 @@ export function AppShell() {
     setLoadedBatchRequest(null);
     setWorkspaceNonce((n) => n + 1);
     setClearedNotice(false);
+    setConfirmClear(false);
   }, []);
 
   const handleSaveDefaults = useCallback(() => {
@@ -305,6 +433,7 @@ export function AppShell() {
     setPresetRequest(null);
     setLoadedBatchRequest(null);
     setWorkspaceNonce((n) => n + 1);
+    setConfirmClear(false);
     setClearedNotice(true);
   }, []);
 
@@ -1233,7 +1362,7 @@ export function AppShell() {
                 </h1>
                 <p className="mt-1 text-xs leading-relaxed text-ink-muted">
                   Switch the demo founder, customize default offer and target buyer,
-                  check live Fireworks Nexus health, or clear everything local.
+                  run a live Fireworks Nexus speed test, or clear everything local.
                 </p>
               </div>
 
@@ -1380,16 +1509,18 @@ export function AppShell() {
                 </div>
               </section>
 
-              {/* Fireworks Nexus health */}
+              {/* Fireworks Nexus status & speed test */}
               <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-semibold tracking-tight text-ink">
-                      Fireworks Nexus health
+                      Fireworks Nexus status &amp; speed test
                     </h2>
                     <p className="mt-0.5 text-[11px] text-ink-muted">
                       Live check against <span className="font-mono">/api/health</span>{" "}
-                      — the API key itself is never exposed.
+                      plus a 1-call streaming ping to{" "}
+                      <span className="font-mono">/api/stream-test</span> — the API key
+                      itself is never exposed.
                     </p>
                   </div>
                   <button
@@ -1451,6 +1582,92 @@ export function AppShell() {
                     Checked {formatSavedAt(health.timestamp)}
                   </p>
                 )}
+
+                <div className="mt-4 border-t border-border pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-semibold text-ink">
+                        Speed test
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-ink-muted">
+                        One real streamed call — shows the routed model, real TTFT,
+                        and decode tok/s.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleNexusPing()}
+                      disabled={pingRunning}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-accent-hover disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {pingRunning ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Pinging Nexus…
+                        </>
+                      ) : (
+                        <>
+                          <Zap className="h-3.5 w-3.5 fill-current" />
+                          Run 1-Second Nexus Ping
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {pingError && (
+                    <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900">
+                      {pingError}
+                    </div>
+                  )}
+
+                  {pingResult && (
+                    <div className="mt-3 rounded-lg border border-accent-border bg-accent-soft p-3">
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.8fr_0.8fr_0.9fr_1.1fr]">
+                        <div className="col-span-2 min-w-0 sm:col-span-1">
+                          <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+                            Routed model
+                          </div>
+                          <div
+                            title={pingResult.model}
+                            className="mt-1 truncate font-mono text-xs font-semibold text-ink"
+                          >
+                            {pingResult.model}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+                            TTFT
+                          </div>
+                          <div className="mt-1 font-mono text-xs font-semibold tabular-nums text-ink">
+                            {Math.round(pingResult.ttftMs)} ms
+                          </div>
+                        </div>
+                        <div>
+                          <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+                            Decode speed
+                          </div>
+                          <div className="mt-1 font-mono text-xs font-semibold tabular-nums text-ink">
+                            {Math.round(pingResult.tokensPerSec)} tok/s
+                          </div>
+                        </div>
+                        <div>
+                          <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+                            Tokens · total
+                          </div>
+                          <div className="mt-1 font-mono text-xs font-semibold tabular-nums text-ink">
+                            {pingResult.completionTokens} ·{" "}
+                            {(pingResult.elapsedMs / 1000).toFixed(2)}s
+                          </div>
+                        </div>
+                      </div>
+                      {pingResult.preview && (
+                        <p className="mt-2 border-t border-accent-border pt-2 text-[11px] leading-relaxed text-ink-muted">
+                          &ldquo;{pingResult.preview}&rdquo;
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
               </section>
 
               {/* Clear all local data */}
@@ -1467,15 +1684,51 @@ export function AppShell() {
                       leaves this browser.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleClearAllLocalData}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-800 transition hover:border-red-300 hover:bg-red-100"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Clear All Local Data
-                  </button>
+                  {!confirmClear && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmClear(true);
+                        setClearedNotice(false);
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-800 transition hover:border-red-300 hover:bg-red-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Clear All Local Data
+                    </button>
+                  )}
                 </div>
+                {confirmClear && (
+                  <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3">
+                    <p className="text-xs font-semibold text-red-900">
+                      Clear everything saved in this browser?
+                    </p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-red-800">
+                      This removes {store.savedBatches.length} saved batch
+                      {store.savedBatches.length === 1 ? "" : "es"} and{" "}
+                      {memorySummary.totalContacted} outcome mark
+                      {memorySummary.totalContacted === 1 ? "" : "s"} for both demo
+                      profiles, resets defaults, and cannot be undone.
+                    </p>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleClearAllLocalData}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-red-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-red-800"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Yes, clear everything
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClear(false)}
+                        className="inline-flex cursor-pointer items-center rounded-lg border border-border bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-ink"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {clearedNotice && (
                   <p className="mt-2 font-mono text-[11px] text-emerald-700">
                     All local data cleared — workspace reset to the default demo
