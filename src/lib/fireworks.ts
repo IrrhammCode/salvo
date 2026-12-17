@@ -63,6 +63,116 @@ export function getFireworksApiKey(): string | null {
   return key && key.length > 0 ? key : null;
 }
 
+type DoneEvent = Extract<FireworksStreamEvent, { type: "done" }>;
+
+/**
+ * Tail-latency hedge for parallel batches: if a stream hasn't finished after
+ * `hedgeAfterMs`, fire one duplicate request and take whichever stream
+ * completes first. Normal rows finish in ~1.4–2.0s and never trigger it; a
+ * single provider-throttled straggler (~7–8s) no longer stretches the whole
+ * 10-account batch past the ~5s promise.
+ */
+export async function* streamFireworksCompletionHedged(
+  options: StreamCompletionOptions & { hedgeAfterMs?: number },
+): AsyncGenerator<FireworksStreamEvent, void, unknown> {
+  const { hedgeAfterMs = 2000, ...baseOptions } = options;
+  const primaryController = new AbortController();
+  const hedgeController = new AbortController();
+
+  const onParentAbort = () => {
+    primaryController.abort();
+    hedgeController.abort();
+  };
+  if (baseOptions.signal) {
+    if (baseOptions.signal.aborted) onParentAbort();
+    else baseOptions.signal.addEventListener("abort", onParentAbort, { once: true });
+  }
+
+  let hedgeTimer: ReturnType<typeof setTimeout> | null = null;
+  let hedgePromise: Promise<{ model: string | null; done: DoneEvent } | null> | null =
+    null;
+
+  const startHedge = () => {
+    if (hedgePromise) return hedgePromise;
+    hedgePromise = (async () => {
+      let model: string | null = null;
+      try {
+        for await (const evt of streamFireworksCompletion({
+          ...baseOptions,
+          signal: hedgeController.signal,
+        })) {
+          if (evt.type === "start" || evt.type === "model") model = evt.model;
+          if (evt.type === "done") return { model, done: evt };
+        }
+      } catch {
+        return null;
+      }
+      return null;
+    })();
+    return hedgePromise;
+  };
+
+  // Only resolves when the hedge actually produces a completion; if the hedge
+  // fails, this promise stays pending and the primary stream finishes normally.
+  const hedgeRace = new Promise<{ model: string | null; done: DoneEvent }>(
+    (resolve) => {
+      hedgeTimer = setTimeout(() => {
+        void startHedge().then((res) => {
+          if (res) resolve(res);
+        });
+      }, hedgeAfterMs);
+    },
+  );
+
+  const primary = streamFireworksPrimary();
+
+  function streamFireworksCompletionWithSignal() {
+    return streamFireworksCompletion({
+      ...baseOptions,
+      signal: primaryController.signal,
+    });
+  }
+
+  function streamFireworksPrimary() {
+    return streamFireworksCompletionWithSignal()[Symbol.asyncIterator]();
+  }
+
+  try {
+    while (true) {
+      const nextPromise = primary.next();
+      const winner = await Promise.race([
+        nextPromise.then((r) => ({ source: "primary" as const, r })),
+        hedgeRace.then((res) => ({ source: "hedge" as const, res })),
+      ]);
+
+      if (winner.source === "hedge") {
+        primaryController.abort();
+        const { model, done } = winner.res;
+        const routed = model ?? done.model;
+        yield { type: "start", model: routed, usedFallback: done.usedFallback };
+        if (model) {
+          yield { type: "model", model, usedFallback: done.usedFallback };
+        }
+        yield done;
+        return;
+      }
+
+      const { r } = winner;
+      if (r.done) break;
+      const evt = r.value;
+      yield evt;
+      if (evt.type === "done") return;
+    }
+  } finally {
+    if (hedgeTimer) clearTimeout(hedgeTimer);
+    hedgeController.abort();
+    primaryController.abort();
+    if (baseOptions.signal) {
+      baseOptions.signal.removeEventListener("abort", onParentAbort);
+    }
+  }
+}
+
 export function formatModelShortName(modelId: string): string {
   const parts = modelId.split("/");
   return parts[parts.length - 1] || modelId;

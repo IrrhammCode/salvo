@@ -14,6 +14,7 @@ import {
   saveBatchToHistory,
   switchDemoProfile,
   updateProfileDefaults,
+  updateSavedBatch,
   type DemoProfileId,
   type SavedWeeklyBatch,
 } from "../src/lib/demo-workspace.ts";
@@ -200,6 +201,34 @@ test("saveBatchToHistory assigns id/savedAt, prepends newest, and caps at last 8
     new Set(store.savedBatches.map((b) => b.id)).size,
     MAX_SAVED_BATCHES,
   );
+});
+
+test("updateSavedBatch updates in place without duplicating or reordering", () => {
+  saveBatchToHistory(makeBatch("services", { id: "first", offer: "First" }));
+  saveBatchToHistory(makeBatch("saas", { id: "second", offer: "Second" }));
+  const before = loadDemoWorkspace().savedBatches;
+  assert.equal(before[0].id, "second");
+  const updated = updateSavedBatch({
+    ...before[0],
+    offer: "Second re-angled",
+    angle: "cost",
+  });
+  assert.equal(updated.savedBatches.length, 2);
+  assert.equal(updated.savedBatches[0].id, "second");
+  assert.equal(updated.savedBatches[1].id, "first");
+  assert.equal(updated.savedBatches[0].offer, "Second re-angled");
+  assert.equal(updated.savedBatches[0].angle, "cost");
+  assert.equal(updated.savedBatches[0].savedAt, before[0].savedAt);
+  assert.equal(loadDemoWorkspace().savedBatches[0].offer, "Second re-angled");
+
+  // Unknown id falls back to saving as a new entry
+  const appended = updateSavedBatch({
+    ...before[1],
+    id: "brand-new",
+    offer: "Brand new",
+  });
+  assert.equal(appended.savedBatches.length, 3);
+  assert.equal(appended.savedBatches[0].id, "brand-new");
 });
 
 test("deleteSavedBatch removes only the targeted batch", () => {

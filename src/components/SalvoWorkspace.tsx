@@ -45,7 +45,9 @@ import {
 } from "@/lib/angle-memory";
 import { assignWeeklySlots, buildOutboundCsv, triggerCsvDownload } from "@/lib/csv";
 import {
+  loadDemoWorkspace,
   saveBatchToHistory,
+  updateSavedBatch,
   type DemoProfileId,
   type SavedWeeklyBatch,
 } from "@/lib/demo-workspace";
@@ -908,13 +910,32 @@ export function SalvoWorkspace({
         });
         rowsRef.current = restored;
         setRows(restored);
-        void synthesizeVerdict(
-          restored,
-          offer,
-          targetAngle,
-          memorySummary.verdictMemoryNote,
-          currentRunId,
-        );
+        void (async () => {
+          const finalVerdict = await synthesizeVerdict(
+            restored,
+            offer,
+            targetAngle,
+            memorySummary.verdictMemoryNote,
+            currentRunId,
+          );
+          if (runIdRef.current !== currentRunId) return;
+          if (activeBatchIdRef.current) {
+            const existing = loadDemoWorkspace().savedBatches.find(
+              (b) => b.id === activeBatchIdRef.current,
+            );
+            if (existing) {
+              const updated: SavedWeeklyBatch = {
+                ...existing,
+                angle: targetAngle,
+                rows: rowsRef.current,
+                verdict: finalVerdict,
+                angleSnapshots,
+              };
+              updateSavedBatch(updated);
+              onBatchSaved?.(updated);
+            }
+          }
+        })();
         return;
       }
 
@@ -1063,7 +1084,7 @@ export function SalvoWorkspace({
                 );
                 if (runIdRef.current !== currentRunId) return;
                 const preset = FOUNDER_PRESETS.find((p) => p.id === activePresetId);
-                onActiveBatchChange?.({
+                const updatedBatch: SavedWeeklyBatch = {
                   id: activeBatchIdRef.current ?? "active-live",
                   savedAt: new Date().toISOString(),
                   profileId,
@@ -1080,7 +1101,24 @@ export function SalvoWorkspace({
                   rows: rowsRef.current,
                   verdict: finalVerdict,
                   angleSnapshots: nextSnapshots,
-                });
+                };
+                if (activeBatchIdRef.current) {
+                  const existing = loadDemoWorkspace().savedBatches.find(
+                    (b) => b.id === activeBatchIdRef.current,
+                  );
+                  if (existing) {
+                    const merged: SavedWeeklyBatch = {
+                      ...updatedBatch,
+                      savedAt: existing.savedAt,
+                    };
+                    updateSavedBatch(merged);
+                    onBatchSaved?.(merged);
+                  } else {
+                    onActiveBatchChange?.(updatedBatch);
+                  }
+                } else {
+                  onActiveBatchChange?.(updatedBatch);
+                }
               })();
             }
           }
@@ -1437,13 +1475,43 @@ export function SalvoWorkspace({
               };
             });
 
-            void synthesizeVerdict(
-              rowsRef.current,
-              offer,
-              batchAngle,
-              memorySummary.verdictMemoryNote,
-              currentRunId,
-            );
+            void (async () => {
+              const finalVerdict = await synthesizeVerdict(
+                rowsRef.current,
+                offer,
+                batchAngle,
+                memorySummary.verdictMemoryNote,
+                currentRunId,
+              );
+              if (runIdRef.current !== currentRunId) return;
+              // Sync the recovered / re-angled row into the saved local batch history
+              if (activeBatchIdRef.current) {
+                const existing = loadDemoWorkspace().savedBatches.find(
+                  (b) => b.id === activeBatchIdRef.current,
+                );
+                if (existing) {
+                  const mergedSnapshots = { ...existing.angleSnapshots };
+                  const snap = mergedSnapshots[resolvedAngle];
+                  if (snap) {
+                    mergedSnapshots[resolvedAngle] = buildAngleSnapshot(
+                      resolvedAngle,
+                      rowsRef.current,
+                      snap.elapsedMs,
+                      snap.tokens,
+                      snap.tokensPerSec,
+                    );
+                  }
+                  const updated: SavedWeeklyBatch = {
+                    ...existing,
+                    rows: rowsRef.current,
+                    verdict: finalVerdict,
+                    angleSnapshots: mergedSnapshots,
+                  };
+                  updateSavedBatch(updated);
+                  onBatchSaved?.(updated);
+                }
+              }
+            })();
           } else if (eventName === "row_error") {
             updateRows((prev) =>
               prev.map((r) =>

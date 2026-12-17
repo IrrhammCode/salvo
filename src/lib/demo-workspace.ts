@@ -335,6 +335,22 @@ export function saveBatchToHistory(
   return writeStore(next);
 }
 
+/**
+ * Update a saved batch in place (e.g. after a whole-batch re-angle or a
+ * single-row recovery) without duplicating it or changing its position.
+ */
+export function updateSavedBatch(batch: SavedWeeklyBatch): DemoWorkspaceStore {
+  const store = loadDemoWorkspace();
+  if (!store.savedBatches.some((b) => b.id === batch.id)) {
+    return saveBatchToHistory(batch);
+  }
+  const next: DemoWorkspaceStore = {
+    ...store,
+    savedBatches: store.savedBatches.map((b) => (b.id === batch.id ? batch : b)),
+  };
+  return writeStore(next);
+}
+
 export function deleteSavedBatch(batchId: string): DemoWorkspaceStore {
   const store = loadDemoWorkspace();
   const next: DemoWorkspaceStore = {

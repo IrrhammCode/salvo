@@ -78,7 +78,8 @@
 
 ## Phase 3 · Live Fireworks E2E QA & Automated Browser Suite
 
-- [ ] **T08 — Live Fireworks Nexus E2E Verification Across Full Multi-Route Flow**
+- [x] **T08 — Live Fireworks Nexus E2E Verification Across Full Multi-Route Flow**
+  - Evidence: live `pnpm start` on port 3099 — landing CTA → `/app?preset=founder-services&autorun=1` → URL auto-stripped to `/app`, refresh no-retrigger; services batch 4.9s / 7,289 tok / 1,483 tok/s on `deepseek-v4p1-flash-1214-ultrafast`, roto-rooter + servpro Skip, 3 regional Top 3, `[[sig:N]]` 100% intact, skip followups empty, anti-bump clean, CSV/Copy marker-free; Cost & Margin re-angle 3.8s snapshot, Compare Angles + 104ms cached toggle back + saved history updated (added `updateSavedBatch`); SaaS batch 3.9s with stripe.com Skip; goettl.com HTTP-403 blocked → manual-note recovery synced verdict + saved batch. Added tail-latency hedge (`streamFireworksCompletionHedged`) fixing 7–8s straggler rows (batch ~9–19s → 3.9–4.9s). typecheck/build/test 11/11/taste PASS; 0 console errors.
   - Boot production build (`pnpm build && pnpm start`) with `.env.local` (`UV_THREADPOOL_SIZE=16`, `FIREWORKS_MODEL=nexus`) and test REAL live flows end-to-end:
     - Landing `/` → click `"Run 10 Accounts Live (~5s)"` → lands on `/app?preset=founder-services&autorun=1` → streams 10 real HVAC/plumbing sites → auto-strips `autorun=1` from URL via `router.replace` so refreshing does NOT endlessly re-trigger!
     - Verify real wall time, tokens, tok/s, `roto-rooter.com` & `servpro.com` honestly flagged as Skip, Top 3 regional operators, `[[sig:N]]` 100% highlight integrity, zero raw brackets in Copy/CSV, Day-3/Day-7 anti-bump checks, and auto-save into `localStorage` batch history.

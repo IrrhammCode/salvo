@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getFireworksApiKey, streamFireworksCompletion } from "@/lib/fireworks";
+import { getFireworksApiKey, streamFireworksCompletionHedged } from "@/lib/fireworks";
 import { buildReangleRowMessages, safeParseLlmJson } from "@/lib/prompts";
 import type { AngleId, EvidenceSignal, RowVerdict } from "@/lib/types";
 
@@ -91,11 +91,12 @@ export async function POST(req: NextRequest) {
             let lastEmitAt = 0;
             let lastTokens = 0;
 
-            for await (const evt of streamFireworksCompletion({
+            for await (const evt of streamFireworksCompletionHedged({
               messages,
               temperature: 0.35,
               maxTokens: 560,
               signal: req.signal,
+              hedgeAfterMs: 2500,
             })) {
               if (evt.type === "token") {
                 rawBuffer += evt.text;

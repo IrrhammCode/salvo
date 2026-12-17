@@ -3,7 +3,7 @@ import { crawlDomain, parseDomainList } from "@/lib/crawler";
 import {
   formatModelShortName,
   getFireworksApiKey,
-  streamFireworksCompletion,
+  streamFireworksCompletionHedged,
 } from "@/lib/fireworks";
 import { buildRowMessages, parseRowJsonOutput } from "@/lib/prompts";
 import type { AngleId, CrawlSourceType } from "@/lib/types";
@@ -140,11 +140,12 @@ export async function POST(req: NextRequest) {
             let lastEmitAt = 0;
             let lastTokens = 0;
 
-            for await (const evt of streamFireworksCompletion({
+            for await (const evt of streamFireworksCompletionHedged({
               messages,
               temperature: 0.3,
               maxTokens: 1120,
               signal: req.signal,
+              hedgeAfterMs: 2000,
             })) {
               if (evt.type === "start") {
                 if (!activeModel) {
