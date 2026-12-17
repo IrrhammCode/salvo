@@ -90,6 +90,8 @@ export interface LoadedBatchRequest {
 export interface SalvoWorkspaceProps {
   /** Embedded inside AppShell: hides the internal header/footer/how-it-works modal. */
   embedded?: boolean;
+  /** False while hidden behind another AppShell tab — disables global shortcuts like Cmd+Enter. */
+  active?: boolean;
   profileId?: DemoProfileId;
   initialOffer?: string;
   initialPersona?: string;
@@ -253,6 +255,7 @@ function ScorePill({
 
 export function SalvoWorkspace({
   embedded = false,
+  active = true,
   profileId = "services",
   initialOffer,
   initialPersona,
@@ -1473,8 +1476,9 @@ export function SalvoWorkspace({
     }
   };
 
-  // Global Cmd+Enter / Ctrl+Enter trigger
+  // Global Cmd+Enter / Ctrl+Enter trigger — only while this workspace is the visible tab
   useEffect(() => {
+    if (!active) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !telemetry.running) {
         e.preventDefault();
@@ -1483,7 +1487,7 @@ export function SalvoWorkspace({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [runBatch, telemetry.running]);
+  }, [runBatch, telemetry.running, active]);
 
   const doneRows = useMemo(() => rows.filter((r) => r.status === "done"), [rows]);
   const qualifiedRows = useMemo(

@@ -40,7 +40,8 @@
   - Clearly present both 1-click Demo Founder accounts (**Irham · Services Founder** selling HVAC/plumbing automation, **Alex · SaaS Founder** selling dev-tool GTM intelligence) with what each profile pre-loads, a clean "Back to landing" link, and an honest footnote explaining local browser storage & instant reset.
   - Support `?next=/app...` cleanly and verify switching accounts updates active badge, greeting, and default presets everywhere without losing saved batch history. Verify in Chromium (`1280×800` + `375×812`) and commit.
 
-- [ ] **T04 — SaaS Sidebar & Persistent Shell (`/app` · `AppShell.tsx`) Craft Upgrade**
+- [x] **T04 — SaaS Sidebar & Persistent Shell (`/app` · `AppShell.tsx`) Craft Upgrade**
+  - Evidence: 236px sidebar with Salvo mark→`/`, nav + live `3 Tue` Weekly badge + last-3 recent batches + Demo profile pill; top bar section title, Nexus status pill, How-it-works, Switch demo; mobile 4-tab bar 53px tall/94px wide; Esc closes modal+drawer, Cmd+Enter fires `/api/batch` only in Researcher; typecheck/build/test 10/10/taste PASS; Chromium 1440×900, 1280×800, 375×812: 0 console errors, 0 overflow.
   - Elevate the sidebar and workspace shell to Linear/Raycast standard so a small founder immediately knows where everything lives:
     - Slim, uncluttered desktop sidebar (`220px–240px`) with crisp active indicators, Salvo mark (links to `/`), active Demo Founder profile pill at bottom/top, clear navigation items: **Dashboard**, **Researcher**, **Weekly Plan** (with live subtle badge e.g. `3 Tue` when a batch is active), **Demo Profile** — plus quick list of recent saved batches (last 3) in the sidebar for 1-click jumping!
     - Mobile (`375px`): crisp, thumb-friendly compact tab bar with zero horizontal overflow or crushed labels.

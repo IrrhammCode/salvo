@@ -46,6 +46,7 @@ import {
   type DemoWorkspaceStore,
   type SavedWeeklyBatch,
 } from "@/lib/demo-workspace";
+import { assignWeeklySlots } from "@/lib/csv";
 import { FOUNDER_PRESETS } from "@/lib/presets";
 import type { BatchRowResult, FounderOutcomeStatus } from "@/lib/types";
 
@@ -88,6 +89,12 @@ function SalvoMark() {
       <Zap className="h-3.5 w-3.5 fill-accent text-accent" />
     </span>
   );
+}
+
+function batchShortLabel(batch: SavedWeeklyBatch): string {
+  if (batch.presetId === "founder-services") return "Services · HVAC";
+  if (batch.presetId === "founder-saas") return "SaaS · Dev tools";
+  return "Custom batch";
 }
 
 export function AppShell() {
@@ -318,34 +325,84 @@ export function AppShell() {
   const initialDomains = presetForProfile ? presetForProfile.domains.join("\n") : "";
 
   const weeklyBatch = activeBatch ?? profileBatches[0] ?? null;
+  const currentNav = NAV_ITEMS.find((item) => item.id === tab) ?? NAV_ITEMS[0];
+  const weeklyTueCount = useMemo(() => {
+    if (!weeklyBatch) return 0;
+    const slots = assignWeeklySlots(weeklyBatch.rows);
+    return weeklyBatch.rows.filter((r) => slots[r.id] === "today").length;
+  }, [weeklyBatch]);
+  const recentSidebarBatches = profileBatches.slice(0, 3);
+  const nexusStatus = health
+    ? health.fireworksConfigured
+      ? "ready"
+      : "key pending"
+    : healthLoading
+      ? "checking"
+      : "offline";
+  const nexusDotClass = health
+    ? health.fireworksConfigured
+      ? "bg-emerald-500"
+      : "bg-amber-500"
+    : "bg-stone-400";
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-border bg-canvas">
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link href="/" className="flex shrink-0 items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Link
+              href="/"
+              className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:hidden"
+            >
               <SalvoMark />
-              <span className="text-[15px] font-semibold tracking-tight text-ink">
+              <span className="hidden text-[15px] font-semibold tracking-tight text-ink sm:inline">
                 Salvo
               </span>
             </Link>
-            <span className="hidden text-xs text-ink-subtle xl:inline">
-              Founder-led outbound workspace
+            <span className="truncate text-[13px] font-semibold tracking-tight text-ink sm:text-sm lg:hidden">
+              {currentNav.label}
             </span>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <span className="hidden items-center gap-2 lg:flex">
+              <span className="text-sm font-semibold tracking-tight text-ink">
+                {currentNav.label}
+              </span>
+              <span className="font-mono text-[10px] text-ink-subtle">
+                / {activeProfile.name} · local demo
+              </span>
+            </span>
             <span
               title={`${activeProfile.email} · local demo session`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-accent-border bg-accent-soft px-2 py-1 font-mono text-[11px] font-medium text-accent"
+              className="hidden items-center gap-1.5 rounded-md border border-accent-border bg-accent-soft px-2 py-1 font-mono text-[11px] font-medium text-accent sm:inline-flex"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-accent" />
               <span className="max-w-[92px] truncate sm:max-w-none">
                 {activeProfile.name} · Demo
               </span>
             </span>
+            <span
+              title={`${activeProfile.name} · Demo founder`}
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-accent-border bg-accent-soft font-mono text-[10px] font-semibold text-accent sm:hidden"
+            >
+              {activeProfile.initials}
+            </span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => selectTab("profile")}
+              title={`Fireworks Nexus: ${nexusStatus}${
+                health ? ` · model ${health.defaultModel}` : ""
+              }`}
+              aria-label={`Fireworks Nexus status: ${nexusStatus}. Open Demo Profile`}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-1.5 py-1.5 font-mono text-[11px] font-medium text-ink-muted transition hover:border-ink hover:text-ink sm:px-2 sm:py-1"
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${nexusDotClass}`} />
+              <span className="hidden sm:inline">
+                Nexus<span className="hidden md:inline"> · {nexusStatus}</span>
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => setHowOpen(true)}
@@ -378,13 +435,19 @@ export function AppShell() {
               key={item.id}
               type="button"
               onClick={() => selectTab(item.id)}
-              className={`flex cursor-pointer flex-col items-center justify-center gap-0.5 border-b-2 px-1 py-2 text-[11px] font-medium transition ${
+              aria-current={active ? "page" : undefined}
+              className={`flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 border-b-2 px-1 py-2 text-[11px] font-medium transition ${
                 active
                   ? "border-accent text-ink"
                   : "border-transparent text-ink-muted hover:text-ink"
               }`}
             >
-              <Icon className={`h-4 w-4 ${active ? "text-accent" : ""}`} />
+              <span className="relative">
+                <Icon className={`h-4 w-4 ${active ? "text-accent" : ""}`} />
+                {item.id === "weekly" && weeklyTueCount > 0 && (
+                  <span className="absolute -right-1 -top-0.5 h-1.5 w-1.5 rounded-full bg-accent" />
+                )}
+              </span>
               <span className="truncate">{item.shortLabel}</span>
             </button>
           );
@@ -393,8 +456,23 @@ export function AppShell() {
 
       <div className="flex min-w-0 flex-1">
         {/* Slim persistent left sidebar (desktop) */}
-        <aside className="hidden w-56 shrink-0 flex-col border-r border-border bg-canvas lg:flex">
-          <nav aria-label="Workspace navigation" className="flex flex-col gap-0.5 p-3">
+        <aside className="hidden w-[236px] shrink-0 border-r border-border bg-canvas lg:sticky lg:top-14 lg:flex lg:h-[calc(100vh-3.5rem)] lg:flex-col lg:overflow-y-auto">
+          <div className="flex h-12 shrink-0 items-center border-b border-border/70 px-4">
+            <Link
+              href="/"
+              className="flex items-center gap-2.5 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <SalvoMark />
+              <span className="text-[15px] font-semibold tracking-tight text-ink">
+                Salvo
+              </span>
+            </Link>
+          </div>
+
+          <nav
+            aria-label="Workspace navigation"
+            className="flex shrink-0 flex-col gap-0.5 p-3"
+          >
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
@@ -403,6 +481,7 @@ export function AppShell() {
                   key={item.id}
                   type="button"
                   onClick={() => selectTab(item.id)}
+                  aria-current={active ? "page" : undefined}
                   className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition ${
                     active
                       ? "bg-ink text-canvas"
@@ -412,40 +491,104 @@ export function AppShell() {
                   <Icon
                     className={`h-4 w-4 shrink-0 ${active ? "text-accent" : ""}`}
                   />
-                  {item.label}
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {item.id === "weekly" && weeklyTueCount > 0 && (
+                    <span
+                      title={`${weeklyTueCount} Tuesday shots in the active batch`}
+                      className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums ${
+                        active
+                          ? "bg-canvas/15 text-canvas"
+                          : "border border-accent-border bg-accent-soft text-accent"
+                      }`}
+                    >
+                      {weeklyTueCount} Tue
+                    </span>
+                  )}
                 </button>
               );
             })}
           </nav>
 
-          <div className="mx-3 mt-1 border-t border-border pt-3">
-            <div className="rounded-lg border border-border bg-surface p-3">
-              <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-ink font-mono text-[10px] font-semibold text-canvas">
-                  {activeProfile.initials}
+          {/* Recent saved batches — last 3, 1-click jump */}
+          <div className="shrink-0 border-t border-border px-3 py-3">
+            <div className="flex items-center justify-between px-1.5">
+              <span className="font-mono text-[10px] font-medium uppercase tracking-wider text-ink-subtle">
+                Recent batches
+              </span>
+              {profileBatches.length > 0 && (
+                <span className="font-mono text-[10px] tabular-nums text-ink-subtle">
+                  {profileBatches.length}
                 </span>
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-ink">
-                    {activeProfile.name}
-                  </div>
-                  <div className="truncate font-mono text-[10px] text-ink-subtle">
-                    {activeProfile.email}
-                  </div>
-                </div>
-              </div>
-              <p className="mt-2 text-[11px] leading-relaxed text-ink-muted">
-                {activeProfile.focus}
-              </p>
-              <button
-                type="button"
-                onClick={() => selectTab("profile")}
-                className="mt-2 inline-flex cursor-pointer items-center gap-1 font-mono text-[10px] font-medium text-accent hover:underline"
-              >
-                Manage demo profile
-                <ArrowRight className="h-3 w-3" />
-              </button>
+              )}
             </div>
-            <p className="mt-3 px-1 font-mono text-[10px] leading-relaxed text-ink-subtle">
+            {recentSidebarBatches.length === 0 ? (
+              <p className="mt-1.5 px-1.5 text-[11px] leading-relaxed text-ink-subtle">
+                Completed runs appear here for 1-click reopening.
+              </p>
+            ) : (
+              <div className="mt-1.5 flex flex-col gap-0.5">
+                {recentSidebarBatches.map((batch) => {
+                  const worth = batch.rows.filter(
+                    (r) => r.status === "done" && r.verdict === "contact",
+                  ).length;
+                  const isCurrent = activeBatch?.id === batch.id;
+                  return (
+                    <button
+                      key={batch.id}
+                      type="button"
+                      onClick={() => handleOpenSavedBatch(batch)}
+                      title={`Open saved batch · ${batch.offer}`}
+                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-1.5 py-1.5 text-left transition ${
+                        isCurrent
+                          ? "bg-surface-subtle text-ink"
+                          : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
+                      }`}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-[11px] font-medium">
+                          {batchShortLabel(batch)}
+                        </span>
+                        <span className="block truncate font-mono text-[10px] text-ink-subtle">
+                          {formatSavedAt(batch.savedAt)}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] tabular-nums text-emerald-700">
+                        {worth} Tue
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Active demo founder profile pill */}
+          <div className="mt-auto shrink-0 border-t border-border p-3">
+            <button
+              type="button"
+              onClick={() => selectTab("profile")}
+              title={`${activeProfile.email} · manage demo profile`}
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-surface p-2.5 text-left transition hover:border-ink"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-ink font-mono text-[10px] font-semibold text-canvas">
+                {activeProfile.initials}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5">
+                  <span className="truncate text-xs font-semibold text-ink">
+                    {activeProfile.name}
+                  </span>
+                  <span className="shrink-0 rounded border border-accent-border bg-accent-soft px-1 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wide text-accent">
+                    Demo
+                  </span>
+                </span>
+                <span className="block truncate font-mono text-[10px] text-ink-subtle">
+                  {activeProfile.role}
+                </span>
+              </span>
+              <ArrowRight className="h-3 w-3 shrink-0 text-ink-subtle" />
+            </button>
+            <p className="mt-2 px-1 font-mono text-[10px] leading-relaxed text-ink-subtle">
               Local-only demo · no database · drafts end at export.
             </p>
           </div>
@@ -758,6 +901,7 @@ export function AppShell() {
             <SalvoWorkspace
               key={`${activeProfile.id}-${workspaceNonce}`}
               embedded
+              active={tab === "researcher"}
               profileId={activeProfile.id}
               initialOffer={profileDefaults.offer}
               initialPersona={profileDefaults.targetPersona}

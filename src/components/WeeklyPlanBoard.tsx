@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Ban,
   CalendarDays,
@@ -100,6 +100,16 @@ export function WeeklyPlanBoard({
     () => rows.find((r) => r.id === selectedRowId) ?? null,
     [rows, selectedRowId],
   );
+
+  // Esc closes the Account Inspector drawer
+  useEffect(() => {
+    if (!selectedRowId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedRowId(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedRowId]);
 
   const copyText = async (key: string, text: string) => {
     if (!text) return;
