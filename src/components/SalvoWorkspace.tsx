@@ -855,9 +855,12 @@ export function SalvoWorkspace({
           }
         }
 
+        if (runIdRef.current !== thisRunId) return;
         stopTimer();
         setTelemetry((prev) => ({ ...prev, running: false }));
       } catch (err) {
+        // A newer run or Stop already took over — never clobber its state.
+        if (runIdRef.current !== thisRunId) return;
         stopTimer();
         setTelemetry((prev) => ({ ...prev, running: false }));
         if ((err as Error).name === "AbortError") return;
@@ -1130,9 +1133,12 @@ export function SalvoWorkspace({
           );
         }
       } finally {
-        stopReangleTimer();
-        setBatchReangling(false);
-        setReangleTargetAngle(null);
+        // Only clear re-angle UI state if this run is still the active one
+        if (runIdRef.current === currentRunId) {
+          stopReangleTimer();
+          setBatchReangling(false);
+          setReangleTargetAngle(null);
+        }
       }
     },
     [
@@ -1162,8 +1168,23 @@ export function SalvoWorkspace({
     verdictAbortRef.current?.abort();
     stopTimer();
     stopReangleTimer();
+    // Never leave rows stuck on "Crawling…" / "Streaming…" spinners after a stop
+    const stoppedRows = rowsRef.current.map((row) =>
+      row.status === "queued" || row.status === "crawling" || row.status === "streaming"
+        ? {
+            ...row,
+            status: "error" as const,
+            errorMessage:
+              "Run stopped before this account finished. Open the row to retry live crawl or draft from a note.",
+          }
+        : row,
+    );
+    rowsRef.current = stoppedRows;
+    setRows(stoppedRows);
+    setReanglingRowId(null);
     setTelemetry((prev) => ({ ...prev, running: false }));
     setBatchReangling(false);
+    setReangleTargetAngle(null);
     setVerdictLoading(false);
   };
 
@@ -1540,7 +1561,7 @@ export function SalvoWorkspace({
         ),
       );
     } finally {
-      setReanglingRowId(null);
+      if (runIdRef.current === currentRunId) setReanglingRowId(null);
     }
   };
 
@@ -2009,6 +2030,14 @@ export function SalvoWorkspace({
                   This Week&apos;s 10 Accounts
                 </label>
                 <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
+                  {domainMeta.invalidCount > 0 && (
+                    <span
+                      title="Private hosts, raw IPs, unsafe schemes, and malformed domains are skipped by the SSRF guard."
+                      className="text-ink-subtle"
+                    >
+                      {domainMeta.invalidCount} invalid skipped
+                    </span>
+                  )}
                   {domainMeta.overflowCount > 0 && (
                     <span className="text-amber-700">
                       +{domainMeta.overflowCount} trimmed (max 10)

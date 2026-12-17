@@ -402,6 +402,7 @@ async function main() {
         makeRow(6, "dub.co", "Dub", "contact", 81),
         makeRow(7, "trigger.dev", "Trigger.dev", "contact", 78),
         makeRow(8, "stripe.com", "Stripe", "skip", 15),
+        makeRow(9, "formula.example.com", '=HYPERLINK("http://evil")', "contact", 70),
       ],
       verdict: null,
       angleSnapshots: {},
@@ -766,6 +767,131 @@ async function main() {
       assertEq(cleared.memoryKey, null, "angle memory storage cleared");
       assert(cleared.notice, "clear confirmation notice missing");
       assert(cleared.badge, "workspace reset to default Irham profile");
+    });
+
+    // ===== 6b. Corrupted storage self-heal (regression) =====
+    await test("corrupted / malformed localStorage self-heals cleanly across all /app tabs", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await goto("/", 600);
+      await evalJs(`localStorage.setItem("salvo_demo_workspace_v1", '{"version":1,"savedBatches":[{"id":"x"'); localStorage.setItem("salvo_angle_memory_v1", '{"outcomes":{"a.com":{"status":"contacted"');`);
+      await goto("/app");
+      const truncated = await evalJs(`({
+        welcome: document.body.innerText.includes("Welcome back, Irham"),
+        guide: document.body.innerText.includes("Your first 10 accounts"),
+      })`);
+      assert(truncated.welcome && truncated.guide, "truncated storage did not fall back to empty dashboard");
+
+      await evalJs(`localStorage.setItem("salvo_demo_workspace_v1", JSON.stringify({ version: 1, activeProfileId: "services", savedBatches: [{ id: "b", savedAt: "2026-12-17T00:00:00.000Z", rows: [null, "x", { domain: "ok.com" }], verdict: { contactFirst: "nope" }, angleSnapshots: { default: { rowDrafts: "no" } } }] })); localStorage.setItem("salvo_angle_memory_v1", JSON.stringify({ runsCount: "x", outcomes: { "ok.com": null, "good.com": { domain: "good.com", status: "replied", angle: "nope" } } }));`);
+      await goto("/app");
+      assert(await evalJs(`document.body.innerText.includes("Welcome back, Irham") && document.body.innerText.includes("BATCHES RUN")`), "malformed storage crashed dashboard");
+      for (const tab of ["weekly", "profile", "researcher", "dashboard"]) {
+        await openTab(tab);
+        const ok = await evalJs(`document.body.innerText.length > 80`);
+        assert(ok, `malformed storage crashed /app#${tab}`);
+      }
+    });
+
+    // ===== 6c. Messy domain input UI counts (regression) =====
+    await test("messy 14-line domain paste reports invalid/overflow counts and drops private hosts", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await clearStorage();
+      await goto("/app?preset=founder-services&autorun=0");
+      await waitFor(`!!document.querySelector("#domains-input")`, 8000, "domains input");
+      const messy = [
+        "https://www.LINEAR.app/pricing/",
+        "linear.app",
+        "http://localhost:3000",
+        "127.0.0.1",
+        "8.8.8.8",
+        "javascript:alert(1)",
+        "does-not-exist-salvo-9999.xyz",
+        "goettl.com",
+        "applewoodfixit.com",
+        "christophersplumbing.com",
+        "cooperclimatecontrol.com",
+        "azperfectcomfort.com",
+        "teamaustin.com",
+        "abacusplumbing.net",
+      ].join("\n");
+      await setInput("#domains-input", messy);
+      await sleep(350);
+      const meta = await evalJs(`(() => {
+        const label = document.querySelector('label[for="domains-input"]').parentElement.innerText;
+        return { text: label, btn: document.body.innerText.includes("Research These 9") };
+      })()`);
+      assert(meta.text.includes("4 invalid skipped"), `invalid count missing: ${meta.text}`);
+      assert(meta.text.includes("9 / 10"), `valid count wrong: ${meta.text}`);
+      assert(meta.btn, "run button count label not updated to 9");
+    });
+
+    // ===== 6d. Older saved batch reopen + CSV export integrity (regression) =====
+    await test("older saved batch reopens from Dashboard; Export CSV has required columns, no markers, formula escaping", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await seedWorkspace();
+      // Add an older services batch (same profile so both appear in the Dashboard table)
+      const olderServices = {
+        ...FIXTURE_BATCHES[0],
+        id: "e2e-batch-older",
+        savedAt: "2026-12-14T10:00:00.000Z",
+        offer: "Older services offer: website rebuild + missed-call text-back.",
+        rows: [
+          ...FIXTURE_BATCHES[0].rows.slice(0, 3),
+          makeRow(9, "formula.example.com", '=HYPERLINK("http://evil")', "contact", 70),
+          FIXTURE_BATCHES[0].rows[4],
+        ],
+      };
+      await evalJs(`(() => {
+        const store = JSON.parse(localStorage.getItem("salvo_demo_workspace_v1"));
+        store.savedBatches = [store.savedBatches[0], ${JSON.stringify(olderServices)}];
+        localStorage.setItem("salvo_demo_workspace_v1", JSON.stringify(store));
+      })()`);
+      await goto("/app");
+      const clicked = await evalJs(`(() => {
+        const rows = Array.from(document.querySelectorAll("table tbody tr"));
+        const older = rows[rows.length - 1];
+        if (!older) return false;
+        const btn = Array.from(older.querySelectorAll("button")).find(b => b.title === "Open in Researcher");
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`);
+      assert(clicked, "could not open older saved batch from Dashboard table");
+      await waitFor(`document.body.innerText.includes("Re-angle all")`, 10000, "older batch loaded in Researcher");
+      await sleep(400);
+      assert(
+        await evalJs(`document.body.innerText.includes("Older services offer")`),
+        "older batch offer not loaded",
+      );
+
+      await evalJs(`(() => {
+        window.__blob = null; window.__dl = null;
+        URL.createObjectURL = (blob) => { window.__blob = blob; return "blob:test"; };
+        URL.revokeObjectURL = () => {};
+        HTMLAnchorElement.prototype.click = function () { window.__dl = { download: this.download }; };
+      })()`);
+      await clickText("button", "Export CSV");
+      await sleep(350);
+      const csv = await evalJs(`(async () => {
+        const text = window.__blob ? await window.__blob.text() : "";
+        const lines = text.split("\\r\\n");
+        const headers = lines[0].split(",");
+        return {
+          downloaded: window.__dl?.download ?? null,
+          headers,
+          lines: lines.length,
+          excludesSkip: !text.includes("roto-rooter.com"),
+          noMarkers: !text.includes("[[sig:") && !text.includes("[[/sig]]"),
+          formulaEscaped: text.includes("'=HYPERLINK"),
+        };
+      })()`);
+      assert(csv.downloaded && csv.downloaded.endsWith(".csv"), "CSV download did not trigger");
+      for (const h of ["weekly_slot", "email_body", "followup_day3", "followup_day7", "linkedin_dm"]) {
+        assert(csv.headers.includes(h), `CSV missing column ${h}`);
+      }
+      assert(csv.excludesSkip, "No Skips export must exclude roto-rooter.com");
+      assert(csv.noMarkers, "CSV leaked [[sig:N]] markers");
+      assert(csv.formulaEscaped, "CSV did not escape formula injection");
+      assertEq(csv.lines, 5, "CSV line count (header + 4 qualified rows)");
     });
 
     // ===== 7. Keyboard: Esc closes How-it-works modal =====

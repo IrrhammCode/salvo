@@ -8,9 +8,9 @@ import {
   type ExplainableScore,
   type RowVerdict,
   type ScoreComponent,
-} from "./types";
+} from "./types.ts";
 import type { ChatMessage } from "./fireworks";
-import { stripSignalMarkers } from "./evidence-markup";
+import { stripSignalMarkers } from "./evidence-markup.ts";
 
 export interface RowGenerationInput {
   domain: string;

@@ -49,6 +49,38 @@ Re-verified after fixes: fresh `.qa-screenshots/t10-*` captures at 1280×800 and
 
 ---
 
-## Pass #2 — Edge Cases & State Resilience (T11)
+## Pass #2 — Edge Cases, Race Conditions & State Resilience (T11)
 
-_Pending._
+### High
+
+- **H3 — `Stop` left rows stuck on "Crawling live site" / "Streaming · tok" spinners forever.**
+  - `handleStop` aborted the fetch but never moved non-terminal rows out of `queued` / `crawling` / `streaming`, so the matrix looked frozen after stopping.
+  - **Resolution (fixed):** `handleStop` now marks every non-terminal row as `error` with *"Run stopped before this account finished. Open the row to retry live crawl or draft from a note."* (and clears row-reangle / re-angle state). Verified live: Stop mid-run → no `LIVE`, no spinners, stopped message visible, 0 batches saved.
+
+- **H4 — Stale aborted runs could clobber a newer run's telemetry, timer, and re-angle state.**
+  - After `Stop` or a rapid preset switch, the old `runBatch` catch/finally called `stopTimer()` and `setTelemetry(running: false)` unconditionally, and the old re-angle/row `finally` cleared `batchReangling` / `reanglingRowId` even if a newer run owned them.
+  - **Resolution (fixed):** Guarded every cleanup path with `runIdRef.current === thisRunId` (runBatch end/catch, re-angle finally, single-row finally). Verified live: Stop → immediately launch SaaS preset → exactly 1 saved batch (`founder-saas`, 10 rows), no stuck spinners, verdict rendered, 0 console errors; tab switch mid-run (Researcher → Dashboard → Researcher) completes cleanly.
+
+### Medium
+
+- **M5 — Corrupted `localStorage` sub-structures could crash the UI even when JSON parsed.**
+  - `loadDemoWorkspace` only checked that `rows` was an array; malformed rows (`null`, strings, missing `signals`), a verdict with non-array `contactFirst`, or a snapshot with non-object `rowDrafts` would throw in `VerdictPanel` / re-angle restore. `loadAngleMemory` accepted `null` / invalid-status entries that broke `summarizeAngleMemory`.
+  - **Resolution (fixed):** Added `sanitizeRow`, `sanitizeVerdict`, `sanitizeAngleSnapshots` in `demo-workspace.ts` and `sanitizeOutcome` in `angle-memory.ts` (invalid entries dropped, fields coerced, ICP score clamped 0–100). Verified in Chromium: truncated JSON and malformed nested objects both self-heal to a working empty/partial workspace across all 4 tabs with 0 console errors.
+
+- **M6 — Messy domain paste silently dropped invalid inputs with no count.**
+  - Pasting 14 mixed lines (duplicates, `http://localhost:3000`, `127.0.0.1`, `8.8.8.8`, `javascript:alert(1)`, mixed-case URL) only showed `9 / 10` and overflow count; the 4 SSRF-blocked tokens vanished silently.
+  - **Resolution (fixed):** Added a muted `N invalid skipped` counter beside the domain count with an SSRF-guard tooltip. Verified live: UI shows `4 invalid skipped · 9 / 10`, run button reads `Research These 9`; live batch contains 9 normalized domains (zero localhost/private-IP/JS-scheme leakage), dead domain + `goettl.com` isolated as blocked rows while other rows completed normally.
+
+### Low (noted, accepted as-is)
+
+- **L6 — Re-angle Compare Angles strip requires ≥2 cached angle snapshots.** A hand-seeded batch with no baseline snapshot shows only 1 tested angle after re-angle (real batches always save the baseline snapshot, so the strip appears as designed).
+- **L7 — Older-batch re-angle + CSV export verified live:** older batch reopened from Dashboard table, re-angled in ~1.5–2.1s, updated in place (same id, order preserved, `default` + `cost` snapshots), and exported CSV includes `weekly_slot`, `email_body`, `followup_day3`, `followup_day7`, `linkedin_dm`, excludes Skips, contains zero `[[sig:N]]`, and escapes `=HYPERLINK`/`=SUM` formulas with a leading `'`.
+
+### Regression tests added
+
+- `tests/angle-memory.test.ts` — truncated/malformed storage self-heal, outcome sanitization, replied-as-contacted summary, clear.
+- `tests/domains-csv.test.ts` — SSRF guard (localhost, private IPs, raw IPs, unsafe schemes), messy 14-line parsing meta, CSV required columns, marker stripping, formula escaping, weekly slot assignment.
+- `tests/demo-workspace.test.ts` — malformed rows / verdict / angle snapshots sanitized; `updateSavedBatch` in-place update.
+- `tests/e2e-ui.mjs` — corrupted/malformed localStorage self-heal across all tabs; messy 14-line paste UI counts; older saved-batch reopen + CSV export integrity (columns, no markers, formula escaping, No Skips).
+
+Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e` (14/14), taste grep gate PASS, live T11 Chromium run 0 console errors.

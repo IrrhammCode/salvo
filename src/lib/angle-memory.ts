@@ -1,4 +1,4 @@
-import { getAngleOption } from "./prompts";
+import { getAngleOption } from "./prompts.ts";
 import type { AngleId, FounderOutcomeStatus } from "./types";
 
 const STORAGE_KEY = "salvo_angle_memory_v1";
@@ -38,19 +38,67 @@ const EMPTY_STORE: AngleMemoryStore = {
   runsCount: 0,
 };
 
+const VALID_ANGLES = new Set<AngleId>([
+  "default",
+  "cost",
+  "speed",
+  "trust",
+  "missed-demand",
+]);
+
+function sanitizeOutcome(raw: unknown): OutcomeEntry | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  const domain = typeof rec.domain === "string" ? rec.domain.trim().toLowerCase() : "";
+  if (!domain) return null;
+  if (rec.status !== "contacted" && rec.status !== "replied") return null;
+  const angle =
+    typeof rec.angle === "string" && VALID_ANGLES.has(rec.angle as AngleId)
+      ? (rec.angle as AngleId)
+      : "default";
+  return {
+    domain,
+    companyName:
+      typeof rec.companyName === "string" && rec.companyName.trim()
+        ? rec.companyName.trim()
+        : domain,
+    angle,
+    status: rec.status,
+    updatedAt:
+      typeof rec.updatedAt === "string" && rec.updatedAt
+        ? rec.updatedAt
+        : new Date(0).toISOString(),
+  };
+}
+
 export function loadAngleMemory(): AngleMemoryStore {
   if (typeof window === "undefined") return EMPTY_STORE;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return EMPTY_STORE;
-    const parsed = JSON.parse(raw) as Partial<AngleMemoryStore>;
-    return {
-      outcomes:
-        parsed.outcomes && typeof parsed.outcomes === "object"
-          ? parsed.outcomes
-          : {},
-      runsCount: typeof parsed.runsCount === "number" ? parsed.runsCount : 0,
-    };
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return EMPTY_STORE;
+    }
+    const record = parsed as Record<string, unknown>;
+    const outcomes: Record<string, OutcomeEntry> = {};
+    if (
+      record.outcomes &&
+      typeof record.outcomes === "object" &&
+      !Array.isArray(record.outcomes)
+    ) {
+      for (const entry of Object.values(record.outcomes as Record<string, unknown>)) {
+        const clean = sanitizeOutcome(entry);
+        if (clean) outcomes[clean.domain] = clean;
+      }
+    }
+    const runsCount =
+      typeof record.runsCount === "number" &&
+      Number.isFinite(record.runsCount) &&
+      record.runsCount > 0
+        ? Math.floor(record.runsCount)
+        : 0;
+    return { outcomes, runsCount };
   } catch {
     return EMPTY_STORE;
   }

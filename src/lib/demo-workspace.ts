@@ -184,6 +184,211 @@ function sanitizeDefaults(
   return { offer, targetPersona };
 }
 
+const VALID_ROW_STATUSES = new Set([
+  "queued",
+  "crawling",
+  "streaming",
+  "done",
+  "blocked",
+  "error",
+]);
+const VALID_VERDICTS = new Set(["contact", "consider", "skip"]);
+const VALID_ANGLES = new Set(["default", "cost", "speed", "trust", "missed-demand"]);
+const VALID_SOURCES = new Set([
+  "homepage",
+  "pricing",
+  "careers",
+  "blog",
+  "services",
+  "about",
+  "manual",
+]);
+
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function asNumber(value: unknown, fallback = 0): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+/** Coerce a persisted row into a safe BatchRowResult so corrupt storage never crashes the UI. */
+function sanitizeRow(raw: unknown, index: number): BatchRowResult | null {
+  if (!isRecord(raw)) return null;
+  const domain = asString(raw.domain).trim();
+  if (!domain) return null;
+  const id = asString(raw.id).trim() || `row-${index}-${domain}`;
+  const signals = Array.isArray(raw.signals)
+    ? raw.signals
+        .map((sig, sigIndex) => {
+          if (!isRecord(sig)) return null;
+          return {
+            id: asNumber(sig.id, sigIndex + 1),
+            source: VALID_SOURCES.has(asString(sig.source))
+              ? (asString(sig.source) as BatchRowResult["signals"][number]["source"])
+              : "homepage",
+            quote: asString(sig.quote),
+            whyItMatters: asString(sig.whyItMatters),
+          };
+        })
+        .filter((s): s is BatchRowResult["signals"][number] => Boolean(s))
+    : [];
+  const crawledPages = Array.isArray(raw.crawledPages)
+    ? raw.crawledPages
+        .map((page) => {
+          if (!isRecord(page)) return null;
+          const url = asString(page.url);
+          if (!url) return null;
+          return {
+            url,
+            source: VALID_SOURCES.has(asString(page.source))
+              ? (asString(page.source) as BatchRowResult["crawledPages"][number]["source"])
+              : "homepage",
+            title: asString(page.title),
+            excerpt: asString(page.excerpt),
+            charCount: asNumber(page.charCount, asString(page.excerpt).length),
+          };
+        })
+        .filter((p): p is BatchRowResult["crawledPages"][number] => Boolean(p))
+    : [];
+  const status = VALID_ROW_STATUSES.has(asString(raw.status))
+    ? (asString(raw.status) as BatchRowResult["status"])
+    : "error";
+  const verdict = VALID_VERDICTS.has(asString(raw.verdict))
+    ? (asString(raw.verdict) as BatchRowResult["verdict"])
+    : "consider";
+  const angle = VALID_ANGLES.has(asString(raw.angle))
+    ? (asString(raw.angle) as BatchRowResult["angle"])
+    : "default";
+  const crawlStatus =
+    raw.crawlStatus === "ok" ||
+    raw.crawlStatus === "blocked" ||
+    raw.crawlStatus === "error" ||
+    raw.crawlStatus === "manual" ||
+    raw.crawlStatus === "pending"
+      ? (raw.crawlStatus as BatchRowResult["crawlStatus"])
+      : status === "done"
+        ? "ok"
+        : status === "blocked"
+          ? "blocked"
+          : "pending";
+
+  return {
+    id,
+    domain,
+    companyName: asString(raw.companyName, domain),
+    status,
+    verdict,
+    verdictReason: asString(raw.verdictReason),
+    ...(typeof raw.disqualifyingSignal === "string"
+      ? { disqualifyingSignal: raw.disqualifyingSignal }
+      : {}),
+    icpScore: Math.max(0, Math.min(100, asNumber(raw.icpScore))),
+    ...(isRecord(raw.scoreBreakdown)
+      ? { scoreBreakdown: raw.scoreBreakdown as unknown as BatchRowResult["scoreBreakdown"] }
+      : {}),
+    signals,
+    emailSubject: asString(raw.emailSubject),
+    emailBody: asString(raw.emailBody),
+    followupDay3: asString(raw.followupDay3),
+    followupDay7: asString(raw.followupDay7),
+    linkedinDm: asString(raw.linkedinDm),
+    ...(typeof raw.hookSummary === "string" ? { hookSummary: raw.hookSummary } : {}),
+    angle,
+    crawledPages,
+    ...(typeof raw.crawledContextText === "string"
+      ? { crawledContextText: raw.crawledContextText }
+      : {}),
+    crawlStatus,
+    ...(typeof raw.crawlErrorReason === "string"
+      ? { crawlErrorReason: raw.crawlErrorReason }
+      : {}),
+    crawlMs: asNumber(raw.crawlMs),
+    inferenceMs: asNumber(raw.inferenceMs),
+    ttftMs: asNumber(raw.ttftMs),
+    completionTokens: asNumber(raw.completionTokens),
+    tokensPerSec: asNumber(raw.tokensPerSec),
+    ...(typeof raw.errorMessage === "string" ? { errorMessage: raw.errorMessage } : {}),
+  };
+}
+
+function sanitizeVerdict(raw: unknown): BatchVerdict | null {
+  if (!isRecord(raw)) return null;
+  if (!Array.isArray(raw.contactFirst) || !Array.isArray(raw.skipList)) return null;
+  const contactFirst = raw.contactFirst
+    .filter((p): p is Record<string, unknown> => isRecord(p))
+    .map((p) => ({
+      domain: asString(p.domain),
+      companyName: asString(p.companyName, asString(p.domain)),
+      icpScore: asNumber(p.icpScore),
+      reason: asString(p.reason),
+    }))
+    .filter((p) => Boolean(p.domain));
+  const skipList = raw.skipList
+    .filter((p): p is Record<string, unknown> => isRecord(p))
+    .map((p) => ({
+      domain: asString(p.domain),
+      companyName: asString(p.companyName, asString(p.domain)),
+      disqualifyingSignal: asString(p.disqualifyingSignal),
+    }))
+    .filter((p) => Boolean(p.domain));
+  return {
+    angle: VALID_ANGLES.has(asString(raw.angle))
+      ? (asString(raw.angle) as BatchVerdict["angle"])
+      : "default",
+    patternAcrossBatch: asString(raw.patternAcrossBatch),
+    recommendedAngleNote: asString(raw.recommendedAngleNote),
+    contactFirst,
+    skipList,
+    elapsedMs: asNumber(raw.elapsedMs),
+    tokens: asNumber(raw.tokens),
+    source: raw.source === "fireworks" ? "fireworks" : "fallback",
+  };
+}
+
+function sanitizeAngleSnapshots(
+  raw: unknown,
+): Partial<Record<AngleId, AngleRunSnapshot>> {
+  if (!isRecord(raw)) return {};
+  const result: Partial<Record<AngleId, AngleRunSnapshot>> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!VALID_ANGLES.has(key) || !isRecord(value) || !isRecord(value.rowDrafts)) {
+      continue;
+    }
+    const rowDrafts: AngleRunSnapshot["rowDrafts"] = {};
+    for (const [rowId, draft] of Object.entries(value.rowDrafts)) {
+      if (!isRecord(draft)) continue;
+      rowDrafts[rowId] = {
+        emailSubject: asString(draft.emailSubject),
+        emailBody: asString(draft.emailBody),
+        followupDay3: asString(draft.followupDay3),
+        followupDay7: asString(draft.followupDay7),
+        linkedinDm: asString(draft.linkedinDm),
+        hookSummary: asString(draft.hookSummary),
+        inferenceMs: asNumber(draft.inferenceMs),
+        completionTokens: asNumber(draft.completionTokens),
+        tokensPerSec: asNumber(draft.tokensPerSec),
+      };
+    }
+    result[key as AngleId] = {
+      angle: key as AngleId,
+      label: asString(value.label, key),
+      elapsedMs: asNumber(value.elapsedMs),
+      tokens: asNumber(value.tokens),
+      tokensPerSec: asNumber(value.tokensPerSec),
+      groundedRowsCount: asNumber(value.groundedRowsCount),
+      totalRowsCount: asNumber(value.totalRowsCount),
+      avgSpecificity: asNumber(value.avgSpecificity),
+      strongestDomain: asString(value.strongestDomain),
+      strongestCompany: asString(value.strongestCompany),
+      strongestHook: asString(value.strongestHook),
+      whyAngleWorks: asString(value.whyAngleWorks),
+      rowDrafts,
+    };
+  }
+  return result;
+}
+
 function sanitizeBatch(raw: unknown): SavedWeeklyBatch | null {
   if (!isRecord(raw)) return null;
   if (typeof raw.id !== "string" || !raw.id) return null;
@@ -209,11 +414,11 @@ function sanitizeBatch(raw: unknown): SavedWeeklyBatch | null {
     aggregateTokensPerSec:
       typeof raw.aggregateTokensPerSec === "number" ? raw.aggregateTokensPerSec : 0,
     model: typeof raw.model === "string" ? raw.model : null,
-    rows: raw.rows as BatchRowResult[],
-    verdict: isRecord(raw.verdict) ? (raw.verdict as unknown as BatchVerdict) : null,
-    angleSnapshots: isRecord(raw.angleSnapshots)
-      ? (raw.angleSnapshots as Partial<Record<AngleId, AngleRunSnapshot>>)
-      : {},
+    rows: raw.rows
+      .map((row, index) => sanitizeRow(row, index))
+      .filter((row): row is BatchRowResult => Boolean(row)),
+    verdict: sanitizeVerdict(raw.verdict),
+    angleSnapshots: sanitizeAngleSnapshots(raw.angleSnapshots),
   };
 }
 

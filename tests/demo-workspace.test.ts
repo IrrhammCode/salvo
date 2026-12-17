@@ -254,6 +254,62 @@ test("resetDemoWorkspace removes the storage key and returns defaults", () => {
   assert.deepEqual(store, createDefaultDemoWorkspace());
 });
 
+test("malformed rows, verdict, and angle snapshots are sanitized instead of crashing", () => {
+  storage.setItem(
+    DEMO_WORKSPACE_STORAGE_KEY,
+    JSON.stringify({
+      version: 1,
+      activeProfileId: "services",
+      savedBatches: [
+        {
+          id: "messy-batch",
+          savedAt: "2026-12-17T00:00:00.000Z",
+          profileId: "services",
+          rows: [
+            null,
+            "garbage",
+            { id: "no-domain" },
+            { domain: "ok.com", status: "bogus", verdict: "nope", signals: "bad" },
+            {
+              domain: "full.com",
+              status: "done",
+              verdict: "contact",
+              icpScore: 999,
+              signals: [null, { source: "pricing", quote: "Q", whyItMatters: "W" }],
+              crawledPages: [{ url: "https://full.com", source: "homepage", title: "T", excerpt: "E" }],
+            },
+          ],
+          verdict: { contactFirst: "not-an-array", skipList: [] },
+          angleSnapshots: {
+            default: { rowDrafts: "not-a-record" },
+            cost: { label: "Cost & Margin", rowDrafts: { r1: null, r2: { emailSubject: "S" } } },
+            bogus: { rowDrafts: {} },
+          },
+        },
+      ],
+    }),
+  );
+  const store = loadDemoWorkspace();
+  assert.equal(store.savedBatches.length, 1);
+  const batch = store.savedBatches[0];
+  assert.equal(batch.rows.length, 2);
+  const minimal = batch.rows[0];
+  assert.equal(minimal.domain, "ok.com");
+  assert.equal(minimal.status, "error");
+  assert.equal(minimal.verdict, "consider");
+  assert.deepEqual(minimal.signals, []);
+  assert.equal(minimal.emailBody, "");
+  const full = batch.rows[1];
+  assert.equal(full.icpScore, 100);
+  assert.equal(full.signals.length, 1);
+  assert.equal(full.signals[0].source, "pricing");
+  assert.equal(full.crawledPages.length, 1);
+  assert.equal(batch.verdict, null);
+  assert.deepEqual(Object.keys(batch.angleSnapshots), ["cost"]);
+  assert.equal(batch.angleSnapshots.cost?.rowDrafts.r2?.emailSubject, "S");
+  assert.equal(batch.angleSnapshots.cost?.rowDrafts.r1, undefined);
+});
+
 test("corrupt or malformed storage falls back cleanly", () => {
   storage.setItem(DEMO_WORKSPACE_STORAGE_KEY, "{not valid json");
   assert.deepEqual(loadDemoWorkspace(), createDefaultDemoWorkspace());

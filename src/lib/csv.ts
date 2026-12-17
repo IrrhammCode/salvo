@@ -1,4 +1,4 @@
-import { stripSignalMarkers } from "./evidence-markup";
+import { stripSignalMarkers } from "./evidence-markup.ts";
 import type { BatchRowResult, WeeklySlot } from "./types";
 
 export function assignWeeklySlots(rows: BatchRowResult[]): Record<string, WeeklySlot> {
