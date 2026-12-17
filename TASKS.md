@@ -120,7 +120,8 @@
 
 ## Phase 5 · Final Launch-Readiness Sign-Off
 
-- [ ] **T12 — Final Verification Gate, Docs Alignment & Demo Script Refresh**
+- [x] **T12 — Final Verification Gate, Docs Alignment & Demo Script Refresh**
+  - Evidence: aligned `AGENTS.md`, `README.md`, `docs/product-spec.md`, `docs/taste-and-design.md`, `docs/architecture.md`, `docs/nexus-qa-and-demo.md` with the full multi-route product, hedged streaming, sanitizers, `updateSavedBatch`, `pnpm test:e2e`, verified local Bandung timings (labeled; Vercel US-East re-measure noted), and refreshed multi-route 90s demo script; `/`, `/login`, `/app`, `/icon`, `/opengraph-image`, `/api/health` all HTTP 200; full gate PASS: typecheck + build, `pnpm test` 21/21, `pnpm test:e2e` 14/14, taste grep PASS; `QA_FINDINGS.md` has 0 open High/Medium; git clean, no `.env.local` tracked.
   - Verify `AGENTS.md`, `README.md`, `docs/product-spec.md`, `docs/taste-and-design.md`, `docs/architecture.md`, and `docs/nexus-qa-and-demo.md` accurately reflect the complete multi-route product (`/`, `/login`, `/app` Dashboard / Researcher / Weekly Plan / Demo Profile), updated 90-second demo script (incorporating Landing → 1-click Live Run → Verdict → Evidence Trace → 2s Re-angle → Weekly Plan → Dashboard), and fresh verified local timings (clearly labeled local Bandung; ready for final Vercel US-East numbers when user deploys).
   - Verify `src/app/icon.tsx` and `src/app/opengraph-image.tsx` render HTTP 200 cleanly.
   - Run FULL final verification gate:
@@ -135,4 +136,4 @@
 ---
 
 <!-- AUTONOMOUS LOOP SENTINEL (only change when T01-T12 are ALL [x] and all gates pass) -->
-STATUS: IN_PROGRESS
+STATUS: ALL_TASKS_VERIFIED_AND_DONE

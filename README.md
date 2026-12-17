@@ -18,7 +18,17 @@ Salvo leads with judgment instead of volume:
 - **Evidence chains** — every cold email wraps a pulled site quote in `[[sig:N]]…[[/sig]]`; click the highlighted phrase to light up the exact source card.
 - **Send-Readiness Audit** — deterministic craft checks (word count, generic openers, hype, link bloat, lazy follow-ups) instead of invented reply-rate percentages.
 
-No login, no database, no sending email. Salvo ends at drafts, a Tuesday/Thursday weekly plan, and CSV/clipboard export. Local outcome memory (`Contacted` / `Replied`) lives only in `localStorage` and is clearable in one click.
+No real auth, no database, no sending email. Salvo ends at drafts, a Tuesday/Thursday weekly plan, and CSV/clipboard export. Demo profiles, saved weekly batches, and outcome memory (`Contacted` / `Replied`) live only in `localStorage` and are clearable in one click from Demo Profile.
+
+---
+
+## Product routes
+
+| Route | What it is |
+|---|---|
+| **`/`** | Editorial landing page — hero above the fold, honest proof strip, Before/After band, static Product Anatomy previews, 1-click Judge Demo Access. |
+| **`/login`** | 1-click demo account chooser — **Irham · Services Founder** and **Alex · SaaS Founder**, with what each pre-loads, `Active now` badge, and sanitized `?next=/app...` support. Zero passwords. |
+| **`/app`** | SaaS workspace shell — 236px sidebar / mobile 4-tab bar, top bar with section title + Nexus status pill. Four tabs: **Dashboard** (empty Quick-Start vs populated KPIs, Continue banner, Local Angle Performance, Recent Batches), **Researcher** (`SalvoWorkspace` engine), **Weekly Plan** (Tuesday/Thursday/Skip board, execution progress, Copy Qualified, Export CSV, inspector drawer), **Demo Profile** (profile switch, offer defaults, live Nexus ping, inline-confirmed Clear All Local Data). |
 
 ---
 
@@ -30,16 +40,19 @@ Browser (SalvoWorkspace)
    ▼
 10-way parallel pipeline (Promise.allSettled per row)
    ├─ crawlDomain()  ·  homepage + ≤2 subpages, SSRF-guarded, 3.0s hard cap
-   └─ Fireworks Nexus SSE  ·  stream: true, include_usage, perf_metrics
+   └─ Fireworks Nexus SSE (hedged tail-latency stream)  ·  stream: true, include_usage, perf_metrics
         model: "nexus"  →  deepseek-v4p1-flash-1214-ultrafast
         reasoning_effort: "none"  →  0 hidden reasoning tokens
+        hedge: one duplicate after 2.0s if a stream stalls → first completion wins
    ▼
 parseRowJsonOutput()  →  code-summed score  →  row_done (streamed live)
    ▼
 POST /api/verdict   →  Editorial Verdict (anchored to code-summed scores)
-POST /api/reangle   →  ~2s whole-batch rewrite from cached crawl text (zero re-crawl)
-POST /api/row       →  single-row manual-note recovery / ~1s per-account re-angle
+POST /api/reangle   →  ~2–4s whole-batch rewrite from cached crawl text (zero re-crawl; saved batch updated in place)
+POST /api/row       →  single-row manual-note recovery / ~1s per-account re-angle (synced to verdict + saved batch)
 ```
+
+**Verified local timings (Bandung WIB, `pnpm start` on localhost, 2026-12-17):** Preset 1 services batch **4.3–4.9s** (7,100–7,300 tokens, ~1,480–1,650 tok/s aggregate); Preset 2 SaaS batch **3.9–5.3s**; Cost & Margin re-angle **1.5–3.8s** with zero re-crawl and **~104ms** cached toggle back; `/api/stream-test` ping **~1.0–1.1s TTFT**, **420–860 tok/s** on routed `deepseek-v4p1-flash-1214-ultrafast`. Vercel US-East numbers should be measured after deploy and substituted into the demo script.
 
 Key invariants:
 
@@ -96,7 +109,11 @@ All API routes run on the Node.js runtime with `force-dynamic`, streaming SSE (`
 
 ```bash
 pnpm typecheck && pnpm build
+pnpm test          # unit/regression tests (demo-workspace, angle-memory, domains + CSV)
+pnpm test:e2e      # repeatable headless-Chromium E2E (spawns isolated next start on :3099, self-cleans)
 grep -rnE "purple|indigo|violet|backdrop-blur|trusted by|reply rate|🤖|🔥|⚡|🚀|✅|❌" src/ || echo "Taste gate PASS"
 ```
 
-Design and product contracts live in [`AGENTS.md`](./AGENTS.md) and [`docs/`](./docs).
+> Tip: if a `next dev` server is running in this folder concurrently, rebuild (`pnpm build`) right before `pnpm test:e2e` — dev and production share `.next/`.
+
+Design and product contracts live in [`AGENTS.md`](./AGENTS.md) and [`docs/`](./docs); adversarial QA history and resolutions live in [`QA_FINDINGS.md`](./QA_FINDINGS.md).

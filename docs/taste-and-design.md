@@ -77,28 +77,28 @@ Loaded via `next/font/google` in [layout.tsx](../src/app/layout.tsx):
 #### `/` — Editorial Landing Page
 1. **Slim Header (`h-14`, sticky, solid `bg-canvas`, NO blur):** Salvo mark (ink square + vermilion Zap) · `How it works` · `Demo accounts` · `Sign in` (`/login`) · vermilion **`Open Demo App →`** (`/app`).
 2. **Hero (above the fold on 1280×800):** Mono eyebrow `Built for founder-led sales · Powered by Fireworks Nexus`; editorial headline *"You don't need 500 leads. You need the right 10 this week."*; subheadline; two CTAs — primary vermilion **`Open Demo Workspace →`** (`/app`) + secondary **`Run 10 Accounts Live (~5s) →`** (`/app?preset=founder-services&autorun=1`).
-3. **Honest Proof Strip:** 4 hairline-divided facts only — `10 live sites crawled in parallel (3s cap)` · `~5s full batch on Fireworks Nexus` · `~2s whole-batch re-angle (zero re-crawl)` · `Explainable 4-part score summed in code`. Zero invented user counts, logos, or testimonials.
+3. **Honest Proof Strip:** 4 hairline-divided facts only — `10 live sites crawled in parallel (3s cap per domain)` · `~5s full batch on Fireworks Nexus` · `~2s whole-batch re-angle (zero re-crawl)` · `Explainable 4-part score summed in code`. Zero invented user counts, logos, or testimonials; no developer jargon like "SSRF-guarded" on the founder-facing strip.
 4. **Product Anatomy (`#how`):** 3 static Swiss-editorial preview cards — (1) **The Verdict** (*Worth Your Tuesday* vs *Skip — Save Your Shot*), (2) **Click-to-Trace Evidence** (`[[sig:1]]` → `PRICING` + score equation), (3) **Weekly Plan + Day-3/Day-7 Follow-Ups**. Clearly labeled as static previews.
 5. **Judge Demo Access (`#demo`):** 2 cards to enter directly as **Irham (Services Founder)** or **Alex (SaaS Founder)** in 1 click (sets active profile in `localStorage` → `/app`).
 6. **Footer:** Quiet hairline footer with `Built with Nexus / Fireworks Ultra-fast`.
 
 #### `/login` — 1-Click Demo Account Entry
-- Centered card on alabaster canvas: Salvo mark, `"Enter Salvo Demo Workspace"`, two 1-click profile buttons (**Irham · Services Founder**, **Alex · SaaS Founder**), and the honest footnote *"Demo sessions stay locally in your browser — no signup, no database, instant reset anytime."* Zero password fields.
+- Editorial two-column layout on alabaster canvas (stacks to one column at 375px): left = eyebrow `Demo access · local only`, `"Sign in to Salvo"` headline, three concise facts, and the honest local-storage footnote box; right = `"Choose a demo founder"` card with two 1-click profile entries (**Irham · Services Founder**, **Alex · SaaS Founder**), each showing a `Pre-loads on entry` checklist, an `Active now` badge for the current local profile, and an `Enter →` pill. Header has Salvo mark + `Back to landing`. Zero password fields or fake OTP forms.
 
 #### `/app` — SaaS Dashboard Shell
-- **Top bar (`h-14`):** Salvo mark (links to `/`), active Demo Founder badge (`Irham · Demo`), `How it works` modal button, `Switch demo` link (`/login`).
-- **Sidebar (desktop, slim persistent):** `Dashboard` · `Researcher` · `Weekly Plan` · `Demo Profile`, with a small active-profile card. On mobile 375px it becomes a compact 4-item tab bar with zero horizontal overflow.
-- **Dashboard tab:** Greeting (`Welcome back, Irham`), 4 honest local KPI cards (`Batches Run`, `Accounts Judged`, `Worth Tuesday`, `Contacted / Replied`), Quick-Launch Preset cards, Recent Weekly Batches table.
-- **Researcher tab:** The full `SalvoWorkspace` engine (below).
-- **Weekly Plan tab:** Full-width 3-column **Today (Tuesday) / Thursday Wave / Skip Entirely** board + right-side Account Inspector drawer on card click.
-- **Demo Profile tab:** Profile switch, default offer/persona editor, live Nexus health, Clear All Local Data.
+- **Top bar (`h-14`):** current section title (desktop) / Salvo mark + section title (mobile), active Demo Founder badge (`Irham · Demo`; initials chip at 375px), live Fireworks Nexus status pill (dot + `Nexus · ready`, opens Demo Profile), `How it works` modal button, `Switch demo` link (`/login`).
+- **Sidebar (desktop, 236px sticky):** Salvo mark (→ `/`), `Dashboard` · `Researcher` · `Weekly Plan` (live `N Tue` badge when a batch is active) · `Demo Profile`, a `Recent batches` list of the last 3 saved runs for 1-click reopening, and the active Demo Founder pill (short role, `Demo` tag, → Demo Profile). On mobile 375px it becomes a compact 4-item tab bar (53px tall) with zero horizontal overflow.
+- **Dashboard tab:** Empty state = 3-step Founder Quick-Start guide + 2 prominent 1-click launch cards (`Launch Services Batch`, `Launch SaaS Batch`) + `Or paste your own 10 domains`; no 0/0/0/0 KPI grid. Populated = greeting, 4 honest local KPI cards, dark-ink **Continue This Week's Batch** banner, **Local Angle Performance** (only with real marks), Quick-Launch presets, Recent Weekly Batches table (Top 3 / Skips / Researcher / Weekly Plan / Delete).
+- **Researcher tab:** The full `SalvoWorkspace` engine (below). HUD `This Week's Cut` shows compact `contact / consider / skip` stat pairs; Research Compression never wraps mid-equation at ≥sm.
+- **Weekly Plan tab:** Header batch summary + **Tuesday execution progress bar** (`X of Y Tuesday shots marked contacted`) + `Copy Qualified` + `Export CSV (No Skips)`; full-width 3-column **Today (Tuesday) / Thursday Wave / Skip Entirely** board + right-side Account Inspector drawer on card click (Esc closes).
+- **Demo Profile tab:** 1-click profile switch, default offer/persona editor, **Fireworks Nexus status & speed test** (`/api/health` + `Run 1-Second Nexus Ping` via `/api/stream-test` showing routed model, TTFT, decode tok/s), and **Clear All Local Data** with inline confirmation (never a 1-click wipe).
 
 ### Researcher Workspace (Inside `/app`)
 1. **Cold State:** Founder thesis + 2 side-by-side Founder Situation Preset cards (`Preset 1 · Founder selling services`, `Preset 2 · Founder selling SaaS`).
 2. **Compact Command Bar:** 7/5 split — Left: Offer (2 rows) + Target Buyer + Starting Angle; Right: This Week's 10 Accounts (`0 / 10` counter + overflow notice); Bottom bar: 1-line anchor vs tabs/spreadsheets + Vermilion CTA. Auto-collapses to a summary bar once results are active.
 
 ### Active / Completed Run (Top-to-Bottom Visual Flow)
-1. **4-Tile Telemetry HUD:** `Elapsed` (LIVE pulse + `0.00s`) · `Tokens Streamed` (`tok/s aggregate`) · `Research Compression` (Accent-tinted: `2.5 hrs → 4.8s`) · `This Week's Cut` (`3 worth Tuesday · 3 skip`).
+1. **4-Tile Telemetry HUD:** `Elapsed` (LIVE pulse + `0.00s`) · `Tokens Streamed` (`tok/s aggregate`) · `Research Compression` (Accent-tinted: `2.5 hrs → 4.8s`, single line at ≥sm) · `This Week's Cut` (compact non-breaking pairs: `3 worth Tue · 5 skip · 2 consider`).
 2. **The Editorial Verdict Panel (Screenshot #1):**
    - Full-width dark-ink masthead (`bg-ink text-canvas`) with vermilion dot + `THE VERDICT · THIS WEEK'S 10` + angle & synthesis time (`0.6s`).
    - Conditional `Local memory` bar (only if real local marks exist).
