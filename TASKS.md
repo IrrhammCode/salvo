@@ -12,7 +12,8 @@
 
 ## Phase 1 · Baseline Stabilization
 
-- [ ] **T01 — Audit, Fix & Commit Existing Multi-Route Working Tree**
+- [x] **T01 — Audit, Fix & Commit Existing Multi-Route Working Tree**
+  - Evidence: clean tree; `pnpm typecheck && pnpm build` pass, `pnpm test` 9/9 pass, taste gate PASS; `/`, `/login`, `/app`, `/icon`, `/opengraph-image`, `/api/health` all HTTP 200 with 0 console errors in headless Chromium on `pnpm start`.
   - Inspect all current uncommitted changes (`AGENTS.md`, `docs/*`, `src/app/page.tsx`, `src/app/login/page.tsx`, `src/app/app/page.tsx`, `src/components/AppShell.tsx`, `src/components/DemoProfileLauncher.tsx`, `src/components/WeeklyPlanBoard.tsx`, `src/components/SalvoWorkspace.tsx`, `src/lib/demo-workspace.ts`, `tests/`).
   - Run `pnpm typecheck && pnpm build && pnpm test` and the anti-slop grep gate.
   - Fix any compile, hydration, SSR, or unit test failures, verify `/`, `/login`, `/app` return HTTP 200 on `pnpm start`, and commit the clean baseline on `main`.
