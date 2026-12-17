@@ -87,6 +87,7 @@ export async function POST(req: NextRequest) {
       let blockedRows = 0;
       let activeModel: string | null = null;
       let usedFallback = false;
+      let routedModelAnnounced = false;
 
       // Launch all domain pipelines in parallel; each row starts Fireworks immediately after its own crawl completes
       await Promise.allSettled(
@@ -153,6 +154,19 @@ export async function POST(req: NextRequest) {
                     model: evt.model,
                     modelShort: formatModelShortName(evt.model),
                     usedFallback: evt.usedFallback,
+                  });
+                }
+              } else if (evt.type === "model") {
+                // Routed model served by Nexus (e.g. deepseek-v4p1-flash-1214-ultrafast)
+                if (!routedModelAnnounced) {
+                  routedModelAnnounced = true;
+                  activeModel = evt.model;
+                  usedFallback = evt.usedFallback;
+                  send("batch_model", {
+                    model: evt.model,
+                    modelShort: formatModelShortName(evt.model),
+                    usedFallback: evt.usedFallback,
+                    routed: true,
                   });
                 }
               } else if (evt.type === "token") {

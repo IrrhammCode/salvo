@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "UV_THREADPOOL_SIZE=16 next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "UV_THREADPOOL_SIZE=16 next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit"
   },

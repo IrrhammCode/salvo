@@ -129,7 +129,7 @@ export function WeeklyRhythmPanel({
                           {row.companyName}
                         </span>
                       </div>
-                      <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-800">
+                      <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-emerald-800">
                         {row.icpScore}/100
                       </span>
                     </div>
@@ -201,7 +201,7 @@ export function WeeklyRhythmPanel({
                       <span className="truncate text-xs font-semibold text-ink">
                         {row.companyName}
                       </span>
-                      <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800">
+                      <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-amber-800">
                         {row.icpScore}/100
                       </span>
                     </div>
@@ -257,7 +257,7 @@ export function WeeklyRhythmPanel({
                       <span className="truncate text-xs font-semibold text-ink">
                         {row.companyName}
                       </span>
-                      <span className="shrink-0 font-mono text-[10px] text-stone-500">
+                      <span className="shrink-0 font-mono text-[10px] tabular-nums text-stone-500">
                         {row.status === "blocked" ? "Blocked" : `${row.icpScore}/100`}
                       </span>
                     </div>

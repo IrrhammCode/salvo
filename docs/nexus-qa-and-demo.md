@@ -43,12 +43,8 @@ Once you set `.env.local` (`FIREWORKS_API_KEY=fw_...`) and run `pnpm dev`, test 
 
 ### Gate 1 — Fireworks Model & Speed Proof
 - [ ] Hit `GET /api/health` → `fireworksConfigured: true`.
-- [ ] Run `POST /api/stream-test` → confirm active model (`deepseek-v4p1-flash-1017-ultrafast` or fastest active fallback on your key) and verify real TTFT (`<500ms`) and tok/s.
-- [ ] If your key hits a fallback model instead of `-ultrafast`, test available ultra-fast routers with:
-  ```bash
-  curl -s "https://api.fireworks.ai/v1/serverless/models" -H "Authorization: Bearer $FIREWORKS_API_KEY" | head -c 1000
-  ```
-  and set `FIREWORKS_MODEL` in `.env.local` + Vercel env to the fastest active Ultra-fast router ID.
+- [ ] Run `POST /api/stream-test` → confirm the **routed** model surfaced by Nexus (e.g. `deepseek-v4p1-flash-1214-ultrafast` via `model: "nexus"`) and verify real TTFT (`<500ms`), `reasoning_tokens: 0`, and tok/s.
+- [ ] **Nexus-plan keys:** `model: "nexus"` (aliases `auto`, `firerouter`) routes to the current Ultra-fast model; direct `accounts/fireworks/...` model IDs return HTTP 403. Keep `FIREWORKS_MODEL=nexus` in `.env.local` + Vercel env (the app falls back through `auto` → `firerouter` automatically and reports the real routed model to the HUD).
 
 ### Gate 2 — Preset 1 ("Founder selling services") Live Check
 - [ ] Click **Preset 1 (Founder selling services)** cold (zero typing).
@@ -98,6 +94,8 @@ npx vercel env add FIREWORKS_API_KEY production
 # 3. Deploy to production
 npx vercel --prod
 ```
+
+> **Threadpool note:** `next dev` / `next start` run with `UV_THREADPOOL_SIZE=16` so 10 parallel crawls never serialize on Node's default 4-thread DNS lookup pool (from Bandung, cold DNS lookups can take ~1s each → 3 waves > 2.6s homepage cap). On Vercel, add `UV_THREADPOOL_SIZE=16` to Production env as cheap insurance (US-East DNS is fast, so cold runs are already well inside the 3.0s cap there).
 
 After deploy, immediately smoke-test `https://<your-url>/api/health` and run one full Preset 1 + Re-angle + Weekly Plan timed under 90 seconds.
 

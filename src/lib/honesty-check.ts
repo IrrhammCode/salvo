@@ -31,6 +31,10 @@ const GENERIC_OPENERS: Array<{ pattern: RegExp; label: string }> = [
   { pattern: /\bquick question\b/i, label: '"quick question" cliché' },
 ];
 
+// Template placeholders that must never survive into a send-ready draft
+const PLACEHOLDER_PATTERN =
+  /\[\s*(?:your|my|the)?\s*(?:name|first name|company|business|website|domain)\s*\]/i;
+
 const HYPE_WORDS = [
   "revolutionary",
   "game-changer",
@@ -83,12 +87,19 @@ export function auditEmailHonesty(params: {
 
   const spamFlags: string[] = [];
 
-  // 1. Generic opener check
+  // 1. Generic opener + template placeholder check
   const matchedOpeners = GENERIC_OPENERS.filter((g) => g.pattern.test(cleanBody)).map(
     (g) => g.label,
   );
   if (matchedOpeners.length > 0) {
     spamFlags.push(`Generic opener: ${matchedOpeners[0]}`);
+  }
+  const hasPlaceholder =
+    PLACEHOLDER_PATTERN.test(cleanBody) ||
+    PLACEHOLDER_PATTERN.test(cleanDay3) ||
+    PLACEHOLDER_PATTERN.test(cleanDay7);
+  if (hasPlaceholder) {
+    spamFlags.push('Template placeholder like "[Your Name]" left in draft');
   }
 
   // 2. Hype words check
@@ -149,11 +160,13 @@ export function auditEmailHonesty(params: {
     {
       id: "opener",
       label: "Zero generic opener",
-      passed: matchedOpeners.length === 0,
+      passed: matchedOpeners.length === 0 && !hasPlaceholder,
       detail:
-        matchedOpeners.length === 0
-          ? "Opens directly on observation, no template filler"
-          : `Flagged ${matchedOpeners.join(", ")}`,
+        matchedOpeners.length > 0
+          ? `Flagged ${matchedOpeners.join(", ")}`
+          : hasPlaceholder
+            ? 'Template placeholder like "[Your Name]" left in draft — replace before sending'
+            : "Opens directly on observation, no template filler",
     },
     {
       id: "hype",

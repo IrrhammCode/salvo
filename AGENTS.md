@@ -46,7 +46,7 @@ Detailed references live in `docs/`:
 - **SSRF guard:** Domain parsing & validation MUST go through `src/lib/domains.ts` (shared by client + server) blocking private IPs, localhost, raw IP literals, and post-redirect unsafe hosts.
 - **Evidence linking:** Cold emails wrap signal references in `[[sig:N]]...[[/sig]]`. Always strip markers via `stripSignalMarkers()` before copy, word-count audit, or CSV export.
 - **Race & failure isolation:** Every row in `/api/batch` and `/api/reangle` runs inside `Promise.allSettled`; one blocked domain never breaks the other 9. Keep `runIdRef` + `verdictAbortRef` intact so cancelled/stale runs never overwrite fresh UI state.
-- **Fireworks API:** Uses `https://api.fireworks.ai/inference/v1/chat/completions`, default `accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast` (overridable via `FIREWORKS_MODEL`), `perf_metrics_in_response: true`, `stream_options: { include_usage: true }`.
+- **Fireworks API:** Uses `https://api.fireworks.ai/inference/v1/chat/completions`, default model `"nexus"` (the Nexus-plan router alias serving the current Ultra-fast model, e.g. `deepseek-v4p1-flash-1214-ultrafast`; overridable via `FIREWORKS_MODEL`), fallback chain `["auto", "firerouter"]` (HTTP 404/403 model-not-enabled also triggers fallback), `reasoning_effort: "none"` (with clean retry without the flag if a route rejects it) so hidden reasoning tokens never bloat TTFT or truncate JSON, `perf_metrics_in_response: true`, `stream_options: { include_usage: true }`. The real routed model surfaced from stream chunks (`parsed.model`) is reported to the HUD via `batch_model`.
 
 ---
 

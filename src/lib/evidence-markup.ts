@@ -4,11 +4,17 @@ export type EmailSegment =
   | { type: "text"; text: string }
   | { type: "signal"; signalId: number; text: string };
 
-const MARKER_REGEX = /\[\[sig:(\d+)\]\]([\s\S]*?)\[\[\/sig\]\]/g;
+// Closing marker tolerates an optional id suffix ("[[/sig:1]]") some models emit
+const MARKER_REGEX = /\[\[sig:(\d+)\]\]([\s\S]*?)\[\[\/sig(?::\d+)?\]\]/g;
 
 export function stripSignalMarkers(text: string): string {
   if (!text) return "";
-  return text.replace(/\[\[sig:\d+\]\]|\[\[\/sig\]\]/g, "");
+  return text
+    .replace(/\[\[sig:\d+\]\]|\[\[\/sig(?::\d+)?\]\]/g, "")
+    // Drop an unclosed trailing marker (mid-stream fragments like "[[sig:1")
+    // so zero raw brackets leak into copies, audits, or verdict context.
+    .replace(/\[\[[^\]]*\]?$/, "")
+    .trimEnd();
 }
 
 export function extractReferencedSignalIds(

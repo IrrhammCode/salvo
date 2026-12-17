@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
             for await (const evt of streamFireworksCompletion({
               messages,
               temperature: 0.35,
-              maxTokens: 480,
+              maxTokens: 560,
               signal: req.signal,
             })) {
               if (evt.type === "token") {

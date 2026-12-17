@@ -1,14 +1,13 @@
 export const FIREWORKS_BASE_URL = "https://api.fireworks.ai/inference/v1";
 
+// Nexus plan keys route through the "nexus" router (which serves the current
+// Ultra-fast model, e.g. deepseek-v4p1-flash-1214-ultrafast). Direct
+// accounts/fireworks/... model IDs return HTTP 403 on this plan, so fallbacks
+// are the alternate router aliases rather than raw model IDs.
 export const DEFAULT_FIREWORKS_MODEL =
-  process.env.FIREWORKS_MODEL?.trim() ||
-  "accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast";
+  process.env.FIREWORKS_MODEL?.trim() || "nexus";
 
-export const FALLBACK_FIREWORKS_MODELS = [
-  "accounts/fireworks/models/deepseek-v4p1-flash",
-  "accounts/fireworks/models/glm-5p3-flash",
-  "accounts/fireworks/models/llama-v3p3-70b-instruct",
-];
+export const FALLBACK_FIREWORKS_MODELS = ["auto", "firerouter"];
 
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
@@ -30,6 +29,11 @@ export interface FireworksPerfMetrics {
 export type FireworksStreamEvent =
   | {
       type: "start";
+      model: string;
+      usedFallback: boolean;
+    }
+  | {
+      type: "model";
       model: string;
       usedFallback: boolean;
     }
@@ -75,6 +79,7 @@ async function openFireworksStream(
   apiKey: string,
   model: string,
   options: StreamCompletionOptions,
+  sendReasoningEffort: boolean,
 ): Promise<Response> {
   return fetch(`${FIREWORKS_BASE_URL}/chat/completions`, {
     method: "POST",
@@ -90,6 +95,9 @@ async function openFireworksStream(
       max_tokens: options.maxTokens ?? 700,
       stream_options: { include_usage: true },
       perf_metrics_in_response: true,
+      // DeepSeek Ultra-fast models emit hidden reasoning tokens by default which
+      // balloon TTFT and can truncate JSON; "none" disables them cleanly.
+      ...(sendReasoningEffort ? { reasoning_effort: "none" } : {}),
     }),
     signal: options.signal,
   });
@@ -119,7 +127,23 @@ export async function* streamFireworksCompletion(
 
   for (let i = 0; i < candidateModels.length; i++) {
     const candidate = candidateModels[i];
-    const res = await openFireworksStream(apiKey, candidate, options);
+    let res = await openFireworksStream(apiKey, candidate, options, true);
+    let errBody = "";
+
+    if (!res.ok || !res.body) {
+      errBody = await res.text().catch(() => "");
+
+      // Some models/routes reject the reasoning_effort flag — retry once without it
+      if (
+        (res.status === 400 || res.status === 422) &&
+        /reasoning/i.test(errBody)
+      ) {
+        res = await openFireworksStream(apiKey, candidate, options, false);
+        if (!res.ok || !res.body) {
+          errBody = await res.text().catch(() => errBody);
+        }
+      }
+    }
 
     if (res.ok && res.body) {
       response = res;
@@ -128,13 +152,15 @@ export async function* streamFireworksCompletion(
       break;
     }
 
-    const errBody = await res.text().catch(() => "");
     lastErrorText = `Fireworks API (${res.status}) on ${candidate}: ${errBody.slice(0, 280)}`;
 
-    // Only retry next fallback on model-not-found / unsupported-model style 400/404 errors
+    // Retry next fallback on model-not-found / not-enabled / unsupported-model errors
+    // (Nexus-plan keys return 403 for direct model IDs they don't expose).
     const isModelUnavailable =
       res.status === 404 ||
-      (res.status === 400 && /model|not found|does not exist|unsupported/i.test(errBody));
+      res.status === 403 ||
+      (res.status === 400 &&
+        /model|not found|does not exist|unsupported|not enabled/i.test(errBody));
 
     if (!isModelUnavailable) {
       throw new Error(lastErrorText);
@@ -157,6 +183,7 @@ export async function* streamFireworksCompletion(
   let completionTokens = 0;
   let totalTokens = 0;
   let perfMetrics: FireworksPerfMetrics | undefined;
+  let routedModel: string | null = null;
 
   try {
     while (true) {
@@ -175,6 +202,7 @@ export async function* streamFireworksCompletion(
         if (payload === "[DONE]") continue;
 
         let parsed: {
+          model?: string;
           choices?: Array<{
             delta?: { content?: string | null };
             finish_reason?: string | null;
@@ -191,6 +219,13 @@ export async function* streamFireworksCompletion(
           parsed = JSON.parse(payload);
         } catch {
           continue;
+        }
+
+        // Surface the real routed model the Nexus router actually served
+        // (e.g. "deepseek-v4p1-flash-1214-ultrafast"), not just the alias requested.
+        if (!routedModel && typeof parsed.model === "string" && parsed.model.trim()) {
+          routedModel = parsed.model.trim();
+          yield { type: "model", model: routedModel, usedFallback };
         }
 
         if (parsed.usage) {
@@ -233,7 +268,7 @@ export async function* streamFireworksCompletion(
 
   yield {
     type: "done",
-    model: activeModel,
+    model: routedModel || activeModel,
     usedFallback,
     content: fullContent,
     promptTokens,

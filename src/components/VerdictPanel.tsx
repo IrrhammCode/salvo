@@ -49,7 +49,7 @@ export function VerdictPanel({
             <>
               <span>Angle: {angleLabel}</span>
               {verdict.elapsedMs > 0 && (
-                <span className="text-stone-400">
+                <span className="tabular-nums text-stone-400">
                   · {(verdict.elapsedMs / 1000).toFixed(2)}s
                 </span>
               )}
@@ -136,7 +136,7 @@ export function VerdictPanel({
                             <span className="font-mono text-[11px] text-ink-subtle">
                               {pick.domain}
                             </span>
-                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-800">
+                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-emerald-800">
                               {pick.icpScore}/100
                             </span>
                           </div>

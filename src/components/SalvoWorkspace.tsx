@@ -1285,7 +1285,7 @@ export function SalvoWorkspace() {
   };
 
   const activeModelDisplay =
-    telemetry.model || health?.defaultModelShort || "deepseek-v4p1-flash-1017-ultrafast";
+    telemetry.model || health?.defaultModelShort || "nexus router";
 
   const selectedOutcomeStatus: FounderOutcomeStatus = selectedRow
     ? memoryStore.outcomes[selectedRow.domain.toLowerCase()]?.status ?? "none"
@@ -1744,7 +1744,7 @@ export function SalvoWorkspace() {
                       <Calendar className="h-3.5 w-3.5" />
                       This Week&apos;s Plan
                       {doneRows.length > 0 && (
-                        <span className="font-mono text-[10px] text-ink-subtle">
+                        <span className="font-mono text-[10px] tabular-nums text-ink-subtle">
                           ({weeklyCounts.today}/{weeklyCounts.thursday}/{weeklyCounts.skip})
                         </span>
                       )}
@@ -1860,7 +1860,7 @@ export function SalvoWorkspace() {
                                 <span className="truncate text-sm font-semibold text-ink">
                                   {row.companyName}
                                 </span>
-                                <span className="font-mono text-[11px] text-ink-subtle">
+                                <span className="break-all font-mono text-[11px] text-ink-subtle">
                                   {row.domain}
                                 </span>
 
@@ -1876,7 +1876,7 @@ export function SalvoWorkspace() {
                                   </span>
                                 )}
                                 {row.status === "streaming" && (
-                                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-accent">
+                                  <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-accent">
                                     <Loader2 className="h-3 w-3 animate-spin" />
                                     Streaming · {row.completionTokens} tok
                                   </span>
@@ -2014,7 +2014,7 @@ export function SalvoWorkspace() {
                           href={`https://${selectedRow.domain}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="mt-0.5 inline-flex items-center gap-1 font-mono text-xs text-ink-subtle hover:text-ink"
+                          className="mt-0.5 inline-flex max-w-full items-center gap-1 break-all font-mono text-xs text-ink-subtle hover:text-ink"
                         >
                           <Globe className="h-3 w-3" />
                           {selectedRow.domain}
@@ -2030,7 +2030,7 @@ export function SalvoWorkspace() {
                               /100
                             </span>
                           </div>
-                          <div className="font-mono text-[10px] text-ink-subtle">
+                          <div className="font-mono text-[10px] tabular-nums text-ink-subtle">
                             crawl {(selectedRow.crawlMs / 1000).toFixed(2)}s · ai{" "}
                             {(selectedRow.inferenceMs / 1000).toFixed(2)}s
                           </div>

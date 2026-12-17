@@ -42,14 +42,15 @@ flowchart TD
 Implemented in [fireworks.ts](../src/lib/fireworks.ts):
 
 - **Base URL:** `https://api.fireworks.ai/inference/v1/chat/completions` (OpenAI-compatible).
-- **Primary Model (Ultra-fast Router):**
-  `process.env.FIREWORKS_MODEL || "accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast"`
-- **Automatic Graceful Fallback Chain** (only triggered on HTTP 404 / model-not-found 400; active model is always transparently reported to the HUD via `batch_model`):
-  1. `accounts/fireworks/models/deepseek-v4p1-flash`
-  2. `accounts/fireworks/models/glm-5p3-flash`
-  3. `accounts/fireworks/models/llama-v3p3-70b-instruct`
+- **Primary Model (Nexus Router):**
+  `process.env.FIREWORKS_MODEL || "nexus"`
+  The Nexus-plan key routes `nexus` (aliases `auto` / `firerouter` also return 200) to the current Ultra-fast model, e.g. `deepseek-v4p1-flash-1214-ultrafast`. Direct `accounts/fireworks/...` model IDs return HTTP 403 on the Nexus plan.
+- **Automatic Graceful Fallback Chain** (triggered on HTTP 404, HTTP 403 model-not-enabled, or model-not-found 400; the real routed model from stream chunks (`parsed.model`) is transparently reported to the HUD via `batch_model`):
+  1. `auto`
+  2. `firerouter`
 - **Required Request Flags:**
   - `stream: true`
+  - `reasoning_effort: "none"` — DeepSeek Ultra-fast models emit hidden `reasoning_tokens` by default which balloon TTFT and can truncate JSON; `"none"` zeroes them. If a route rejects the flag (400/422 mentioning "reasoning"), the request is retried once cleanly without it.
   - `stream_options: { include_usage: true }` (exact `prompt_tokens` / `completion_tokens` on final chunk)
   - `perf_metrics_in_response: true` (real Fireworks server-side telemetry in final chunk)
 - **Live Token Telemetry Honesty:**

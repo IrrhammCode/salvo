@@ -237,7 +237,7 @@ export function EvidenceEmailPanel({
                 >
                   {seg.text}
                   <sup
-                    className={`ml-0.5 font-mono text-[9px] font-bold ${
+                    className={`ml-0.5 font-mono text-[9px] font-bold tabular-nums ${
                       isLit ? "text-white/90" : "text-accent"
                     }`}
                   >

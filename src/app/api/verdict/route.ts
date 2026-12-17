@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
     for await (const evt of streamFireworksCompletion({
       messages,
       temperature: 0.25,
-      maxTokens: 520,
+      maxTokens: 720,
       signal: req.signal,
     })) {
       if (evt.type === "done") {
@@ -120,7 +120,11 @@ export async function POST(req: NextRequest) {
     };
 
     return Response.json(verdict);
-  } catch {
+  } catch (err) {
+    console.error(
+      "[api/verdict] synthesis failed, serving deterministic fallback:",
+      err instanceof Error ? err.message : err,
+    );
     return Response.json({
       ...fallback,
       elapsedMs: Math.round(performance.now() - startedAt),

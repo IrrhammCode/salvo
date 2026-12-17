@@ -59,8 +59,8 @@ Core rules:
    - timingSignal (0-25): hiring, recent launch/blog activity, or visible funnel/conversion gap on site. If missing, set signalFound=false, score <= 5, reason="No timing signal found on crawled pages."
    - reachability (0-20): strictly public contact, booking, founder/team visibility on site (never claim email verification). If missing, set signalFound=false, score <= 4, reason="No public contact/team signal found."
 4. FOUNDER-GRADE 3-TOUCH OUTBOUND WITH INLINE EVIDENCE LINKS:
-   - First email (emailBody): under 88 words, plain founder-to-founder tone, ZERO clichés ("I hope this finds you well", "came across your website", "game-changer", "revolutionize", "synergy", "quick question"), zero emoji, no filler sign-off.
-   - CRITICAL: In emailBody, reference at least 1 extracted signal and wrap the exact short phrase referencing signal id N inside [[sig:N]]...[[/sig]] markers (e.g. "Noticed on your pricing page that [[sig:1]]custom enterprise tiers require a sales call[[/sig]]..."). Keep the text completely natural when markers are stripped.
+   - First email (emailBody): under 88 words, plain founder-to-founder tone, ZERO clichés ("I hope this finds you well", "came across your website", "game-changer", "revolutionize", "synergy", "quick question"), zero emoji, no filler sign-off, and NEVER placeholder brackets like "[Your Name]", "[Name]", or "[Company]" — write directly in first person as the founder.
+   - CRITICAL: In emailBody, reference at least 1 extracted signal and wrap the exact short phrase referencing signal id N inside [[sig:N]]...[[/sig]] markers (e.g. "Noticed on your pricing page that [[sig:1]]custom enterprise tiers require a sales call[[/sig]]..."). Always close with exactly [[/sig]] (no id inside the closing tag). Keep the text completely natural when markers are stripped.
    - Follow-ups (ONLY if verdict is "contact" or "consider"; leave empty "" if verdict is "skip"):
      * followupDay3: under 45 words. Approach from a DIFFERENT angle or cite signal #2 using [[sig:2]]...[[/sig]] if available. NEVER write "just bumping", "circling back", "touching base", or "did you see my last email".
      * followupDay7: under 40 words. Sharp, low-friction final note with one concrete takeaway or clean graceful exit referencing the site reality. NEVER needy or pushy.
@@ -131,8 +131,8 @@ export function buildReangleRowMessages(input: ReangleRowInput): ChatMessage[] {
 
   const systemPrompt = `You rewrite a solo founder's outbound drafts for a specific outreach angle using ONLY the verified website signals provided.
 Rules:
-1. Keep emailBody under 85 words, plain founder-to-founder tone, ZERO clichés, zero emoji.
-2. Wrap the exact phrase in emailBody referencing signal N with [[sig:N]]...[[/sig]] markers (use at least one signal id from the list).
+1. Keep emailBody under 85 words, plain founder-to-founder tone, ZERO clichés, zero emoji, and NEVER placeholder brackets like "[Your Name]" or "[Name]" — write directly in first person as the founder.
+2. Wrap the exact phrase in emailBody referencing signal N with [[sig:N]]...[[/sig]] markers (use at least one signal id from the list; always close with exactly [[/sig]], no id inside the closing tag).
 3. Make the new angle unmistakably distinct — angle subject, email, and follow-ups sharply around "${angleObj.label}".
 4. ${
     skipFollowups
@@ -266,16 +266,99 @@ export function extractJsonObject(raw: string): string {
     .trim();
 
   const firstBrace = cleaned.indexOf("{");
+  if (firstBrace === -1) return cleaned;
+
+  // Balanced-brace scan from the first "{" so trailing commentary that itself
+  // contains braces (e.g. "{see note}") can never corrupt the extracted object.
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = firstBrace; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && inString) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) return cleaned.slice(firstBrace, i + 1);
+    }
+  }
+
+  // Unbalanced (truncated stream / smart-quote delimiters): fall back to last brace
   const lastBrace = cleaned.lastIndexOf("}");
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
+  if (lastBrace > firstBrace) {
     return cleaned.slice(firstBrace, lastBrace + 1);
   }
   return cleaned;
 }
 
 /**
+ * Escapes stray unescaped double quotes that appear INSIDE JSON string values
+ * (e.g. `"quote": "He said "hi" loudly"`), which fast open models occasionally emit.
+ * A quote is treated as a real closing delimiter only when the next non-whitespace
+ * character is a structural token (`,` `:` `}` `]`) or end-of-input.
+ */
+function escapeStrayInnerQuotes(input: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (escaped) {
+      out += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\") {
+      out += ch;
+      escaped = inString;
+      continue;
+    }
+    if (ch === '"') {
+      if (!inString) {
+        inString = true;
+        out += ch;
+        continue;
+      }
+      let j = i + 1;
+      while (j < input.length && /\s/.test(input[j])) j++;
+      const next = input[j];
+      if (
+        next === undefined ||
+        next === ":" ||
+        next === "," ||
+        next === "}" ||
+        next === "]"
+      ) {
+        inString = false;
+        out += ch;
+      } else {
+        out += '\\"';
+      }
+      continue;
+    }
+    out += ch;
+  }
+
+  return out;
+}
+
+/**
  * Tolerant JSON parser: handles standard JSON first, then repairs common LLM
- * formatting glitches (trailing commas, raw control newlines inside string values).
+ * formatting glitches (trailing commas, raw control newlines inside string values,
+ * typographic quote delimiters, stray unescaped quotes inside string values).
  */
 export function safeParseLlmJson<T = Record<string, unknown>>(raw: string): T {
   const extracted = extractJsonObject(raw);
@@ -283,7 +366,11 @@ export function safeParseLlmJson<T = Record<string, unknown>>(raw: string): T {
     return JSON.parse(extracted) as T;
   } catch {
     // Repair trailing commas before } or ] and unescaped control characters inside strings
-    let repaired = extracted.replace(/,\s*([}\]])/g, "$1");
+    let repaired = extracted
+      .replace(/,\s*([}\]])/g, "$1")
+      // Normalize typographic quotes some ultra-fast models emit as JSON delimiters
+      .replace(/[“”]/g, '"')
+      .replace(/[‘’]/g, "'");
 
     // Escape literal newlines/tabs that appear inside JSON string literals
     let out = "";
@@ -321,7 +408,12 @@ export function safeParseLlmJson<T = Record<string, unknown>>(raw: string): T {
     }
     repaired = out;
 
-    return JSON.parse(repaired) as T;
+    try {
+      return JSON.parse(repaired) as T;
+    } catch {
+      // Last-resort repair: stray unescaped quotes inside string values
+      return JSON.parse(escapeStrayInnerQuotes(repaired)) as T;
+    }
   }
 }
 
