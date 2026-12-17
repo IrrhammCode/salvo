@@ -211,6 +211,7 @@ export function AppShell() {
     (next: AppTab) => {
       setTab(next);
       if (next !== "researcher") refreshMemory();
+      if (typeof window !== "undefined") window.scrollTo({ top: 0 });
     },
     [refreshMemory],
   );
@@ -247,7 +248,15 @@ export function AppShell() {
     setLoadedBatchRequest({ batch, nonce: nextNonce() });
     setActiveBatch(batch);
     setTab("researcher");
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }, []);
+
+  const handleOpenWeeklyPlan = useCallback((batch: SavedWeeklyBatch) => {
+    setActiveBatch(batch);
+    refreshMemory();
+    setTab("weekly");
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
+  }, [refreshMemory]);
 
   const handleDeleteSavedBatch = useCallback(
     (batchId: string) => {
@@ -326,11 +335,21 @@ export function AppShell() {
 
   const weeklyBatch = activeBatch ?? profileBatches[0] ?? null;
   const currentNav = NAV_ITEMS.find((item) => item.id === tab) ?? NAV_ITEMS[0];
-  const weeklyTueCount = useMemo(() => {
-    if (!weeklyBatch) return 0;
+  const weeklySlotStats = useMemo(() => {
+    if (!weeklyBatch) return { today: 0, thursday: 0, skip: 0 };
     const slots = assignWeeklySlots(weeklyBatch.rows);
-    return weeklyBatch.rows.filter((r) => slots[r.id] === "today").length;
+    let today = 0;
+    let thursday = 0;
+    let skip = 0;
+    for (const row of weeklyBatch.rows) {
+      const slot = slots[row.id] ?? "skip";
+      if (slot === "today") today += 1;
+      else if (slot === "thursday") thursday += 1;
+      else skip += 1;
+    }
+    return { today, thursday, skip };
   }, [weeklyBatch]);
+  const weeklyTueCount = weeklySlotStats.today;
   const recentSidebarBatches = profileBatches.slice(0, 3);
   const nexusStatus = health
     ? health.fireworksConfigured
@@ -622,6 +641,142 @@ export function AppShell() {
                 </button>
               </div>
 
+              {!hydrated ? (
+                <div className="rounded-xl border border-border bg-surface px-4 py-10 text-center text-xs text-ink-subtle">
+                  Loading local workspace…
+                </div>
+              ) : profileBatches.length === 0 ? (
+                <div className="flex flex-col gap-5">
+                  {/* Founder Quick-Start Guide */}
+                  <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                    <div className="flex flex-wrap items-end justify-between gap-2">
+                      <div>
+                        <p className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-accent">
+                          Founder quick-start
+                        </p>
+                        <h2 className="mt-1 text-base font-semibold tracking-tight text-ink">
+                          Your first 10 accounts in about 5 seconds
+                        </h2>
+                      </div>
+                      <span className="font-mono text-[10px] text-ink-subtle">
+                        No setup · no login · no database
+                      </span>
+                    </div>
+                    <ol className="mt-4 grid gap-3 md:grid-cols-3">
+                      {[
+                        {
+                          title: "Launch a batch",
+                          body: "Pick Services (HVAC/plumbing) or SaaS (dev tools) below — offer and buyer are pre-filled. Or paste your own 10 domains.",
+                        },
+                        {
+                          title: "Watch live judgment (~5s)",
+                          body: "Salvo crawls 10 sites in parallel, then ranks Worth Your Tuesday vs Skip with cited site evidence.",
+                        },
+                        {
+                          title: "Work the week",
+                          body: "Open the Tuesday/Thursday plan, copy 3-touch drafts, and mark Contacted / Replied to build local angle memory.",
+                        },
+                      ].map((step, idx) => (
+                        <li
+                          key={step.title}
+                          className="flex items-start gap-2.5 rounded-lg border border-border bg-canvas p-3"
+                        >
+                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-ink font-mono text-[10px] font-semibold tabular-nums text-canvas">
+                            {idx + 1}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-xs font-semibold text-ink">
+                              {step.title}
+                            </span>
+                            <span className="mt-0.5 block text-[11px] leading-relaxed text-ink-muted">
+                              {step.body}
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+
+                  {/* Prominent 1-click launch cards */}
+                  <section>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-sm font-semibold tracking-tight text-ink">
+                        Launch your first weekly batch
+                      </h2>
+                      <span className="font-mono text-[11px] text-ink-subtle">
+                        1 click · streams 10 live accounts (~5s)
+                      </span>
+                    </div>
+                    <div className="mt-3 grid gap-3 md:grid-cols-2">
+                      {FOUNDER_PRESETS.map((preset) => {
+                        const isServices = preset.id === "founder-services";
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => handleQuickLaunch(preset.id)}
+                            className="group flex cursor-pointer flex-col items-start rounded-xl border border-border bg-surface p-5 text-left transition hover:border-ink"
+                          >
+                            <span className="flex w-full items-center justify-between gap-2">
+                              <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-accent">
+                                {preset.tag}
+                              </span>
+                              <span className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
+                                {preset.domains.length} domains
+                              </span>
+                            </span>
+                            <span className="mt-2 block text-base font-semibold tracking-tight text-ink">
+                              {isServices
+                                ? "Launch Services Batch"
+                                : "Launch SaaS Batch"}
+                            </span>
+                            <span className="mt-0.5 block text-xs font-medium text-ink-muted">
+                              {isServices
+                                ? "10 HVAC & plumbing sites · 2 natural skips"
+                                : "10 dev-tool sites · 2 natural skips"}
+                            </span>
+                            <span className="mt-2 block text-xs leading-relaxed text-ink-muted">
+                              {preset.situation}
+                            </span>
+                            <span className="mb-4 mt-3 flex flex-wrap gap-1.5">
+                              {preset.domains.slice(0, 4).map((d) => (
+                                <span
+                                  key={d}
+                                  className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-muted"
+                                >
+                                  {d}
+                                </span>
+                              ))}
+                              <span className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-subtle">
+                                +{preset.domains.length - 4} more
+                              </span>
+                            </span>
+                            <span className="mt-auto inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white transition group-hover:bg-accent-hover">
+                              <Play className="h-2.5 w-2.5 fill-current" />
+                              Launch 10 Accounts Live (~5s)
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-border-strong bg-surface px-4 py-3">
+                      <p className="text-xs text-ink-muted">
+                        Already have a list of 10 accounts you want researched?
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => selectTab("researcher")}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-ink"
+                      >
+                        Or paste your own 10 domains
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </section>
+                </div>
+              ) : (
+                <>
               {/* 4 honest local KPI cards */}
               <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div className="rounded-xl border border-border bg-surface px-4 py-3.5">
@@ -671,6 +826,120 @@ export function AppShell() {
                   </div>
                 </div>
               </section>
+
+              {/* Continue This Week's Batch banner */}
+              {weeklyBatch && (
+                <section className="rounded-xl bg-ink p-4 text-canvas sm:p-5">
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                    <div className="min-w-0">
+                      <p className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-accent">
+                        Continue this week&apos;s batch
+                      </p>
+                      <h2 className="mt-1 truncate text-base font-semibold tracking-tight text-canvas">
+                        {weeklyBatch.presetTag ?? "Custom batch"}
+                      </h2>
+                      <p className="mt-0.5 line-clamp-1 max-w-xl text-xs text-canvas/70">
+                        {weeklyBatch.offer}
+                      </p>
+                      <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] tabular-nums text-canvas/75">
+                        <span className="text-canvas">
+                          {weeklySlotStats.today} worth Tuesday
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{weeklySlotStats.thursday} Thursday</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{weeklySlotStats.skip} skip</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{(weeklyBatch.elapsedMs / 1000).toFixed(2)}s</span>
+                        <span aria-hidden="true">·</span>
+                        <span>saved {formatSavedAt(weeklyBatch.savedAt)}</span>
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenWeeklyPlan(weeklyBatch)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-accent-hover"
+                      >
+                        Open Weekly Plan
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSavedBatch(weeklyBatch)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-canvas/25 px-3.5 py-2 text-xs font-semibold text-canvas transition hover:border-canvas"
+                      >
+                        Open in Researcher
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* Local Angle Performance — strictly real local outcome marks */}
+              {memorySummary.hasData && (
+                <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-semibold tracking-tight text-ink">
+                        Local Angle Performance
+                      </h2>
+                      <p className="mt-0.5 text-[11px] text-ink-muted">
+                        From Contacted / Replied marks you logged in this browser —
+                        local memory only, no server.
+                      </p>
+                    </div>
+                    <span className="rounded border border-border bg-canvas px-2 py-0.5 font-mono text-[10px] tabular-nums text-ink-muted">
+                      {memorySummary.totalContacted} contacted ·{" "}
+                      {memorySummary.totalReplied} replied
+                    </span>
+                  </div>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {memorySummary.byAngle.map((entry) => {
+                      const maxContacted = Math.max(
+                        ...memorySummary.byAngle.map((a) => a.contacted),
+                        1,
+                      );
+                      return (
+                        <div
+                          key={entry.angle}
+                          className="rounded-lg border border-border bg-canvas p-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-xs font-semibold text-ink">
+                              {entry.label}
+                            </span>
+                            {memorySummary.recommendedAngle === entry.angle && (
+                              <span className="shrink-0 rounded border border-accent-border bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent">
+                                Leading
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
+                            <div
+                              className="h-full rounded-full bg-ink"
+                              style={{
+                                width: `${Math.round((entry.contacted / maxContacted) * 100)}%`,
+                              }}
+                            />
+                          </div>
+                          <div className="mt-1.5 font-mono text-[10px] tabular-nums text-ink-muted">
+                            {entry.contacted} contacted ·{" "}
+                            <span className="text-emerald-700">
+                              {entry.replied} replied
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {memorySummary.bannerText && (
+                    <p className="mt-3 font-mono text-[10px] leading-relaxed text-ink-subtle">
+                      {memorySummary.bannerText}
+                    </p>
+                  )}
+                </section>
+              )}
 
               {/* Quick-Launch Presets */}
               <section>
@@ -760,8 +1029,13 @@ export function AppShell() {
                   {/* Mobile stacked rows (375px): zero horizontal scroll */}
                   <div className="divide-y divide-border md:hidden">
                     {profileBatches.map((batch) => {
-                      const doneRows = batch.rows.filter((r) => r.status === "done");
-                      const worth = doneRows.filter((r) => r.verdict === "contact").length;
+                      const slots = assignWeeklySlots(batch.rows);
+                      const topCount = batch.rows.filter(
+                        (r) => slots[r.id] === "today",
+                      ).length;
+                      const skipCount = batch.rows.filter(
+                        (r) => slots[r.id] === "skip",
+                      ).length;
                       return (
                         <div
                           key={batch.id}
@@ -772,64 +1046,77 @@ export function AppShell() {
                             <span className="rounded border border-accent-border bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent">
                               {batch.presetTag ?? "Custom batch"}
                             </span>
-                            <span className="font-mono text-[10px] text-ink-subtle">
+                            <span className="shrink-0 font-mono text-[10px] text-ink-subtle">
                               {formatSavedAt(batch.savedAt)}
                             </span>
                           </div>
                           <p className="mt-1.5 line-clamp-2 text-[11px] text-ink-muted">
                             {batch.offer}
                           </p>
-                          <div className="mt-2 flex items-center justify-between gap-2">
-                            <span className="font-mono text-[11px] tabular-nums text-ink-muted">
-                              {doneRows.length} accounts ·{" "}
-                              <span className="text-emerald-700">{worth} worth Tue</span> ·{" "}
-                              {(batch.elapsedMs / 1000).toFixed(2)}s
-                            </span>
-                            <span className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleOpenSavedBatch(batch);
-                                }}
-                                className="inline-flex cursor-pointer items-center rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-ink"
-                              >
-                                Open
-                              </button>
-                              <button
-                                type="button"
-                                aria-label="Delete saved batch"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleDeleteSavedBatch(batch.id);
-                                }}
-                                className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-border bg-surface text-ink-muted"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                            </span>
+                          <div className="mt-2 font-mono text-[11px] tabular-nums text-ink-muted">
+                            <span className="text-emerald-700">
+                              {topCount} top 3
+                            </span>{" "}
+                            · {skipCount} skip ·{" "}
+                            {(batch.elapsedMs / 1000).toFixed(2)}s
+                          </div>
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenSavedBatch(batch);
+                              }}
+                              className="inline-flex cursor-pointer items-center rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-ink transition hover:border-ink"
+                            >
+                              Open in Researcher
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenWeeklyPlan(batch);
+                              }}
+                              className="inline-flex cursor-pointer items-center rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-ink transition hover:border-ink"
+                            >
+                              Open Weekly Plan
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Delete saved batch"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteSavedBatch(batch.id);
+                              }}
+                              className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-border bg-surface text-ink-muted transition hover:border-red-300 hover:text-red-700"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
                           </div>
                         </div>
                       );
                     })}
                   </div>
                   <div className="hidden overflow-x-auto md:block">
-                    <table className="w-full min-w-[640px] text-left text-xs">
+                    <table className="w-full min-w-[720px] text-left text-xs">
                       <thead>
                         <tr className="border-b border-border bg-canvas font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
                           <th className="px-4 py-2 font-medium">Saved</th>
                           <th className="px-4 py-2 font-medium">Batch</th>
-                          <th className="px-4 py-2 text-right font-medium">Accounts</th>
-                          <th className="px-4 py-2 text-right font-medium">Worth Tue</th>
+                          <th className="px-4 py-2 text-right font-medium">Top 3</th>
+                          <th className="px-4 py-2 text-right font-medium">Skips</th>
                           <th className="px-4 py-2 text-right font-medium">Elapsed</th>
                           <th className="px-4 py-2 text-right font-medium">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
                         {profileBatches.map((batch) => {
-                          const doneRows = batch.rows.filter((r) => r.status === "done");
-                          const worth = doneRows.filter(
-                            (r) => r.verdict === "contact",
+                          const slots = assignWeeklySlots(batch.rows);
+                          const topCount = batch.rows.filter(
+                            (r) => slots[r.id] === "today",
+                          ).length;
+                          const skipCount = batch.rows.filter(
+                            (r) => slots[r.id] === "skip",
                           ).length;
                           return (
                             <tr
@@ -850,11 +1137,11 @@ export function AppShell() {
                                   {batch.offer}
                                 </div>
                               </td>
-                              <td className="px-4 py-3 text-right font-mono tabular-nums text-ink">
-                                {doneRows.length}
-                              </td>
                               <td className="px-4 py-3 text-right font-mono tabular-nums text-emerald-700">
-                                {worth}
+                                {topCount}
+                              </td>
+                              <td className="px-4 py-3 text-right font-mono tabular-nums text-ink-muted">
+                                {skipCount}
                               </td>
                               <td className="px-4 py-3 text-right font-mono tabular-nums text-ink-muted">
                                 {(batch.elapsedMs / 1000).toFixed(2)}s
@@ -863,13 +1150,25 @@ export function AppShell() {
                                 <div className="inline-flex items-center gap-1.5">
                                   <button
                                     type="button"
+                                    title="Open in Researcher"
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       handleOpenSavedBatch(batch);
                                     }}
                                     className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-ink transition hover:border-ink"
                                   >
-                                    Open
+                                    Researcher
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Open Weekly Plan"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenWeeklyPlan(batch);
+                                    }}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-ink transition hover:border-ink"
+                                  >
+                                    Weekly Plan
                                   </button>
                                   <button
                                     type="button"
@@ -893,6 +1192,8 @@ export function AppShell() {
                   </>
                 )}
               </section>
+                </>
+              )}
             </div>
           )}
 

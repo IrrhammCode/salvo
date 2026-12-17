@@ -49,7 +49,8 @@
     - Verify keyboard ergonomics (no stray focus traps; `Esc` closes modals/drawers; `Cmd+Enter` only triggers batch run when in Researcher tab!).
     - Verify in Chromium (`1440×900`, `1280×800`, `375×812`) and commit.
 
-- [ ] **T05 — Founder Dashboard (`/app` Overview) — Zero-State & Populated Impact Pass**
+- [x] **T05 — Founder Dashboard (`/app` Overview) — Zero-State & Populated Impact Pass**
+  - Evidence: empty state hides zero-KPIs and shows 3-step Quick-Start + 2 launch cards + paste-own-domains; populated state adds ink Continue-this-week banner, Local Angle Performance (only with real marks), Recent table with Top 3 / Skips / Researcher / Weekly Plan / Delete; typecheck/build/test 10/10/taste PASS; Chromium 1280×800 & 375×812: both states 0 overflow, 0 console errors, actions navigate correctly.
   - A small founder opening the Dashboard must feel immediate clarity and momentum:
     - **Empty state (0 batches run yet):** Never look broken or barren with `0 / 0 / 0 / 0` sadness — show a crisp **Founder Quick-Start Guide** (3 concrete steps taking 5 seconds) + prominent 1-click **Launch Services Batch (10 HVAC)** & **Launch SaaS Batch (10 Dev-Tools)** cards + secondary `"Or paste your own 10 domains"` button.
     - **Populated state (1+ real local batches):** 4 honest KPI cards (`Batches Run`, `Accounts Judged`, `Worth Your Tuesday`, `Contacted / Replied` — strictly computed from real `localStorage` runs/marks), a prominent **"Continue This Week's Batch"** banner card (jumps straight to Weekly Plan or Researcher), **Local Angle Performance** card (only shown when real outcomes are marked), and **Recent Weekly Batches** table (showing preset/offer, date, elapsed time, Top 3 vs Skips count, 1-click `Open in Researcher`, `Open Weekly Plan`, and `Delete`).
