@@ -311,6 +311,7 @@ export function AccountNodeDrawer({
                 followupDay7={row.followupDay7}
                 signals={row.signals}
                 verdict={row.verdict}
+                crawledContextText={row.crawledContextText}
               />
               <div className="rounded-lg border border-border bg-surface p-3.5">
                 <div className="mb-2 flex items-center justify-between gap-2">

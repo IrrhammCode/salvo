@@ -1,8 +1,9 @@
 import {
   extractReferencedSignalIds,
   stripSignalMarkers,
-} from "./evidence-markup";
-import type { EvidenceSignal, RowVerdict } from "./types";
+} from "./evidence-markup.ts";
+import { verifyQuoteGrounding } from "./grounding.ts";
+import type { EvidenceSignal, RowVerdict } from "./types.ts";
 
 export interface HonestyCheckItem {
   id: string;
@@ -67,6 +68,7 @@ export function auditEmailHonesty(params: {
   followupDay7?: string;
   signals: EvidenceSignal[];
   verdict: RowVerdict;
+  crawledContextText?: string;
 }): EmailHonestyAudit {
   const cleanBody = stripSignalMarkers(params.emailBody || "").trim();
   const cleanDay3 = stripSignalMarkers(params.followupDay3 || "").trim();
@@ -186,6 +188,26 @@ export function auditEmailHonesty(params: {
               .join(" · "),
     },
   ];
+
+  // Grounding check: when crawled text is available, verify cited quotes actually appear in it.
+  if (params.crawledContextText && params.crawledContextText.trim()) {
+    const citedSignals = params.signals.filter((sig) => citedIds.includes(sig.id));
+    const pool = citedSignals.length > 0 ? citedSignals : params.signals;
+    const ungrounded = pool.filter(
+      (sig) => !verifyQuoteGrounding(sig.quote, params.crawledContextText as string).grounded,
+    );
+    checks.push({
+      id: "grounding",
+      label: "Quotes grounded in crawled text",
+      passed: pool.length > 0 && ungrounded.length === 0,
+      detail:
+        pool.length === 0
+          ? "No evidence quotes to verify"
+          : ungrounded.length === 0
+            ? `All ${pool.length} quote${pool.length === 1 ? "" : "s"} found in the crawled pages`
+            : `${ungrounded.length} quote${ungrounded.length === 1 ? "" : "s"} not found in crawled text — re-check before sending`,
+    });
+  }
 
   if (params.verdict !== "skip" && combinedFollowups.length > 0) {
     checks.push({

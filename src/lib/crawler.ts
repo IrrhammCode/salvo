@@ -59,9 +59,17 @@ function decodeHtmlEntities(text: string): string {
 
 function extractTitleAndMeta(html: string): { title: string; description: string } {
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const title = titleMatch
+  let title = titleMatch
     ? decodeHtmlEntities(titleMatch[1]).replace(/\s+/g, " ").trim()
     : "";
+
+  const ogTitleMatch = html.match(
+    /<meta[^>]+property=["']og:title["'][^>]+content=["']([\s\S]*?)["'][^>]*>/i,
+  );
+  if (!title && ogTitleMatch) {
+    const ogTitle = decodeHtmlEntities(ogTitleMatch[1]).replace(/\s+/g, " ").trim();
+    if (ogTitle) title = ogTitle;
+  }
 
   const descMatch =
     html.match(
@@ -116,6 +124,47 @@ function htmlToCleanText(html: string, maxChars: number): string {
   const parts: string[] = [];
   if (title) parts.push(`Title: ${title}`);
   if (description) parts.push(`Meta: ${description}`);
+
+  // Structured data (JSON-LD): surface business name, description, contact, address, offers.
+  try {
+    const ldRegex = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+    const ldFacts: string[] = [];
+    let ldMatch: RegExpExecArray | null;
+    while ((ldMatch = ldRegex.exec(html)) !== null && ldFacts.length < 12) {
+      try {
+        const parsed = JSON.parse(ldMatch[1].trim()) as unknown;
+        const queue: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
+        while (queue.length > 0 && ldFacts.length < 12) {
+          const node = queue.shift();
+          if (!node || typeof node !== "object") continue;
+          const rec = node as Record<string, unknown>;
+          if (Array.isArray(rec["@graph"])) queue.push(...rec["@graph"]);
+          for (const key of ["name", "description", "telephone", "email"]) {
+            const v = rec[key];
+            if (typeof v === "string" && v.trim().length >= 3 && v.trim().length <= 140) {
+              ldFacts.push(`${key}: ${v.trim()}`);
+            }
+          }
+          const addr = rec.address;
+          if (addr && typeof addr === "object") {
+            const a = addr as Record<string, unknown>;
+            const partsAddr = ["streetAddress", "addressLocality", "addressRegion", "postalCode"]
+              .map((k) => (typeof a[k] === "string" ? a[k] : ""))
+              .filter(Boolean);
+            if (partsAddr.length > 0) ldFacts.push(`address: ${partsAddr.join(", ")}`);
+          }
+        }
+      } catch {
+        // Ignore malformed JSON-LD blocks
+      }
+    }
+    if (ldFacts.length > 0) {
+      parts.push(`Structured data: ${Array.from(new Set(ldFacts)).join(" · ").slice(0, 400)}`);
+    }
+  } catch {
+    // Ignore structured data errors
+  }
+
   if (headings.length > 0) parts.push(`Headings: ${headings.join(" | ")}`);
   if (bodyLines.length > 0) parts.push(`Body:\n${bodyLines.join("\n")}`);
 
@@ -308,7 +357,22 @@ async function fetchHtml(
       offset += chunk.byteLength;
     }
 
-    const html = new TextDecoder("utf-8", { fatal: false }).decode(merged);
+    let charset = "utf-8";
+    const headerCharset = contentType.match(/charset=["']?([a-z0-9_-]+)/i);
+    if (headerCharset) charset = headerCharset[1].toLowerCase();
+    else {
+      const head = new TextDecoder("latin1").decode(merged.slice(0, 2048));
+      const metaCharset =
+        head.match(/<meta[^>]+charset=["']?([a-z0-9_-]+)/i) ||
+        head.match(/<meta[^>]+content=["'][^"']*charset=([a-z0-9_-]+)/i);
+      if (metaCharset) charset = metaCharset[1].toLowerCase();
+    }
+    let html: string;
+    try {
+      html = new TextDecoder(charset, { fatal: false }).decode(merged);
+    } catch {
+      html = new TextDecoder("utf-8", { fatal: false }).decode(merged);
+    }
 
     if (BLOCK_SIGNATURES.some((rx) => rx.test(html.slice(0, 12_000)))) {
       return {
@@ -434,6 +498,18 @@ export async function crawlDomain(rawDomain: string): Promise<CrawlResult> {
 
   if (subpageBudget >= MIN_SUBPAGE_BUDGET_MS) {
     const candidates = discoverSubpages(homeFetch.html, homeFetch.finalUrl);
+    if (candidates.length === 0) {
+      // No discoverable anchors: probe the two most useful common paths.
+      try {
+        const origin = new URL(homeFetch.finalUrl).origin;
+        candidates.push(
+          { url: `${origin}/pricing`, source: "pricing", priority: 50 },
+          { url: `${origin}/about`, source: "about", priority: 40 },
+        );
+      } catch {
+        // ignore malformed URL
+      }
+    }
     if (candidates.length > 0) {
       const subResults = await Promise.allSettled(
         candidates.map(async (sub) => {
@@ -477,4 +553,29 @@ export async function crawlDomain(rawDomain: string): Promise<CrawlResult> {
     combinedText,
     crawlMs: Math.round(performance.now() - startedAt),
   };
+}
+
+
+// Short-lived in-memory crawl cache (5 min) so retries / repeated runs reuse a
+// recent crawl instead of hammering the same site again.
+const crawlCache = new Map<string, { at: number; result: CrawlResult }>();
+const CRAWL_CACHE_TTL_MS = 5 * 60 * 1000;
+const CRAWL_CACHE_MAX = 100;
+
+export async function crawlDomainCached(domain: string, opts?: { fresh?: boolean }): Promise<CrawlResult> {
+  const key = domain.trim().toLowerCase();
+  const now = Date.now();
+  if (!opts?.fresh) {
+    const hit = crawlCache.get(key);
+    if (hit && now - hit.at < CRAWL_CACHE_TTL_MS) return hit.result;
+  }
+  const result = await crawlDomain(domain);
+  if (result.status === "ok") {
+    crawlCache.set(key, { at: now, result });
+    if (crawlCache.size > CRAWL_CACHE_MAX) {
+      const oldest = crawlCache.keys().next().value;
+      if (oldest) crawlCache.delete(oldest);
+    }
+  }
+  return result;
 }

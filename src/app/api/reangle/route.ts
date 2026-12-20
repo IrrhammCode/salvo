@@ -20,6 +20,7 @@ interface ReangleBatchBody {
   offer?: string;
   targetPersona?: string;
   angle?: AngleId;
+  customTone?: string;
   rows?: ReangleRowPayload[];
 }
 
@@ -41,6 +42,7 @@ export async function POST(req: NextRequest) {
   const offer = String(body.offer ?? "").trim();
   const targetPersona = String(body.targetPersona ?? "").trim();
   const angle: AngleId = body.angle || "default";
+  const customTone = String(body.customTone ?? "").trim().slice(0, 200);
   const rows = Array.isArray(body.rows) ? body.rows.slice(0, 10) : [];
 
   if (rows.length === 0 || offer.length < 10) {
@@ -85,6 +87,7 @@ export async function POST(req: NextRequest) {
               signals: row.signals || [],
               verdict: row.verdict,
               crawledExcerpt: row.crawledContextText || "",
+              customTone,
             });
 
             let rawBuffer = "";

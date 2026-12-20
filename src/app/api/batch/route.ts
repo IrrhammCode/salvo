@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { crawlDomain, parseDomainList } from "@/lib/crawler";
+import { crawlDomainCached, parseDomainList } from "@/lib/crawler";
 import {
   formatModelShortName,
   getFireworksApiKey,
@@ -18,7 +18,12 @@ interface BatchRequestBody {
   targetPersona?: string;
   angle?: AngleId;
   customTone?: string;
+  suppress?: string[];
 }
+
+const MAX_ROW_TOKENS = Number(process.env.SALVO_MAX_ROW_TOKENS || 8000);
+const MAX_BATCH_TOKENS = Number(process.env.SALVO_MAX_BATCH_TOKENS || 150000);
+const ROW_TIMEOUT_MS = Number(process.env.SALVO_ROW_TIMEOUT_MS || 15000);
 
 export async function POST(req: NextRequest) {
   if (!getFireworksApiKey()) {
@@ -41,7 +46,14 @@ export async function POST(req: NextRequest) {
   const rawDomains = Array.isArray(body.domains)
     ? body.domains.join("\n")
     : String(body.domains ?? "");
-  const domains = parseDomainList(rawDomains, 10);
+  const parsedDomains = parseDomainList(rawDomains, 10);
+  const suppressSet = new Set(
+    (Array.isArray(body.suppress) ? body.suppress : [])
+      .map((d) => String(d).toLowerCase().trim())
+      .filter(Boolean),
+  );
+  const domains = parsedDomains.filter((d) => !suppressSet.has(d.toLowerCase()));
+  const skippedSuppressed = parsedDomains.length - domains.length;
   const offer = String(body.offer ?? "").trim();
   const targetPersona = String(body.targetPersona ?? "").trim();
   const customTone = String(body.customTone ?? "").trim().slice(0, 200);
@@ -49,7 +61,12 @@ export async function POST(req: NextRequest) {
 
   if (domains.length === 0) {
     return Response.json(
-      { error: "Provide at least 1 valid public domain (e.g. linear.app)." },
+      {
+        error:
+          parsedDomains.length > 0
+            ? "All provided domains are on your suppression list."
+            : "Provide at least 1 valid public domain (e.g. linear.app).",
+      },
       { status: 400 },
     );
   }
@@ -82,9 +99,13 @@ export async function POST(req: NextRequest) {
         domains,
         totalRows: domains.length,
         angle,
+        skippedSuppressed,
       });
 
       let totalTokens = 0;
+      let retriesTotal = 0;
+      let hedgeTotal = 0;
+      const batchAbort = new AbortController();
       let completedRows = 0;
       let blockedRows = 0;
       let activeModel: string | null = null;
@@ -97,7 +118,7 @@ export async function POST(req: NextRequest) {
           const rowId = `${index}-${domain}`;
 
           send("row_crawling", { rowId, index, domain });
-          const crawl = await crawlDomain(domain);
+          const crawl = await crawlDomainCached(domain);
 
           if (crawl.status !== "ok") {
             blockedRows += 1;
@@ -143,11 +164,20 @@ export async function POST(req: NextRequest) {
             let lastEmitAt = 0;
             let lastTokens = 0;
 
+            const rowAbort = new AbortController();
+            const onParentAbort = () => rowAbort.abort();
+            if (req.signal.aborted) rowAbort.abort();
+            else req.signal.addEventListener("abort", onParentAbort, { once: true });
+            if (batchAbort.signal.aborted) rowAbort.abort();
+            else batchAbort.signal.addEventListener("abort", onParentAbort, { once: true });
+            const rowTimer = setTimeout(() => rowAbort.abort(), ROW_TIMEOUT_MS);
+
+            try {
             for await (const evt of streamFireworksCompletionHedged({
               messages,
               temperature: 0.3,
               maxTokens: 1120,
-              signal: req.signal,
+              signal: rowAbort.signal,
               hedgeAfterMs: 2000,
             })) {
               if (evt.type === "start") {
@@ -178,6 +208,17 @@ export async function POST(req: NextRequest) {
                 const tokenDelta = Math.max(0, evt.estimatedTokens - lastTokens);
                 lastTokens = evt.estimatedTokens;
                 totalTokens += tokenDelta;
+                if (evt.estimatedTokens > MAX_ROW_TOKENS) {
+                  throw new Error(
+                    `Row exceeded the ${MAX_ROW_TOKENS}-token budget and was stopped.`,
+                  );
+                }
+                if (totalTokens > MAX_BATCH_TOKENS) {
+                  batchAbort.abort();
+                  throw new Error(
+                    `Batch exceeded the ${MAX_BATCH_TOKENS}-token budget and was stopped.`,
+                  );
+                }
 
                 const now = performance.now();
                 if (now - lastEmitAt >= 75) {
@@ -195,11 +236,14 @@ export async function POST(req: NextRequest) {
               } else if (evt.type === "done") {
                 const correction = evt.completionTokens - lastTokens;
                 totalTokens = Math.max(0, totalTokens + correction);
+                if (evt.retries) retriesTotal += evt.retries;
+                if (evt.hedgeUsed) hedgeTotal += 1;
 
                 const parsed = parseRowJsonOutput(
                   evt.content,
                   crawl.companyNameGuess,
                   availableSources[0] || "homepage",
+                  crawl.combinedText,
                 );
 
                 completedRows += 1;
@@ -215,10 +259,18 @@ export async function POST(req: NextRequest) {
                   ttftMs: evt.ttftMs,
                   completionTokens: evt.completionTokens,
                   tokensPerSec: evt.tokensPerSec,
+                  retries: evt.retries ?? 0,
+                  hedgeUsed: Boolean(evt.hedgeUsed),
+                  ungroundedSignals: parsed.ungroundedSignals ?? 0,
                   batchTotalTokens: totalTokens,
                   batchElapsedMs: Math.round(performance.now() - batchStartedAt),
                 });
               }
+            }
+            } finally {
+              clearTimeout(rowTimer);
+              req.signal.removeEventListener("abort", onParentAbort);
+              batchAbort.signal.removeEventListener("abort", onParentAbort);
             }
           } catch (err) {
             if (req.signal.aborted) return;
@@ -253,6 +305,9 @@ export async function POST(req: NextRequest) {
         model: activeModel,
         modelShort: activeModel ? formatModelShortName(activeModel) : null,
         usedFallback,
+        skippedSuppressed,
+        retriesTotal,
+        hedgeTotal,
       });
 
       if (!closed) {

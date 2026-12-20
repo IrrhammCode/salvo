@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
   const offer = String(body.offer ?? "").trim();
   const angle: AngleId = body.angle || "default";
   const rows = Array.isArray(body.rows) ? body.rows : [];
+  const customTone = String((body as { customTone?: string }).customTone ?? "").trim().slice(0, 200);
 
   if (rows.length === 0) {
     return Response.json({ error: "No rows provided for verdict." }, { status: 400 });
@@ -46,6 +47,7 @@ export async function POST(req: NextRequest) {
       angle,
       rows,
       localMemoryNote: body.localMemoryNote,
+      customTone,
     });
     let finalContent = "";
     let completionTokens = 0;

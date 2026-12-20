@@ -610,6 +610,7 @@ export function WeeklyPlanBoard({
                       followupDay7={selectedRow.followupDay7}
                       signals={selectedRow.signals}
                       verdict={selectedRow.verdict}
+                      crawledContextText={selectedRow.crawledContextText}
                     />
                     <div className="rounded-lg border border-border bg-surface p-3.5">
                       <div className="mb-2 flex items-center justify-between gap-2">

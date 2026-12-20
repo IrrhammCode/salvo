@@ -33,6 +33,8 @@ No real auth, no database, no sending email. Salvo ends at drafts, a Tuesday/Thu
 
 ## Brand & design system
 
+- **Engine guarantees:** every evidence quote is verified against the crawled text (ungrounded quotes dropped), crawled content is treated as untrusted data, scores are clamped/summed deterministically in code, Fireworks calls retry 429/5xx with per-row timeouts and token budgets, crawls are cached for 5 minutes, and suppression is enforced server-side.
+
 - **Typography:** `Archivo` (weights 400–900, variable) for both display headlines (extrabold, tight tracking) and UI copy, paired with `JetBrains Mono` for domains, scores, timers, tok/s, and source pills. All numerals use `tabular-nums`.
 - **Logo:** custom Salvo mark (`src/components/SalvoLogo.tsx`) — three ascending volley strokes on an ink tile with the leading stroke in Signal Vermilion — plus the extrabold `Salvo.` wordmark. The same mark drives the favicon (`src/app/icon.tsx`) and Open Graph image (`src/app/opengraph-image.tsx`).
 - **Palette:** warm alabaster canvas `#FAFAF8`, white surfaces, ink `#111110`, muted `#5C5B57`, subtle `#75736D`, hairline `#E6E4DE`, and a single Signal Vermilion accent `#E54D1F`. No gradients, no glassmorphism, no emoji.

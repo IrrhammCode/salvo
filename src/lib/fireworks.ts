@@ -56,6 +56,8 @@ export type FireworksStreamEvent =
       ttftMs: number;
       tokensPerSec: number;
       perfMetrics?: FireworksPerfMetrics;
+      retries?: number;
+      hedgeUsed?: boolean;
     };
 
 export function getFireworksApiKey(): string | null {
@@ -153,7 +155,7 @@ export async function* streamFireworksCompletionHedged(
         if (model) {
           yield { type: "model", model, usedFallback: done.usedFallback };
         }
-        yield done;
+        yield { ...done, hedgeUsed: true };
         return;
       }
 
@@ -234,42 +236,71 @@ export async function* streamFireworksCompletion(
   let activeModel = primaryModel;
   let usedFallback = false;
   let lastErrorText = "";
+  let retries = 0;
 
   for (let i = 0; i < candidateModels.length; i++) {
     const candidate = candidateModels[i];
-    let res = await openFireworksStream(apiKey, candidate, options, true);
+    let res: Response | null = null;
     let errBody = "";
+    let candidateRetries = 0;
 
-    if (!res.ok || !res.body) {
-      errBody = await res.text().catch(() => "");
+    for (let attempt = 0; attempt < 3; attempt++) {
+      res = await openFireworksStream(apiKey, candidate, options, true);
+      if (!res.ok || !res.body) {
+        errBody = await res.text().catch(() => "");
 
-      // Some models/routes reject the reasoning_effort flag — retry once without it
-      if (
-        (res.status === 400 || res.status === 422) &&
-        /reasoning/i.test(errBody)
-      ) {
-        res = await openFireworksStream(apiKey, candidate, options, false);
-        if (!res.ok || !res.body) {
-          errBody = await res.text().catch(() => errBody);
+        // Some models/routes reject the reasoning_effort flag — retry once without it
+        if (
+          (res.status === 400 || res.status === 422) &&
+          /reasoning/i.test(errBody)
+        ) {
+          res = await openFireworksStream(apiKey, candidate, options, false);
+          if (!res.ok || !res.body) {
+            errBody = await res.text().catch(() => errBody);
+          }
         }
       }
-    }
 
-    if (res.ok && res.body) {
-      response = res;
-      activeModel = candidate;
-      usedFallback = i > 0;
+      if (res.ok && res.body) break;
+
+      // Transient provider failures: retry same candidate with exponential backoff.
+      const retryable = res.status === 429 || res.status >= 500;
+      if (retryable && attempt < 2 && !options.signal?.aborted) {
+        candidateRetries += 1;
+        const delay = 250 * 2 ** attempt + Math.floor(Math.random() * 120);
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(resolve, delay);
+          const onAbort = () => {
+            clearTimeout(timer);
+            reject(new Error("Aborted"));
+          };
+          if (options.signal) {
+            if (options.signal.aborted) onAbort();
+            else options.signal.addEventListener("abort", onAbort, { once: true });
+          }
+        });
+        continue;
+      }
       break;
     }
 
-    lastErrorText = `Fireworks API (${res.status}) on ${candidate}: ${errBody.slice(0, 280)}`;
+    if (res && res.ok && res.body) {
+      response = res;
+      activeModel = candidate;
+      usedFallback = i > 0;
+      retries = candidateRetries;
+      break;
+    }
+
+    const status = res?.status ?? 0;
+    lastErrorText = `Fireworks API (${status}) on ${candidate}: ${errBody.slice(0, 280)}`;
 
     // Retry next fallback on model-not-found / not-enabled / unsupported-model errors
     // (Nexus-plan keys return 403 for direct model IDs they don't expose).
     const isModelUnavailable =
-      res.status === 404 ||
-      res.status === 403 ||
-      (res.status === 400 &&
+      status === 404 ||
+      status === 403 ||
+      (status === 400 &&
         /model|not found|does not exist|unsupported|not enabled/i.test(errBody));
 
     if (!isModelUnavailable) {
@@ -388,5 +419,6 @@ export async function* streamFireworksCompletion(
     ttftMs: ttftMs || elapsedMs,
     tokensPerSec,
     perfMetrics,
+    retries,
   };
 }

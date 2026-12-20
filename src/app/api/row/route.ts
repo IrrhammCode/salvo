@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { crawlDomain, normalizeDomainInput } from "@/lib/crawler";
+import { crawlDomainCached, normalizeDomainInput } from "@/lib/crawler";
 import { getFireworksApiKey, streamFireworksCompletion } from "@/lib/fireworks";
 import { buildRowMessages, parseRowJsonOutput } from "@/lib/prompts";
 import type { AngleId, CrawlSourceType } from "@/lib/types";
@@ -15,6 +15,8 @@ interface SingleRowRequestBody {
   targetPersona?: string;
   angle?: AngleId;
   manualNote?: string;
+  customTone?: string;
+  forceRecrawl?: boolean;
   cachedContextText?: string;
   cachedSources?: CrawlSourceType[];
 }
@@ -39,6 +41,10 @@ export async function POST(req: NextRequest) {
   const targetPersona = String(body.targetPersona ?? "").trim();
   const angle: AngleId = body.angle || "default";
   const manualNote = String(body.manualNote ?? "").trim();
+  const customTone = String(body.customTone ?? "").trim().slice(0, 200);
+  const forceRecrawl = Boolean(body.forceRecrawl);
+  const MAX_ROW_TOKENS = Number(process.env.SALVO_MAX_ROW_TOKENS || 8000);
+  const ROW_TIMEOUT_MS = Number(process.env.SALVO_ROW_TIMEOUT_MS || 20000);
   const cachedContextText = String(body.cachedContextText ?? "").trim();
 
   if (!domain || offer.length < 10) {
@@ -80,7 +86,7 @@ export async function POST(req: NextRequest) {
           });
         } else if (!contextText) {
           send("row_crawling", { domain });
-          const crawl = await crawlDomain(domain);
+          const crawl = await crawlDomainCached(domain, { fresh: forceRecrawl });
           crawlMs = crawl.crawlMs;
           companyNameGuess = crawl.companyNameGuess;
 
@@ -116,6 +122,7 @@ export async function POST(req: NextRequest) {
           offer,
           targetPersona,
           angle,
+          customTone,
           crawledText: contextText,
           availableSources: sources,
         });
@@ -123,14 +130,26 @@ export async function POST(req: NextRequest) {
         let rawBuffer = "";
         let lastEmitAt = 0;
 
+        const rowAbort = new AbortController();
+        const onParentAbort = () => rowAbort.abort();
+        if (req.signal.aborted) rowAbort.abort();
+        else req.signal.addEventListener("abort", onParentAbort, { once: true });
+        const rowTimer = setTimeout(() => rowAbort.abort(), ROW_TIMEOUT_MS);
+
+        try {
         for await (const evt of streamFireworksCompletion({
           messages,
           temperature: 0.3,
           maxTokens: 1120,
-          signal: req.signal,
+          signal: rowAbort.signal,
         })) {
           if (evt.type === "token") {
             rawBuffer += evt.text;
+            if (evt.estimatedTokens > MAX_ROW_TOKENS) {
+              throw new Error(
+                `Row exceeded the ${MAX_ROW_TOKENS}-token budget and was stopped.`,
+              );
+            }
             const now = performance.now();
             if (now - lastEmitAt >= 65) {
               lastEmitAt = now;
@@ -145,6 +164,7 @@ export async function POST(req: NextRequest) {
               evt.content,
               companyNameGuess,
               sources[0] || "homepage",
+              contextText,
             );
             send("row_done", {
               domain,
@@ -156,8 +176,14 @@ export async function POST(req: NextRequest) {
               completionTokens: evt.completionTokens,
               tokensPerSec: evt.tokensPerSec,
               crawledContextText: contextText,
+              retries: evt.retries ?? 0,
+              ungroundedSignals: parsed.ungroundedSignals ?? 0,
             });
           }
+        }
+        } finally {
+          clearTimeout(rowTimer);
+          req.signal.removeEventListener("abort", onParentAbort);
         }
       } catch (err) {
         if (!req.signal.aborted) {

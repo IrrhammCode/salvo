@@ -1,7 +1,8 @@
 "use client";
 
 import { Check, Loader2, Sparkles, Zap } from "lucide-react";
-import { ANGLE_OPTIONS, type AngleId, type AngleRunSnapshot } from "@/lib/types";
+import { ANGLE_OPTIONS, type AngleId, type AngleRunSnapshot, type BatchRowResult } from "@/lib/types";
+import { computeDeterministicHookQuality } from "@/lib/evidence-markup";
 
 interface BatchReangleBarProps {
   activeAngle: AngleId;
@@ -11,6 +12,7 @@ interface BatchReangleBarProps {
   reangleTargetAngle: AngleId | null;
   doneRowCount: number;
   snapshots: Partial<Record<AngleId, AngleRunSnapshot>>;
+  rows?: BatchRowResult[];
   onSelectAngle: (angle: AngleId) => void;
 }
 
@@ -22,6 +24,7 @@ export function BatchReangleBar({
   reangleTargetAngle,
   doneRowCount,
   snapshots,
+  rows = [],
   onSelectAngle,
 }: BatchReangleBarProps) {
   if (doneRowCount === 0) return null;
@@ -187,6 +190,72 @@ export function BatchReangleBar({
               );
             })}
           </div>
+
+          {rows.length > 0 && (() => {
+            const qualified = rows
+              .filter((r) => r.status === "done" && r.verdict !== "skip")
+              .sort((a, b) => b.icpScore - a.icpScore)
+              .slice(0, 4);
+            if (qualified.length === 0) return null;
+            const scoreFor = (row: BatchRowResult, snap: AngleRunSnapshot) => {
+              const draft = snap.rowDrafts?.[row.id];
+              if (!draft) return null;
+              return computeDeterministicHookQuality(draft.emailBody || "", row.signals).score;
+            };
+            const baseline =
+              testedAngles.find((s) => s.angle === "default") ?? testedAngles[0];
+            return (
+              <div className="mt-3 overflow-x-auto rounded-lg border border-border bg-canvas">
+                <table className="w-full min-w-[460px] text-left text-[11px]">
+                  <thead>
+                    <tr className="border-b border-border font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+                      <th className="px-2.5 py-1.5 font-medium">Account</th>
+                      {testedAngles.map((snap) => (
+                        <th key={snap.angle} className="px-2.5 py-1.5 font-medium">
+                          {snap.label}
+                        </th>
+                      ))}
+                      <th className="px-2.5 py-1.5 font-medium">Best</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {qualified.map((row) => {
+                      const scores = testedAngles.map((snap) => ({
+                        snap,
+                        score: scoreFor(row, snap),
+                      }));
+                      const valid = scores.filter(
+                        (s): s is { snap: AngleRunSnapshot; score: number } => s.score !== null,
+                      );
+                      const best = valid.sort((a, b) => b.score - a.score)[0];
+                      const baseScore = baseline ? scoreFor(row, baseline) : null;
+                      const delta = best && baseScore !== null ? best.score - baseScore : 0;
+                      return (
+                        <tr key={row.id}>
+                          <td className="px-2.5 py-1.5 font-bold text-ink">
+                            {row.companyName}
+                          </td>
+                          {scores.map(({ snap, score }) => (
+                            <td key={snap.angle} className="px-2.5 py-1.5 font-mono tabular-nums text-ink-muted">
+                              {score ?? "—"}
+                            </td>
+                          ))}
+                          <td className="px-2.5 py-1.5 font-mono tabular-nums text-ink">
+                            {best ? best.snap.label : "—"}
+                            {best && delta !== 0 && (
+                              <span className={delta > 0 ? "ml-1 text-emerald-700" : "ml-1 text-red-700"}>
+                                {delta > 0 ? `+${delta}` : delta}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
         </div>
       )}
     </section>

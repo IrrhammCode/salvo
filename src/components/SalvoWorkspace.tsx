@@ -265,6 +265,10 @@ export function SalvoWorkspace({
   const [offer, setOffer] = useState(initialOffer ?? "");
   const [targetPersona, setTargetPersona] = useState(initialPersona ?? "");
   const [customTone, setCustomTone] = useState("");
+  const suppressedRef = useRef<string[]>([]);
+  useEffect(() => {
+    suppressedRef.current = suppressedDomains;
+  }, [suppressedDomains]);
   const [editingDm, setEditingDm] = useState(false);
   const [dmDraft, setDmDraft] = useState("");
   const [domainsInput, setDomainsInput] = useState(initialDomains ?? "");
@@ -519,6 +523,7 @@ export function SalvoWorkspace({
           body: JSON.stringify({
             offer: currentOffer,
             angle,
+            customTone: customTone || undefined,
             rows: currentRows,
             localMemoryNote: localMemoryNote || undefined,
           }),
@@ -655,6 +660,7 @@ export function SalvoWorkspace({
             targetPersona: effectivePersona,
             angle: effectiveAngle,
             customTone: effectiveCustomTone,
+            suppress: suppressedRef.current,
           }),
           signal: controller.signal,
         });
@@ -1018,6 +1024,7 @@ export function SalvoWorkspace({
             offer,
             targetPersona,
             angle: targetAngle,
+            customTone: customTone || undefined,
             rows: eligibleRows.map((r) => ({
               id: r.id,
               domain: r.domain,
@@ -1298,6 +1305,7 @@ export function SalvoWorkspace({
     setRows(loadedRows);
     setOffer(batch.offer);
     setTargetPersona(batch.targetPersona);
+    setCustomTone(batch.customTone ?? "");
     setDomainsInput(batch.domainsInput || loadedRows.map((r) => r.domain).join("\n"));
     setBatchAngle(batch.angle);
     setAngleFromMemory(false);
@@ -2159,6 +2167,7 @@ export function SalvoWorkspace({
             reangleTargetAngle={reangleTargetAngle}
             doneRowCount={doneRows.length}
             snapshots={angleSnapshots}
+            rows={rows}
             onSelectAngle={(angle) => void handleBatchReangle(angle)}
           />
         )}
@@ -2826,6 +2835,7 @@ export function SalvoWorkspace({
                           followupDay7={selectedRow.followupDay7}
                           signals={selectedRow.signals}
                           verdict={selectedRow.verdict}
+                          crawledContextText={selectedRow.crawledContextText}
                         />
                       )}
 

@@ -11,6 +11,7 @@ interface HonestyChecklistProps {
   followupDay7?: string;
   signals: EvidenceSignal[];
   verdict: RowVerdict;
+  crawledContextText?: string;
 }
 
 export function HonestyChecklist({
@@ -19,6 +20,7 @@ export function HonestyChecklist({
   followupDay7,
   signals,
   verdict,
+  crawledContextText,
 }: HonestyChecklistProps) {
   const audit = useMemo(
     () =>
@@ -28,8 +30,9 @@ export function HonestyChecklist({
         followupDay7,
         signals,
         verdict,
+        crawledContextText,
       }),
-    [emailBody, followupDay3, followupDay7, signals, verdict],
+    [emailBody, followupDay3, followupDay7, signals, verdict, crawledContextText],
   );
 
   if (!emailBody.trim()) return null;

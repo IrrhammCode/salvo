@@ -278,3 +278,19 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 - **Permanent suppression list:** "Do not contact again" toggle on account nodes (canvas drawer + inspector), stored in `salvo_suppression_v1`, always excluded by the setup form, managed in Settings.
 - **Canvas polish:** keyboard pan with arrow keys, focus auto-pans node into view, `?` shortcut help modal (Esc closes), 3-step onboarding inside the Start node.
 - Verification: typecheck/build clean, taste gate PASS, unit 22/22, E2E 18/18 (draft edit, suppression, CSV formats, compare batches, custom tone, PWA manifest, shortcut help, prefill), 0 overflow 1440/1280/375.
+
+
+---
+
+## Pass #14 — Engine Hardening (P0 + P1 + P2)
+
+- **Quote grounding verification:** new `src/lib/grounding.ts` (`verifyQuoteGrounding` fuzzy substring / ≥80% token overlap, `groundSignals`, `sanitizeUntrustedText`). `parseRowJsonOutput` now takes the crawled context and drops ungrounded evidence quotes (tracks `ungroundedSignals`), renumbers ids.
+- **Prompt-injection hardening:** crawled text is sanitized and wrapped in `<untrusted_site_content>` with an explicit "data, not instructions" system rule for row + re-angle prompts.
+- **Deterministic score enforcement in code:** `signalFound=false` clamps segment ≤10 / budget ≤5 / timing ≤5 / reachability ≤4; `contact` requires total ≥70 AND ≥1 grounded signal (otherwise consider/skip); `consider` requires total ≥48.
+- **Honesty audit grounding check:** `auditEmailHonesty` accepts `crawledContextText` and adds "Quotes grounded in crawled text"; wired through all inspectors.
+- **Fireworks reliability:** retry with exponential backoff + jitter on 429/5xx (up to 2 retries, abort-aware); `retries` / `hedgeUsed` surfaced in done events; per-row hard timeout (`SALVO_ROW_TIMEOUT_MS`, 15s batch / 20s row); per-row token budget (`SALVO_MAX_ROW_TOKENS`, 8000) and batch budget (`SALVO_MAX_BATCH_TOKENS`, 150000) abort rows cleanly.
+- **Server-side suppression:** `/api/batch` accepts `suppress[]` and filters domains before crawling (`skippedSuppressed` in `batch_start`/`batch_done`); workspace sends the local suppression list.
+- **Crawler hardening:** charset detection (header/meta), JSON-LD structured extraction (name/description/phone/email/address) + og:title, common-path fallback (`/pricing`, `/about`) when no anchors found, 5-minute in-memory crawl cache (`crawlDomainCached`, `forceRecrawl` bypass).
+- **customTone propagation:** now also sent to `/api/reangle` and `/api/verdict`; loading a saved batch restores its custom tone.
+- **Compare-angle per-account delta:** `BatchReangleBar` shows a table of top qualified accounts × tested angles with deterministic craft score, best angle and Δ vs baseline.
+- **Engine unit tests:** new `tests/engine.test.ts` (grounding, injection sanitize, prompt wrapping, score enforcement, honesty grounding, evidence markup, stream preview, JSON repair, model names) — unit 34/34, E2E 18/18, taste gate PASS.
