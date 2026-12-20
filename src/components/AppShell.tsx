@@ -18,6 +18,7 @@ import {
   SalvoWorkspace,
   type LoadedBatchRequest,
   type PresetRunRequest,
+  type WorkspaceApi,
 } from "@/components/SalvoWorkspace";
 import { WeeklyPlanBoard } from "@/components/WeeklyPlanBoard";
 import { SalvoBrand } from "@/components/SalvoLogo";
@@ -86,6 +87,7 @@ export function AppShell() {
     EMPTY_WORKSPACE_PROGRESS,
   );
   const [viewMode, setViewMode] = useState<"canvas" | "sections">("canvas");
+  const workspaceApiRef = useRef<WorkspaceApi | null>(null);
   const [activeBatch, setActiveBatch] = useState<SavedWeeklyBatch | null>(null);
   const [presetRequest, setPresetRequest] = useState<PresetRunRequest | null>(null);
   const [loadedBatchRequest, setLoadedBatchRequest] =
@@ -628,6 +630,9 @@ export function AppShell() {
               nexusStatus={nexusStatus}
               onSetOutcome={handleSetOutcome}
               onQuickLaunch={handleQuickLaunch}
+              apiRef={workspaceApiRef}
+              savedBatches={store.savedBatches}
+              onOpenBatch={handleOpenSavedBatch}
               onOpenSections={(id) => {
                 setViewMode("sections");
                 if (id) setTimeout(() => scrollToSection(id), 80);
@@ -913,6 +918,7 @@ export function AppShell() {
             onActiveBatchChange={handleActiveBatchChange}
             onMemoryChange={refreshMemory}
             onProgressChange={setWorkspaceProgress}
+            apiRef={workspaceApiRef}
           />
         </div>
 

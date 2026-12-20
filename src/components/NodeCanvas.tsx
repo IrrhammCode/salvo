@@ -4,14 +4,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   Check,
+  Copy,
+  Download,
   Globe,
   Loader2,
   Mail,
   Maximize,
+  Pencil,
   Play,
+  Plus,
+  RefreshCw,
+  RotateCcw,
   Scale,
   Settings,
   Sparkles,
+  Square,
+  Trash2,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -19,7 +27,11 @@ import { AccountNodeDrawer } from "@/components/AccountNodeDrawer";
 import { ScoreRing } from "@/components/ScoreRing";
 import { StatusChain } from "@/components/StatusChain";
 import type { WorkspaceProgress } from "@/components/NodePipeline";
-import { assignWeeklySlots } from "@/lib/csv";
+import { assignWeeklySlots, buildOutboundCsv, triggerCsvDownload } from "@/lib/csv";
+import { stripSignalMarkers } from "@/lib/evidence-markup";
+import { ANGLE_OPTIONS } from "@/lib/types";
+import type { AngleId } from "@/lib/types";
+import type { WorkspaceApi } from "@/components/SalvoWorkspace";
 import type { AngleMemoryStore } from "@/lib/angle-memory";
 import { FOUNDER_PRESETS } from "@/lib/presets";
 import type {
@@ -40,13 +52,16 @@ interface NodeCanvasProps {
   onSetOutcome: (row: BatchRowResult, status: FounderOutcomeStatus) => void;
   onQuickLaunch: (presetId: string) => void;
   onOpenSections: (sectionId?: string) => void;
+  apiRef: React.MutableRefObject<WorkspaceApi | null>;
+  savedBatches: SavedWeeklyBatch[];
+  onOpenBatch: (batch: SavedWeeklyBatch) => void;
 }
 
 type NodeState = "idle" | "running" | "done";
 
 interface CanvasNode {
   id: string;
-  kind: "stage" | "verdict" | "account" | "lane" | "settings" | "start";
+  kind: "stage" | "verdict" | "account" | "lane" | "settings" | "start" | "reangle" | "batches";
   x: number;
   y: number;
   w: number;
@@ -107,6 +122,7 @@ function buildLayout(
   memoryStore: AngleMemoryStore,
   progress: WorkspaceProgress,
   compact: boolean,
+  savedBatches: SavedWeeklyBatch[],
 ): { nodes: CanvasNode[]; edges: CanvasEdge[]; worldW: number; worldH: number } {
   const rows = batch?.rows ?? [];
   const hasBatch = rows.length > 0;
@@ -174,7 +190,7 @@ function buildLayout(
         ];
     return compact
       ? { nodes, edges: [], worldW: 360, worldH: 560 }
-      : { nodes, edges: [], worldW: 1360, worldH: 640 };
+      : { nodes, edges: [], worldW: 1460, worldH: 640 };
   }
 
   const doneRows = rows.filter((r) => r.status === "done");
@@ -306,10 +322,10 @@ function buildLayout(
     {
       id: "settings",
       kind: "settings",
-      x: 1110,
+      x: 1230,
       y: 190,
-      w: 170,
-      h: 96,
+      w: 190,
+      h: 90,
       title: "Workspace",
       stat: "Nexus",
       caption: "Profile & settings",
@@ -317,6 +333,35 @@ function buildLayout(
       sectionId: "settings",
     },
   ];
+
+  if (doneRows.length > 0) {
+    nodes.push({
+      id: "reangle",
+      kind: "reangle",
+      x: 1230,
+      y: 300,
+      w: 190,
+      h: 220,
+      title: "Re-angle",
+      stat: "5 angles",
+      caption: "rewrite all drafts, zero re-crawl",
+      sectionId: "flow",
+    });
+  }
+  if (savedBatches.length > 0) {
+    nodes.push({
+      id: "batches",
+      kind: "batches",
+      x: 1230,
+      y: 540,
+      w: 190,
+      h: 190,
+      title: "Batches",
+      stat: `${savedBatches.length} saved`,
+      caption: "click to reopen",
+      sectionId: "batches",
+    });
+  }
 
   const edges: CanvasEdge[] = [
     { id: "e-in-cr", from: "stage-input", to: "stage-crawl", tone: "stage", orientation: "h", pulse: true },
@@ -331,7 +376,7 @@ function buildLayout(
   const accountH = 120;
   const accountY = 330;
   const accountGap = 132;
-  const bandX = [60, 480, 900];
+  const bandX = [40, 430, 820];
   const verdictOrder: RowVerdict[] = ["contact", "consider", "skip"];
 
   let globalRow = 0;
@@ -411,7 +456,7 @@ function buildLayout(
     return {
       nodes,
       edges,
-      worldW: 1360,
+      worldW: 1460,
       worldH: lanesY + 104 + 60,
     };
   }
@@ -428,10 +473,14 @@ function buildLayout(
     } else if (node.kind === "settings") {
       compactNodes.push({ ...node, x: 70, y: 30 + 5 * 146 + 130, w: 220, h: 96 });
     } else if (node.kind === "account") {
-      compactNodes.push({ ...node, x: 30, y: 1120 + doneRows.indexOf(node.row!) * 136, w: 300, h: 124 });
+      compactNodes.push({ ...node, x: 30, y: 1420 + doneRows.indexOf(node.row!) * 136, w: 300, h: 124 });
     } else if (node.kind === "lane") {
       const laneIdx = ["lane-today", "lane-thursday", "lane-skip"].indexOf(node.id);
-      compactNodes.push({ ...node, x: 60, y: 1120 + doneRows.length * 136 + 30 + laneIdx * 112, w: 240, h: 100 });
+      compactNodes.push({ ...node, x: 60, y: 1420 + doneRows.length * 136 + 30 + laneIdx * 112, w: 240, h: 100 });
+    } else if (node.kind === "reangle") {
+      compactNodes.push({ ...node, x: 30, y: 30 + 5 * 146 + 250, w: 300, h: 200 });
+    } else if (node.kind === "batches") {
+      compactNodes.push({ ...node, x: 30, y: 30 + 5 * 146 + 470, w: 300, h: 190 });
     } else {
       compactNodes.push(node);
     }
@@ -441,7 +490,7 @@ function buildLayout(
     nodes: compactNodes,
     edges: compactEdges,
     worldW: 360,
-    worldH: 1120 + doneRows.length * 136 + 30 + 3 * 112 + 40,
+    worldH: 1420 + doneRows.length * 136 + 30 + 3 * 112 + 40,
   };
 }
 
@@ -478,6 +527,9 @@ export function NodeCanvas({
   onSetOutcome,
   onQuickLaunch,
   onOpenSections,
+  apiRef,
+  savedBatches,
+  onOpenBatch,
 }: NodeCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const vpRef = useRef({ x: 0, y: 0, scale: 1 });
@@ -485,6 +537,10 @@ export function NodeCanvas({
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({});
   const [selectedRow, setSelectedRow] = useState<BatchRowResult | null>(null);
   const [compact, setCompact] = useState(false);
+  const [canvasFilter, setCanvasFilter] = useState<
+    "all" | "contact" | "consider" | "skip" | "none" | "contacted" | "replied"
+  >("all");
+  const [copiedQualified, setCopiedQualified] = useState(false);
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<{
     type: "pan" | "node";
@@ -502,8 +558,8 @@ export function NodeCanvas({
   }, [vp]);
 
   const layout = useMemo(
-    () => buildLayout(batch, memoryStore, progress, compact),
-    [batch, memoryStore, progress, compact],
+    () => buildLayout(batch, memoryStore, progress, compact, savedBatches),
+    [batch, memoryStore, progress, compact, savedBatches],
   );
   const { nodes, edges, worldW, worldH } = layout;
 
@@ -682,6 +738,89 @@ export function NodeCanvas({
     });
   };
 
+  const rows = batch?.rows ?? [];
+  const doneRows = rows.filter((r) => r.status === "done");
+  const qualifiedRows = doneRows
+    .filter((r) => r.verdict !== "skip")
+    .sort((a, b) => b.icpScore - a.icpScore);
+  const slotsMap = useMemo(() => (batch ? assignWeeklySlots(rows) : {}), [batch, rows]);
+  const contactCount = doneRows.filter((r) => r.verdict === "contact").length;
+  const considerCount = doneRows.filter((r) => r.verdict === "consider").length;
+  const skipCount = doneRows.filter((r) => r.verdict === "skip").length;
+  const outcomeCounts = useMemo(() => {
+    let none = 0;
+    let contacted = 0;
+    let replied = 0;
+    for (const r of doneRows) {
+      if (r.verdict === "skip") continue;
+      const st = memoryStore.outcomes[r.domain.toLowerCase()]?.status;
+      if (st === "replied") replied += 1;
+      else if (st === "contacted") contacted += 1;
+      else none += 1;
+    }
+    return { none, contacted, replied };
+  }, [doneRows, memoryStore.outcomes]);
+
+  const manualHours = (() => {
+    const mins = rows.length * 15;
+    if (mins >= 60) {
+      const hrs = mins / 60;
+      return `${hrs % 1 === 0 ? hrs.toFixed(0) : hrs.toFixed(1)} hrs`;
+    }
+    return `${mins} min`;
+  })();
+
+  const elapsedDisplay = progress.running
+    ? progress.elapsedMs / 1000
+    : batch
+      ? batch.elapsedMs / 1000
+      : 0;
+
+  const matchesFilter = useCallback(
+    (row: BatchRowResult) => {
+      if (canvasFilter === "all") return true;
+      const entry = memoryStore.outcomes[row.domain.toLowerCase()];
+      const st: FounderOutcomeStatus = entry ? entry.status : "none";
+      if (canvasFilter === "contact" || canvasFilter === "consider" || canvasFilter === "skip") {
+        return row.verdict === canvasFilter;
+      }
+      if (canvasFilter === "none") return row.verdict !== "skip" && st === "none";
+      return st === canvasFilter;
+    },
+    [canvasFilter, memoryStore.outcomes],
+  );
+
+  const handleCopyQualified = useCallback(() => {
+    if (qualifiedRows.length === 0) return;
+    const text = qualifiedRows
+      .map((r) => {
+        const slot = slotsMap[r.id] === "today" ? "TODAY (TUE)" : "THURSDAY";
+        return [
+          `=== ${r.companyName} (${r.domain}) · ${r.icpScore}/100 · ${slot} ===`,
+          `Subject: ${r.emailSubject}`,
+          stripSignalMarkers(r.emailBody),
+          r.followupDay3 ? `\n[Day 3 Follow-Up]\n${stripSignalMarkers(r.followupDay3)}` : "",
+          r.followupDay7 ? `\n[Day 7 Follow-Up]\n${stripSignalMarkers(r.followupDay7)}` : "",
+          r.linkedinDm ? `\n[LinkedIn DM]\n${r.linkedinDm}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n");
+      })
+      .join("\n\n");
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedQualified(true);
+    setTimeout(() => setCopiedQualified(false), 1600);
+  }, [qualifiedRows, slotsMap]);
+
+  const handleExportCsv = useCallback(() => {
+    if (qualifiedRows.length === 0) return;
+    const csv = buildOutboundCsv(qualifiedRows, slotsMap);
+    triggerCsvDownload(
+      csv,
+      `salvo-this-weeks-10-qualified-${new Date().toISOString().slice(0, 10)}.csv`,
+    );
+  }, [qualifiedRows, slotsMap]);
+
   const selectedOutcome: FounderOutcomeStatus = selectedRow
     ? memoryStore.outcomes[selectedRow.domain.toLowerCase()]?.status ?? "none"
     : "none";
@@ -693,6 +832,160 @@ export function NodeCanvas({
       aria-label="Full node canvas"
       className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface"
     >
+      {/* Toolbar: live telemetry + run controls + outreach actions + filters */}
+      <div className="flex shrink-0 flex-col gap-1.5 border-b border-border bg-canvas px-3 py-2">
+        <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-wider ${
+              running
+                ? "border-accent bg-accent-soft text-accent"
+                : "border-border bg-surface text-ink-muted"
+            }`}
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                running ? "animate-pulse-dot bg-accent" : "bg-ink"
+              }`}
+            />
+            {running ? "Live" : "Ready"}
+          </span>
+          <span className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] tabular-nums text-ink-muted">
+            Elapsed <b className="text-ink">{elapsedDisplay.toFixed(2)}s</b>
+          </span>
+          <span className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] tabular-nums text-ink-muted">
+            Tokens <b className="text-ink">{(batch?.totalTokens ?? 0).toLocaleString()}</b>
+          </span>
+          <span className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] tabular-nums text-ink-muted">
+            Compression{" "}
+            <b className="text-ink">
+              {rows.length ? `${manualHours} → ${elapsedDisplay.toFixed(1)}s` : "—"}
+            </b>
+          </span>
+          <span className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] tabular-nums text-ink-muted">
+            Cut <b className="text-emerald-700">{contactCount}</b>·
+            <b className="text-amber-700">{considerCount}</b>·
+            <b className="text-stone-600">{skipCount}</b>
+          </span>
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1.5">
+            {running ? (
+              <button
+                type="button"
+                onClick={() => apiRef.current?.stop()}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-ink bg-ink px-2 py-1 text-[11px] font-bold text-canvas transition hover:bg-ink/90"
+              >
+                <Square className="h-2.5 w-2.5 fill-current" />
+                Stop
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => apiRef.current?.runBatch()}
+                disabled={rows.length === 0}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-accent px-2 py-1 text-[11px] font-bold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Re-run
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => apiRef.current?.newWeek()}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
+            >
+              <Plus className="h-3 w-3" />
+              New week
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                apiRef.current?.openInputs();
+                onOpenSections("flow");
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
+            >
+              <Pencil className="h-3 w-3" />
+              Edit inputs
+            </button>
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <button
+            type="button"
+            onClick={handleCopyQualified}
+            disabled={qualifiedRows.length === 0}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-bold text-ink-muted transition hover:border-ink hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {copiedQualified ? (
+              <>
+                <Check className="h-3 w-3 text-emerald-600" />
+                Copied {qualifiedRows.length}
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" />
+                Copy Qualified
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={qualifiedRows.length === 0}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-ink bg-ink px-2 py-1 text-[11px] font-bold text-canvas transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Download className="h-3 w-3" />
+            Export CSV (No Skips)
+          </button>
+          <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+          {(
+            [
+              { id: "all", label: "All", count: rows.length },
+              { id: "contact", label: "Worth Tue", count: contactCount },
+              { id: "consider", label: "Consider", count: considerCount },
+              { id: "skip", label: "Skip", count: skipCount },
+              { id: "none", label: "Not contacted", count: outcomeCounts.none },
+              { id: "contacted", label: "Contacted", count: outcomeCounts.contacted },
+              { id: "replied", label: "Replied", count: outcomeCounts.replied },
+            ] as const
+          ).map((chip) => {
+            const active = canvasFilter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                data-canvas-filter={chip.id}
+                aria-pressed={active}
+                onClick={() => setCanvasFilter(chip.id)}
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 py-1 font-mono text-[10px] font-bold transition-colors ${
+                  active
+                    ? "border-ink bg-ink text-canvas"
+                    : "border-border bg-surface text-ink-muted hover:border-ink hover:text-ink"
+                }`}
+              >
+                {chip.label}
+                <span className={active ? "text-canvas/70" : "text-ink-subtle"}>
+                  {chip.count}
+                </span>
+              </button>
+            );
+          })}
+          {Object.keys(memoryStore.outcomes).length > 0 && (
+            <>
+              <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+              <button
+                type="button"
+                onClick={() => apiRef.current?.clearMemory()}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
+              >
+                <Trash2 className="h-3 w-3" />
+                Clear memory
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
       <div
         ref={containerRef}
         onPointerDown={(e) => {
@@ -778,6 +1071,7 @@ export function NodeCanvas({
             const outcome: FounderOutcomeStatus = row
               ? memoryStore.outcomes[row.domain.toLowerCase()]?.status ?? "none"
               : "none";
+            const dimmed = isAccount && row ? !matchesFilter(row) : false;
             return (
               <div
                 key={node.id}
@@ -785,8 +1079,10 @@ export function NodeCanvas({
                 data-account-node={isAccount && row ? row.domain : undefined}
                 onPointerDown={(e) => startNodeDrag(e, node)}
                 style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
-                className={`absolute rounded-xl ${isAccount ? "rounded-xl" : ""} ${
-                  node.kind === "stage" ? "rounded-2xl" : ""
+                className={`absolute rounded-xl transition-opacity duration-300 ${
+                  isAccount ? "rounded-xl" : ""
+                } ${node.kind === "stage" ? "rounded-2xl" : ""} ${
+                  dimmed ? "pointer-events-none opacity-20" : ""
                 }`}
               >
                 {isAccount && row ? (
@@ -892,6 +1188,78 @@ export function NodeCanvas({
                       className="mt-3 cursor-pointer text-left font-mono text-[10px] text-ink-subtle underline-offset-2 hover:text-ink hover:underline"
                     >
                       or paste your own 10 domains →
+                    </button>
+                  </div>
+                ) : node.kind === "reangle" ? (
+                  <div className="flex h-full flex-col rounded-xl border border-border bg-surface p-3 shadow-[0_1px_2px_rgba(17,17,16,0.04)]">
+                    <span className="flex items-center justify-between gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-ink-subtle">
+                      Re-angle
+                      <RefreshCw className="h-3.5 w-3.5 text-ink-muted" />
+                    </span>
+                    <span className="mt-0.5 block font-mono text-[9px] uppercase tracking-wider text-ink-subtle">
+                      rewrite all · ~2s · no re-crawl
+                    </span>
+                    <div className="mt-2 flex flex-1 flex-col gap-1">
+                      {ANGLE_OPTIONS.map((opt) => {
+                        const active = batch?.angle === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={running}
+                            aria-pressed={active}
+                            aria-label={`Re-angle all drafts to ${opt.label}`}
+                            onClick={() => apiRef.current?.reangle(opt.id as AngleId)}
+                            className={`cursor-pointer rounded-md border px-2 py-1 text-left font-mono text-[10px] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                              active
+                                ? "border-ink bg-ink text-canvas"
+                                : "border-border bg-canvas text-ink-muted hover:border-ink hover:text-ink"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : node.kind === "batches" ? (
+                  <div className="flex h-full flex-col rounded-xl border border-border bg-surface p-3 shadow-[0_1px_2px_rgba(17,17,16,0.04)]">
+                    <span className="flex items-center justify-between gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-ink-subtle">
+                      Batches
+                      <span className="tabular-nums">{savedBatches.length}</span>
+                    </span>
+                    <div className="mt-2 flex flex-1 flex-col gap-1">
+                      {savedBatches.slice(0, 3).map((b) => {
+                        const worth = b.rows.filter(
+                          (r) => r.status === "done" && r.verdict === "contact",
+                        ).length;
+                        return (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() => onOpenBatch(b)}
+                            className="cursor-pointer rounded-md border border-border bg-canvas px-2 py-1 text-left transition hover:border-ink hover:bg-surface"
+                          >
+                            <span className="block truncate font-mono text-[10px] font-bold text-ink">
+                              {b.presetTag ?? "Custom batch"}
+                            </span>
+                            <span className="block truncate font-mono text-[9px] text-ink-subtle">
+                              {new Date(b.savedAt).toLocaleDateString("en-US", {
+                                month: "short",
+                                day: "numeric",
+                              })}{" "}
+                              · {worth} Tue
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onOpenSections("batches")}
+                      className="mt-1.5 cursor-pointer text-left font-mono text-[9px] text-ink-subtle underline-offset-2 hover:text-ink hover:underline"
+                    >
+                      all batches →
                     </button>
                   </div>
                 ) : (
@@ -1048,6 +1416,7 @@ export function NodeCanvas({
         row={selectedRow}
         outcome={selectedOutcome}
         onSetOutcome={onSetOutcome}
+        onRunSingleRow={(row, opts) => apiRef.current?.runSingleRow(row, opts)}
         onClose={() => setSelectedRow(null)}
       />
     </section>

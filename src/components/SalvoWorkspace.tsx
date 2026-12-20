@@ -93,6 +93,19 @@ export interface LoadedBatchRequest {
   nonce: number;
 }
 
+export interface WorkspaceApi {
+  runBatch: () => void;
+  stop: () => void;
+  newWeek: () => void;
+  reangle: (angle: AngleId) => void;
+  openInputs: () => void;
+  runSingleRow: (
+    row: BatchRowResult,
+    opts?: { angle?: AngleId; manualNote?: string; forceRecrawl?: boolean },
+  ) => void;
+  clearMemory: () => void;
+}
+
 export interface SalvoWorkspaceProps {
   /** Embedded inside AppShell: hides the internal header/footer/how-it-works modal. */
   embedded?: boolean;
@@ -112,6 +125,8 @@ export interface SalvoWorkspaceProps {
   onMemoryChange?: () => void;
   /** Live progress snapshot for the single-page Signal Flow pipeline. */
   onProgressChange?: (progress: WorkspaceProgress) => void;
+  /** Optional imperative bridge so the canvas toolbar can drive the engine. */
+  apiRef?: React.MutableRefObject<WorkspaceApi | null>;
 }
 
 function formatManualTimeLabel(rowCount: number): string {
@@ -274,6 +289,7 @@ export function SalvoWorkspace({
   onActiveBatchChange,
   onMemoryChange,
   onProgressChange,
+  apiRef,
 }: SalvoWorkspaceProps = {}) {
   const [health, setHealth] = useState<HealthState | null>(null);
   const [offer, setOffer] = useState(initialOffer ?? "");
@@ -1718,6 +1734,30 @@ export function SalvoWorkspace({
 
   const activePreset = FOUNDER_PRESETS.find((p) => p.id === activePresetId) ?? null;
   const showCollapsedBar = rows.length > 0 && !inputsOpen;
+
+  useEffect(() => {
+    if (!apiRef) return;
+    apiRef.current = {
+      runBatch: () => void runBatch(),
+      stop: handleStop,
+      newWeek: handleNewWeek,
+      reangle: (angle) => void handleBatchReangle(angle),
+      openInputs: () => setInputsOpen(true),
+      runSingleRow: (row, opts) => void runSingleRow(row, opts ?? {}),
+      clearMemory: handleClearMemory,
+    };
+    return () => {
+      apiRef.current = null;
+    };
+  }, [
+    apiRef,
+    runBatch,
+    handleStop,
+    handleNewWeek,
+    handleBatchReangle,
+    runSingleRow,
+    handleClearMemory,
+  ]);
 
   const globalErrorBanner = globalError ? (
     <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-900">

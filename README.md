@@ -28,7 +28,7 @@ No real auth, no database, no sending email. Salvo ends at drafts, a Tuesday/Thu
 |---|---|
 | **`/`** | Bold editorial landing page — two-column hero with an animated Crawl → Judge → Draft static preview, honest proof strip, Before/After band, "Who it's for" scope band, interactive Product Anatomy stepper, 1-click Judge Demo Access, FAQ accordion, closing CTA band, and a vermilion scroll-progress line. |
 | **`/login`** | 1-click demo account chooser — **Irham · Services Founder** and **Alex · SaaS Founder**, with what each pre-loads, `Active now` badge, and sanitized `?next=/app...` support. Zero passwords. |
-| **`/app`** | **Full node canvas** by default (pan/zoom/drag nodes, curved animated edges, minimap; stages → verdict → account nodes with score rings + `Not contacted → Contacted → Replied` status chain → week lanes; account drawer) with a `Canvas / Sections` toggle to the detailed single-page view (pipeline, verdict, filters, weekly board, batches, settings). |
+| **`/app`** | **Full node canvas** by default (pan/zoom/drag nodes, curved animated edges, minimap; stages → verdict → account nodes with score rings + `Not contacted → Contacted → Replied` status chain → week lanes; canvas toolbar with HUD/run controls/Copy Qualified/Export CSV/filters, Re-angle node, saved Batches node, account drawer with re-angle + blocked-row recovery) with a `Canvas / Sections` toggle to the detailed single-page view (pipeline, verdict, filters, weekly board, batches, settings). |
 
 ---
 

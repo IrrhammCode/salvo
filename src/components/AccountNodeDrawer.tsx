@@ -1,18 +1,31 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, ExternalLink, Globe, MessageSquare, X } from "lucide-react";
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Globe,
+  MessageSquare,
+  RefreshCw,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { EvidenceEmailPanel } from "@/components/EvidenceEmailPanel";
 import { HonestyChecklist } from "@/components/HonestyChecklist";
 import { ScoreBreakdownPanel } from "@/components/ScoreBreakdownPanel";
 import { ScoreRing } from "@/components/ScoreRing";
 import { StatusChain } from "@/components/StatusChain";
-import type { BatchRowResult, FounderOutcomeStatus } from "@/lib/types";
+import { ANGLE_OPTIONS, type AngleId, type BatchRowResult, type FounderOutcomeStatus } from "@/lib/types";
 
 interface AccountNodeDrawerProps {
   row: BatchRowResult | null;
   outcome: FounderOutcomeStatus;
   onSetOutcome: (row: BatchRowResult, status: FounderOutcomeStatus) => void;
+  onRunSingleRow?: (
+    row: BatchRowResult,
+    opts?: { angle?: AngleId; manualNote?: string; forceRecrawl?: boolean },
+  ) => void;
   onClose: () => void;
 }
 
@@ -25,9 +38,11 @@ export function AccountNodeDrawer({
   row,
   outcome,
   onSetOutcome,
+  onRunSingleRow,
   onClose,
 }: AccountNodeDrawerProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [manualNote, setManualNote] = useState("");
 
   useEffect(() => {
     if (!row) return;
@@ -40,6 +55,7 @@ export function AccountNodeDrawer({
 
   useEffect(() => {
     setCopiedKey(null);
+    setManualNote("");
   }, [row?.id]);
 
   if (!row) return null;
@@ -122,6 +138,80 @@ export function AccountNodeDrawer({
                 ? `Skip — ${row.disqualifyingSignal}`
                 : row.verdictReason}
             </p>
+          )}
+
+          {(row.status === "blocked" || row.status === "error") && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950">
+              <div className="font-bold">
+                {row.status === "blocked"
+                  ? "Automated crawl blocked on this domain"
+                  : "Row generation failed"}
+              </div>
+              <p className="mt-1 text-amber-900">
+                {row.crawlErrorReason || row.errorMessage}
+              </p>
+              <label
+                htmlFor="canvas-manual-note"
+                className="mt-3 block text-[10px] font-bold uppercase tracking-wider text-amber-900"
+              >
+                Manual fallback note (1–2 sentences)
+              </label>
+              <textarea
+                id="canvas-manual-note"
+                rows={3}
+                value={manualNote}
+                onChange={(e) => setManualNote(e.target.value)}
+                placeholder={`Paste what ${row.domain} does or a detail you noticed so Salvo can judge & draft without crawling.`}
+                className="mt-1 w-full resize-none rounded-lg border border-amber-200 bg-white px-2.5 py-2 text-xs leading-relaxed text-ink outline-none focus:border-ink"
+              />
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={manualNote.trim().length < 10}
+                  onClick={() => onRunSingleRow?.(row, { manualNote })}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  Judge &amp; Draft From Note
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRunSingleRow?.(row, { forceRecrawl: true })}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[11px] font-bold text-ink transition hover:border-ink"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Retry Live Crawl
+                </button>
+              </div>
+            </div>
+          )}
+
+          {row.status === "done" && (
+            <div>
+              <div className="mb-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+                Re-angle just this account (~1s)
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {ANGLE_OPTIONS.map((opt) => {
+                  const active = row.angle === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onRunSingleRow?.(row, { angle: opt.id })}
+                      className={`cursor-pointer rounded-md border px-2 py-1 text-[11px] font-bold transition ${
+                        active
+                          ? "border-ink bg-ink text-canvas"
+                          : "border-border bg-canvas text-ink-muted hover:border-ink hover:text-ink"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           )}
 
           {row.status === "done" && row.verdict !== "skip" && (

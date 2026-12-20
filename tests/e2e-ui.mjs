@@ -1051,9 +1051,71 @@ async function main() {
       assertEq(afterContact.stored, "contacted", "canvas status chain did not persist");
       assert(afterContact.outreachStat.includes("3·1"), `outreach stage stat did not update: ${afterContact.outreachStat}`);
 
-      // Toggle to sections and back
-      await showSections();
-      assert(await evalJs(`document.querySelector("#flow")?.offsetParent !== null`), "sections view did not appear after toggle");
+      // Toolbar features: run controls, actions, re-angle node, batches node
+      const features = await evalJs(`(() => {
+        const root = document.querySelector('[aria-label="Full node canvas"]');
+        const text = root?.innerText ?? "";
+        return {
+          rerun: text.includes("Re-run"),
+          newWeek: text.includes("New week"),
+          editInputs: text.includes("Edit inputs"),
+          copyQualified: text.includes("Copy Qualified"),
+          exportCsv: text.includes("Export CSV (No Skips)"),
+          reangleNode: !!document.querySelector('[data-canvas-node="reangle"]'),
+          reangleAngles: document.querySelectorAll('[data-canvas-node="reangle"] button[aria-pressed]').length,
+          batchesNode: !!document.querySelector('[data-canvas-node="batches"]'),
+          batchesText: document.querySelector('[data-canvas-node="batches"]')?.innerText ?? "",
+          filters: document.querySelectorAll('[data-canvas-filter]').length,
+        };
+      })()`);
+      assert(features.rerun && features.newWeek && features.editInputs, "canvas run/edit toolbar controls missing");
+      assert(features.copyQualified && features.exportCsv, "canvas outreach actions missing");
+      assert(features.reangleNode && features.reangleAngles === 5, "canvas re-angle node missing angles");
+      assert(features.batchesNode && features.batchesText.includes("Services"), "canvas batches node missing saved batches");
+      assertEq(features.filters, 7, "canvas filter chips missing");
+
+      // Filter chips dim non-matching account nodes
+      await evalJs(`document.querySelector('[data-canvas-filter="replied"]')?.click()`);
+      await sleep(350);
+      const dimmed = await evalJs(`({
+        dimmed: document.querySelectorAll('[data-canvas-node="account"].opacity-20').length,
+        pressed: document.querySelector('[data-canvas-filter="replied"]')?.getAttribute("aria-pressed"),
+      })`);
+      assertEq(dimmed.dimmed, 4, "replied filter should dim 4 non-replied account nodes");
+      assertEq(dimmed.pressed, "true", "canvas filter chip aria-pressed not set");
+      await evalJs(`document.querySelector('[data-canvas-filter="all"]')?.click()`);
+      await sleep(250);
+
+      // Export CSV from the canvas toolbar
+      await evalJs(`(() => {
+        window.__blob = null; window.__dl = null;
+        URL.createObjectURL = (blob) => { window.__blob = blob; return "blob:test"; };
+        URL.revokeObjectURL = () => {};
+        HTMLAnchorElement.prototype.click = function () { window.__dl = { download: this.download }; };
+      })()`);
+      await clickText("button", "Export CSV (No Skips)");
+      await sleep(350);
+      const csv = await evalJs(`(async () => {
+        const text = window.__blob ? await window.__blob.text() : "";
+        return {
+          downloaded: window.__dl?.download ?? null,
+          hasHeaders: text.includes("weekly_slot") && text.includes("email_body"),
+          excludesSkip: !text.includes("roto-rooter.com"),
+        };
+      })()`);
+      assert(csv.downloaded && csv.downloaded.endsWith(".csv"), "canvas CSV export did not trigger");
+      assert(csv.hasHeaders && csv.excludesSkip, "canvas CSV export content wrong");
+
+      // Edit inputs jumps to the sections form
+      await clickText("button", "Edit inputs");
+      await sleep(450);
+      const editJump = await evalJs(`({
+        sectionsVisible: document.querySelector("#flow")?.offsetParent !== null,
+        domainsInput: !!document.querySelector("#domains-input"),
+      })`);
+      assert(editJump.sectionsVisible && editJump.domainsInput, "Edit inputs should open the sections form");
+
+      // Toggle back to canvas and confirm it returns
       await showCanvas();
       assert(await evalJs(`!!document.querySelector('[aria-label="Full node canvas"]')`), "canvas view did not return after toggle");
 

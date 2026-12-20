@@ -176,3 +176,21 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 ### Verification
 
 - `pnpm typecheck && pnpm build` clean; taste gate PASS; `pnpm test` 21/21; `pnpm test:e2e` 17/17; zero horizontal overflow at 1440/1280/375; screenshots verified for cold/populated canvas, drawer, and mobile spine.
+
+
+---
+
+## Pass #7 — Full Feature Parity on the Node Canvas
+
+### Changes shipped
+
+- **Canvas toolbar** (sits above the canvas, stays one-screen): live status pill, Elapsed, Tokens, Compression, Cut; `Re-run / Stop`, `New week`, `Edit inputs`; `Copy Qualified`, `Export CSV (No Skips)`, status filter chips with counts (`All / Worth Tue / Consider / Skip / Not contacted / Contacted / Replied`), and `Clear memory`.
+- **New canvas nodes:** `Re-angle` node with all 5 angle pills (batch re-angle via the engine, active angle highlighted, disabled while running) and `Batches` node listing the 3 most recent saved batches (1-click reopen) + link to all batches.
+- **Filters dim non-matching account nodes** (opacity + pointer-events) without breaking the graph.
+- **Account drawer upgrades:** per-account re-angle pills (~1s) and blocked/error recovery (manual fallback note → Judge & Draft From Note, Retry Live Crawl) wired through a new imperative `WorkspaceApi` bridge (`runBatch`, `stop`, `newWeek`, `reangle`, `openInputs`, `runSingleRow`, `clearMemory`).
+- **Layout:** right-side utility column (Workspace, Re-angle, Batches); accounts reflow in bands of max 3 so 10-account batches still fit one screen.
+
+### Verification
+
+- `pnpm typecheck && pnpm build` clean; taste gate PASS; `pnpm test` 21/21; `pnpm test:e2e` 17/17 — canvas test now covers toolbar controls, 5-angle re-angle node, batches node, filter dimming, CSV export content, and Edit-inputs jump.
+- 10-account canvas fits one screen at 1920×1015 (79%) and 1280×800 (59%), zero overflow.
