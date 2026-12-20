@@ -6,6 +6,7 @@ import {
   safeParseLlmJson,
 } from "@/lib/prompts";
 import type { AngleId, BatchRowResult, BatchVerdict } from "@/lib/types";
+import { guardApi } from "@/lib/api-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +20,8 @@ interface VerdictRequestBody {
 }
 
 export async function POST(req: NextRequest) {
+  const guarded = guardApi(req, { name: "verdict", limit: 20, windowMs: 60000, maxBytes: 300000 });
+  if (guarded) return guarded;
   let body: VerdictRequestBody;
   try {
     body = (await req.json()) as VerdictRequestBody;

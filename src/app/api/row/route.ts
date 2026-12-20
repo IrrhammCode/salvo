@@ -3,6 +3,7 @@ import { crawlDomainCached, normalizeDomainInput } from "@/lib/crawler";
 import { getFireworksApiKey, streamFireworksCompletion } from "@/lib/fireworks";
 import { buildRowMessages, parseRowJsonOutput } from "@/lib/prompts";
 import type { AngleId, CrawlSourceType } from "@/lib/types";
+import { guardApi } from "@/lib/api-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +23,8 @@ interface SingleRowRequestBody {
 }
 
 export async function POST(req: NextRequest) {
+  const guarded = guardApi(req, { name: "row", limit: 30, windowMs: 60000, maxBytes: 200000 });
+  if (guarded) return guarded;
   if (!getFireworksApiKey()) {
     return Response.json(
       { error: "FIREWORKS_API_KEY is not configured on the server." },

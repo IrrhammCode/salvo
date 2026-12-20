@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getFireworksApiKey, streamFireworksCompletionHedged } from "@/lib/fireworks";
 import { buildReangleRowMessages, safeParseLlmJson } from "@/lib/prompts";
 import type { AngleId, EvidenceSignal, RowVerdict } from "@/lib/types";
+import { guardApi } from "@/lib/api-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +26,8 @@ interface ReangleBatchBody {
 }
 
 export async function POST(req: NextRequest) {
+  const guarded = guardApi(req, { name: "reangle", limit: 20, windowMs: 60000, maxBytes: 400000 });
+  if (guarded) return guarded;
   if (!getFireworksApiKey()) {
     return Response.json(
       { error: "FIREWORKS_API_KEY is not configured on the server." },

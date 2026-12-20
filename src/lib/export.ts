@@ -6,6 +6,8 @@ import {
 } from "./demo-workspace.ts";
 import { assignWeeklySlots } from "./csv.ts";
 import { stripSignalMarkers } from "./evidence-markup.ts";
+import { loadOffers } from "./offer-library.ts";
+import { loadSuppressed } from "./suppression.ts";
 
 export function triggerDownload(content: string, filename: string, mime: string) {
   const blob = new Blob([content], { type: mime });
@@ -152,6 +154,13 @@ export function restoreWorkspaceBackup(json: string): { ok: boolean; error?: str
     window.localStorage.setItem(DEMO_WORKSPACE_STORAGE_KEY, JSON.stringify(rec.workspace));
     if (rec.memory && typeof rec.memory === "object") {
       window.localStorage.setItem(ANGLE_MEMORY_STORAGE_KEY, JSON.stringify(rec.memory));
+    }
+    const extras = rec as { offers?: unknown; suppressed?: unknown };
+    if (Array.isArray(extras.offers)) {
+      window.localStorage.setItem("salvo_offer_library_v1", JSON.stringify(extras.offers));
+    }
+    if (Array.isArray(extras.suppressed)) {
+      window.localStorage.setItem("salvo_suppression_v1", JSON.stringify(extras.suppressed));
     }
     window.localStorage.setItem("salvo_storage_reset_v2", "1");
     return { ok: true };

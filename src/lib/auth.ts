@@ -277,3 +277,36 @@ export function getCurrentUser(): AuthUser | null {
   if (!account) return null;
   return toUser(account);
 }
+
+
+/** Permanently delete the signed-in account (requires password confirmation). */
+export async function deleteAccount(
+  password: string,
+): Promise<{ ok: true } | { error: string }> {
+  const s = storage();
+  if (!s) return { error: "Browser storage is unavailable." };
+  const session = loadSession(s);
+  if (!session) return { error: "You are not signed in." };
+  const accounts = loadAccounts(s);
+  const account = accounts.find((a) => a.id === session.userId);
+  if (!account) return { error: "Account not found." };
+
+  let hash: string;
+  try {
+    hash = await deriveHash(password, fromBase64(account.salt));
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Could not verify password." };
+  }
+  if (hash !== account.passwordHash) return { error: "Incorrect password." };
+
+  saveAccounts(
+    s,
+    accounts.filter((a) => a.id !== account.id),
+  );
+  const map = loadDataMap(s);
+  delete map[account.id];
+  s.setItem(ACCOUNT_DATA_KEY, JSON.stringify(map));
+  applyDataSnapshot(s, GUEST_ID);
+  s.removeItem(SESSION_KEY);
+  return { ok: true };
+}

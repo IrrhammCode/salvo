@@ -319,3 +319,14 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 - `/app` is now protected: unauthenticated visits redirect to `/login`; header shows `Workspace · name · email` plus **Sign out**; Settings gains an **Account** card; sign-out stashes the account's data and clears active workspace keys.
 - Landing nav/footer restored **Sign in** link to `/login`.
 - E2E: new auth test (register → hashed storage/no plaintext, sign out, protected redirect, wrong password, login, duplicate email, mismatch) + `/login` overflow checks; auth seeded for existing suites — 19/19 pass, unit 34/34, taste PASS.
+
+
+---
+
+## Pass #17 — P0 Hardening: live verification, API guards, account controls
+
+- **Live Fireworks verification after engine hardening:** real 10-domain batch on :3000 → 4.5s, 7 rows done / 3 blocked, 0 errors, 0 retries/hedge, model `deepseek-v4p1-flash-1214-ultrafast`, and **0 ungrounded quotes** (all 3 signals per row passed grounding verification); verdicts sane (contact 80/86, consider 53, skips 22–47). Grounding threshold 80% works on real model output.
+- **API guards (`src/lib/api-guard.ts`):** sliding-window rate limits per IP+route + Content-Length body caps on `/api/batch` (10/min, 200KB), `/api/row` (30/min, 200KB), `/api/reangle` (20/min, 400KB), `/api/verdict` (20/min, 300KB), `/api/precheck` (20/min, 50KB), `/api/stream-test` (10/min, 20KB) → 429 + Retry-After / 413.
+- **Auth controls:** `deleteAccount(password)` (verifies PBKDF2 hash, removes account + snapshot, restores guest data) with inline Settings UI; show/hide password toggle; secure-context warning banner when `crypto.subtle` is unavailable (e.g. plain http on a LAN IP); backup JSON now includes offers library + suppression list and restores them.
+- **UI copy cleanup:** "Open in Researcher"/"Researcher" buttons renamed to "Open results"/"Results".
+- Tests: unit 41/41 (new `tests/auth.test.ts` + `tests/api-guard.test.ts`), E2E 19/19 (auth test now also covers show-password + delete-account flow), taste PASS.

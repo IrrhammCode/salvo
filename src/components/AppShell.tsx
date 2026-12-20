@@ -50,7 +50,7 @@ import {
 import { assignWeeklySlots } from "@/lib/csv";
 import type { BatchRowResult, FounderOutcomeStatus } from "@/lib/types";
 import type { SetupInputs } from "@/components/WorkspaceSetupDrawer";
-import { getCurrentUser, logoutAccount, type AuthUser } from "@/lib/auth";
+import { deleteAccount, getCurrentUser, logoutAccount, type AuthUser } from "@/lib/auth";
 import {
   deleteOffer,
   loadOffers,
@@ -113,6 +113,10 @@ export function AppShell() {
   const [activeBatch, setActiveBatch] = useState<SavedWeeklyBatch | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [offers, setOffers] = useState<SavedOffer[]>([]);
   const [suppressed, setSuppressed] = useState<SuppressedDomain[]>([]);
   const [csvFormat, setCsvFormat] = useState<CsvFormat>("salvo");
@@ -1226,7 +1230,7 @@ export function AppShell() {
                               }}
                               className="inline-flex cursor-pointer items-center rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-ink transition hover:border-ink"
                             >
-                              Open in Researcher
+                              Open results
                             </button>
                             <button
                               type="button"
@@ -1307,14 +1311,14 @@ export function AppShell() {
                                 <div className="inline-flex items-center gap-1.5">
                                   <button
                                     type="button"
-                                    title="Open in Researcher"
+                                    title="Open results"
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       handleOpenSavedBatch(batch);
                                     }}
                                     className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-ink transition hover:border-ink"
                                   >
-                                    Researcher
+                                    Results
                                   </button>
                                   <button
                                     type="button"
@@ -1379,15 +1383,84 @@ export function AppShell() {
                       Local account · password hashed in this browser · no server
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleSignOut}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    Sign out
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Sign out
+                    </button>
+                    {!deleteOpen && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteOpen(true);
+                          setDeletePassword("");
+                          setDeleteError(null);
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-800 transition hover:border-red-300 hover:bg-red-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete account
+                      </button>
+                    )}
+                  </div>
                 </div>
+                {deleteOpen && (
+                  <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3">
+                    <p className="text-xs font-bold text-red-900">
+                      Delete this account and all of its local data?
+                    </p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-red-800">
+                      This removes the account, its saved batches, outcome marks,
+                      defaults, offers, and suppression list from this browser. It
+                      cannot be undone.
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <input
+                        type="password"
+                        aria-label="Confirm password to delete account"
+                        value={deletePassword}
+                        onChange={(e) => setDeletePassword(e.target.value)}
+                        placeholder="Enter your password to confirm"
+                        className="w-56 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs text-ink outline-none focus:border-red-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={deleteBusy || deletePassword.length === 0}
+                        onClick={async () => {
+                          setDeleteBusy(true);
+                          setDeleteError(null);
+                          const res = await deleteAccount(deletePassword);
+                          setDeleteBusy(false);
+                          if ("error" in res) {
+                            setDeleteError(res.error);
+                            return;
+                          }
+                          router.push("/login");
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-red-700 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {deleteBusy ? "Deleting…" : "Delete permanently"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteOpen(false)}
+                        className="inline-flex cursor-pointer items-center rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    {deleteError && (
+                      <p role="alert" className="mt-2 text-[11px] font-semibold text-red-900">
+                        {deleteError}
+                      </p>
+                    )}
+                  </div>
+                )}
               </section>
 
               {/* Default offer & target buyer */}

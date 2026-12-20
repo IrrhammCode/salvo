@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { parseDomainListWithMeta } from "@/lib/domains";
+import { guardApi } from "@/lib/api-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,6 +48,8 @@ async function checkOne(domain: string): Promise<PrecheckResult> {
 }
 
 export async function POST(req: NextRequest) {
+  const guarded = guardApi(req, { name: "precheck", limit: 20, windowMs: 60000, maxBytes: 50000 });
+  if (guarded) return guarded;
   let domains: string[] = [];
   try {
     const body = (await req.json()) as { domains?: string[] | string };

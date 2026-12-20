@@ -7,6 +7,7 @@ import {
 } from "@/lib/fireworks";
 import { buildRowMessages, parseRowJsonOutput } from "@/lib/prompts";
 import type { AngleId, CrawlSourceType } from "@/lib/types";
+import { guardApi } from "@/lib/api-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,6 +27,8 @@ const MAX_BATCH_TOKENS = Number(process.env.SALVO_MAX_BATCH_TOKENS || 150000);
 const ROW_TIMEOUT_MS = Number(process.env.SALVO_ROW_TIMEOUT_MS || 15000);
 
 export async function POST(req: NextRequest) {
+  const guarded = guardApi(req, { name: "batch", limit: 10, windowMs: 60000, maxBytes: 200000 });
+  if (guarded) return guarded;
   if (!getFireworksApiKey()) {
     return Response.json(
       {

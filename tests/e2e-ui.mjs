@@ -670,6 +670,37 @@ async function main() {
       await clickText("button", "Create account & open workspace");
       await sleep(500);
       assert(await evalJs(`document.body.innerText.includes("Passwords do not match.")`), "password mismatch should be rejected");
+
+      // Show-password toggle works
+      await evalJs(`document.querySelector('button[aria-label="Show password"]')?.click()`);
+      await sleep(200);
+      assert(await evalJs(`document.querySelector("#auth-password")?.type === "text"`), "show-password toggle did not reveal password");
+
+      // Login again, then delete the account with password confirmation
+      await clickText("button", "Sign in", true);
+      await sleep(250);
+      await setInput("#auth-email", "founder@test.dev");
+      await setInput("#auth-password", "password123");
+      await clickText("button", "Sign in to workspace");
+      await sleep(1100);
+      await openTab("profile");
+      await clickText("button", "Delete account");
+      await sleep(300);
+      await setInput('input[aria-label="Confirm password to delete account"]', "wrongpass");
+      await clickText("button", "Delete permanently");
+      await sleep(700);
+      assert(await evalJs(`document.body.innerText.includes("Incorrect password.")`), "delete account should require correct password");
+      await setInput('input[aria-label="Confirm password to delete account"]', "password123");
+      await clickText("button", "Delete permanently");
+      await sleep(1100);
+      const deleted = await evalJs(`({
+        path: location.pathname,
+        accounts: JSON.parse(localStorage.getItem("salvo_accounts_v1") || "[]").length,
+        session: localStorage.getItem("salvo_session_v1"),
+      })`);
+      assertEq(deleted.path, "/login", "delete account should return to /login");
+      assertEq(deleted.accounts, 0, "deleted account should be removed from storage");
+      assertEq(deleted.session, null, "session cleared after delete");
     });
 
     // ===== 3. Cold-visit empty states =====
@@ -757,8 +788,8 @@ async function main() {
       })`);
       assert(dash.kpis && dash.cont && dash.anglePerf && dash.recent, "populated dashboard sections missing");
 
-      const opened = await clickText("button", "Open in Researcher");
-      assert(opened, "Open in Researcher button missing");
+      const opened = await clickText("button", "Open results");
+      assert(opened, "Open results button missing");
       await waitFor(`document.body.innerText.includes("Re-angle all")`, 8000, "loaded batch in researcher");
       await sleep(500);
 
@@ -1007,7 +1038,7 @@ async function main() {
         const rows = Array.from(document.querySelectorAll("table tbody tr"));
         const older = rows[rows.length - 1];
         if (!older) return false;
-        const btn = Array.from(older.querySelectorAll("button")).find(b => b.title === "Open in Researcher");
+        const btn = Array.from(older.querySelectorAll("button")).find(b => b.title === "Open results");
         if (!btn) return false;
         btn.click();
         return true;

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { streamFireworksCompletion } from "@/lib/fireworks";
+import { guardApi } from "@/lib/api-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,6 +10,8 @@ const DEFAULT_PROMPT =
   "Write a crisp, high-signal 3-sentence cold outbound email to the Head of Growth at Linear pitching a 5-second account research tool, followed by a 1-sentence LinkedIn DM. No fluff, no clichés.";
 
 export async function POST(req: NextRequest) {
+  const guarded = guardApi(req, { name: "stream-test", limit: 10, windowMs: 60000, maxBytes: 20000 });
+  if (guarded) return guarded;
   let prompt = DEFAULT_PROMPT;
   let model: string | undefined;
 
