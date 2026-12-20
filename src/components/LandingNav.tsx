@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { AuthAwareLink } from "@/components/AuthAwareLink";
 
 const SECTION_IDS = ["how", "demo", "faq"];
 
@@ -53,13 +54,13 @@ export function LandingNav() {
       >
         Sign in
       </Link>
-      <Link
+      <AuthAwareLink
         href="/app"
         className="group inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-accent-hover sm:text-[13px]"
       >
         Open Workspace
         <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
-      </Link>
+      </AuthAwareLink>
     </nav>
   );
 }

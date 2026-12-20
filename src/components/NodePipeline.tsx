@@ -19,6 +19,8 @@ export interface WorkspaceProgress {
   completedRows: number;
   blockedRows: number;
   elapsedMs: number;
+  retries?: number;
+  hedges?: number;
 }
 
 export const EMPTY_WORKSPACE_PROGRESS: WorkspaceProgress = {
@@ -29,6 +31,8 @@ export const EMPTY_WORKSPACE_PROGRESS: WorkspaceProgress = {
   completedRows: 0,
   blockedRows: 0,
   elapsedMs: 0,
+  retries: 0,
+  hedges: 0,
 };
 
 interface NodePipelineProps {

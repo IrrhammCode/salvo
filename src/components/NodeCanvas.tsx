@@ -972,6 +972,14 @@ export function NodeCanvas({
           <span className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] tabular-nums text-ink-muted">
             Judged <b className="text-ink">{doneRows.length}/{rows.length}</b>
           </span>
+          {((progress.retries ?? 0) > 0 || (progress.hedges ?? 0) > 0) && (
+            <span
+              title="Provider retries and tail-latency hedges used in this batch"
+              className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1 font-mono text-[10px] tabular-nums text-amber-800"
+            >
+              Retries <b>{progress.retries ?? 0}</b> · Hedge <b>{progress.hedges ?? 0}</b>
+            </span>
+          )}
           <span className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] tabular-nums text-ink-muted">
             Cut <b className="text-emerald-700">{contactCount}</b>·
             <b className="text-amber-700">{considerCount}</b>·

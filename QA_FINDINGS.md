@@ -411,3 +411,14 @@ Coverage: canvas node drag, arrow-key pan + F refit, Copy Qualified (clean draft
 - **New week didn't reset the canvas** — the workspace engine cleared rows but the canvas kept showing the previous batch (fallback to latest saved batch). Added `onNewWeek` callback + `batchHidden` flag so New week returns the canvas to the Start node while saved batches remain in Batches.
 
 Gate after fixes: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19, feature audit 24/24. Branch unmerged.
+
+
+---
+
+## Pass #22 — Auth-aware Workspace CTA + final completions
+
+- **Auth-aware "Open Workspace"**: new `AuthAwareLink` checks the local session on click — logged-in visitors go straight to the destination, logged-out visitors are routed to `/login?next=<destination>` so after register/sign-in they land exactly where they intended (e.g., `/app?setup=1` opens the setup form). Applied to landing nav, hero CTAs, workspace band and closing CTA; href attributes unchanged for no-JS fallback (the `/app` guard still redirects).
+- **Favicon route** now runs the shared `guardApi` limiter (120 req/min per IP).
+- **Observability UI**: batch retries/hedges from SSE (`retries`, `hedgeUsed`, `retriesTotal`, `hedgeTotal`) are tracked and surfaced as an amber "Retries · Hedge" pill in the canvas toolbar when > 0.
+- **CI**: `.github/workflows/ci.yml` runs install → typecheck → build → taste gate → unit → E2E (Chromium) on every push/PR.
+- E2E auth test now verifies logged-out landing CTA lands on `/login` directly; feature audit re-run 24/24; unit 42/42; E2E 19/19; taste PASS.

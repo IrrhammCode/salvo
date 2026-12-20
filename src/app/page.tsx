@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Check, Minus, Zap } from "lucide-react";
+import { AuthAwareLink } from "@/components/AuthAwareLink";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { LandingNav, ScrollProgress } from "@/components/LandingNav";
 import { Reveal } from "@/components/Reveal";
@@ -71,9 +72,9 @@ export default function LandingPage() {
             <a href="#faq" className="transition-colors hover:text-ink">
               FAQ
             </a>
-            <Link href="/app" className="transition-colors hover:text-ink">
+            <AuthAwareLink href="/app" className="transition-colors hover:text-ink">
               Workspace
-            </Link>
+            </AuthAwareLink>
             <Link href="/login" className="transition-colors hover:text-ink">
               Sign in
             </Link>
@@ -100,21 +101,21 @@ export default function LandingPage() {
             </p>
 
             <div className="animate-fade-up stagger-3 mt-7 flex flex-col gap-2.5 sm:flex-row sm:items-center">
-              <Link
+              <AuthAwareLink
                 href="/app"
                 className="group inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-accent-hover"
               >
                 Open Workspace
                 <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </Link>
-              <Link
+              </AuthAwareLink>
+              <AuthAwareLink
                 href="/app?setup=1"
                 className="group inline-flex items-center justify-center gap-2 rounded-lg border border-border-strong bg-surface px-5 py-3 text-sm font-bold text-ink transition-colors hover:border-ink"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-accent" />
                 Fill Setup Form (~5s)
                 <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </Link>
+              </AuthAwareLink>
             </div>
           </div>
 
@@ -318,19 +319,19 @@ export default function LandingPage() {
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-col gap-2.5 sm:flex-row">
-                    <Link
+                    <AuthAwareLink
                       href="/app?setup=1"
                       className="group inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-accent-hover"
                     >
                       Fill setup form
                       <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-                    </Link>
-                    <Link
+                    </AuthAwareLink>
+                    <AuthAwareLink
                       href="/app"
                       className="inline-flex items-center justify-center gap-2 rounded-lg border border-canvas/30 px-5 py-3 text-sm font-bold text-canvas transition-colors hover:border-canvas"
                     >
                       Open workspace
-                    </Link>
+                    </AuthAwareLink>
                   </div>
                 </div>
               </div>
@@ -405,20 +406,20 @@ export default function LandingPage() {
               </p>
             </div>
             <div className="flex shrink-0 flex-col gap-2.5 sm:flex-row">
-              <Link
+              <AuthAwareLink
                 href="/app"
                 className="group inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-accent-hover"
               >
                 Open Workspace
                 <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </Link>
-              <Link
+              </AuthAwareLink>
+              <AuthAwareLink
                 href="/app?setup=1"
                 className="inline-flex items-center justify-center gap-2 rounded-lg border border-canvas/30 px-5 py-3 text-sm font-bold text-canvas transition-colors hover:border-canvas"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-accent" />
                 Fill Setup Form (~5s)
-              </Link>
+              </AuthAwareLink>
             </div>
           </div>
         </section>
@@ -440,9 +441,9 @@ export default function LandingPage() {
             <a href="#faq" className="transition-colors hover:text-ink">
               FAQ
             </a>
-            <Link href="/app" className="transition-colors hover:text-ink">
+            <AuthAwareLink href="/app" className="transition-colors hover:text-ink">
               Workspace
-            </Link>
+            </AuthAwareLink>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 font-bold text-ink-muted">
               <Zap className="h-3 w-3 fill-accent text-accent" />
               Built with Nexus / Fireworks Ultra-fast

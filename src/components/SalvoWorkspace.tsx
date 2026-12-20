@@ -268,6 +268,7 @@ export function SalvoWorkspace({
   const [offer, setOffer] = useState(initialOffer ?? "");
   const [targetPersona, setTargetPersona] = useState(initialPersona ?? "");
   const [customTone, setCustomTone] = useState("");
+  const [retryStats, setRetryStats] = useState({ retries: 0, hedges: 0 });
   const suppressedRef = useRef<string[]>([]);
   useEffect(() => {
     suppressedRef.current = suppressedDomains;
@@ -444,12 +445,14 @@ export function SalvoWorkspace({
       completedRows: telemetry.completedRows,
       blockedRows: telemetry.blockedRows,
       elapsedMs: Math.floor(telemetry.elapsedMs / 1000) * 1000,
+      retries: retryStats.retries,
+      hedges: retryStats.hedges,
     };
     const key = JSON.stringify(snapshot);
     if (key === lastProgressKeyRef.current) return;
     lastProgressKeyRef.current = key;
     onProgressChange?.(snapshot);
-  }, [onProgressChange, telemetry, rows]);
+  }, [onProgressChange, telemetry, rows, retryStats]);
 
   const stopTimer = useCallback(() => {
     if (rafRef.current) {
@@ -590,6 +593,7 @@ export function SalvoWorkspace({
       setVerdict(null);
       setVerdictLoading(false);
       setAngleSnapshots({});
+      setRetryStats({ retries: 0, hedges: 0 });
       setBatchReangling(false);
       setReangleTargetAngle(null);
       setSortMode("input");
@@ -779,6 +783,12 @@ export function SalvoWorkspace({
                 totalTokens: Math.max(prev.totalTokens, payload.batchTotalTokens || 0),
               }));
             } else if (eventName === "row_done") {
+              if (payload.retries || payload.hedgeUsed) {
+                setRetryStats((prev) => ({
+                  retries: prev.retries + (payload.retries || 0),
+                  hedges: prev.hedges + (payload.hedgeUsed ? 1 : 0),
+                }));
+              }
               const resData = payload.result;
               updateRows((prev) =>
                 prev.map((row) =>
@@ -827,6 +837,9 @@ export function SalvoWorkspace({
                 ),
               );
             } else if (eventName === "batch_done") {
+              if (typeof payload.retriesTotal === "number" || typeof payload.hedgeTotal === "number") {
+                setRetryStats({ retries: payload.retriesTotal || 0, hedges: payload.hedgeTotal || 0 });
+              }
               stopTimer();
               const finalElapsed =
                 payload.totalElapsedMs ??

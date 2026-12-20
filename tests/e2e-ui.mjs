@@ -603,6 +603,11 @@ async function main() {
       await setViewport(VIEWPORTS[1]);
       await goto("/");
       await evalJs(`localStorage.clear()`);
+      await goto("/");
+      // Logged-out landing CTA sends visitors straight to /login (with ?next=)
+      await evalJs(`document.querySelector('a[href="/app"]')?.click()`);
+      await sleep(900);
+      assertEq(await evalJs(`location.pathname`), "/login", "logged-out Open Workspace should go to /login");
       await goto("/app");
       await sleep(1000);
       assertEq(await evalJs(`location.pathname`), "/login", "unauthenticated /app must redirect to /login");

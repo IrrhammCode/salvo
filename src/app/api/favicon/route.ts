@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { parseDomainListWithMeta } from "@/lib/domains";
+import { guardApi } from "@/lib/api-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +13,8 @@ const EMPTY_PNG = Buffer.from(
 );
 
 export async function GET(req: NextRequest) {
+  const guarded = await guardApi(req, { name: "favicon", limit: 120, windowMs: 60_000 });
+  if (guarded) return guarded;
   const raw = req.nextUrl.searchParams.get("domain") ?? "";
   const { domains } = parseDomainListWithMeta(raw, 1);
   const domain = domains[0];
