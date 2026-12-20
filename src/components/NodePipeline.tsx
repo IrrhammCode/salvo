@@ -1,4 +1,12 @@
-import { Check, CircleDot, Loader2 } from "lucide-react";
+import {
+  CalendarDays,
+  Check,
+  Globe,
+  Loader2,
+  Mail,
+  Scale,
+  Sparkles,
+} from "lucide-react";
 import { assignWeeklySlots } from "@/lib/csv";
 import type { AngleMemoryStore } from "@/lib/angle-memory";
 import type { SavedWeeklyBatch } from "@/lib/demo-workspace";
@@ -35,16 +43,25 @@ interface PipelineNode {
   id: string;
   step: string;
   title: string;
-  value: string;
-  hint: string;
+  stat: string;
+  caption: string;
+  tooltip: string;
   href: string;
   state: NodeState;
+  icon: typeof Globe;
 }
 
+const EDGE_PATHS = [
+  "M 168 118 C 196 82, 214 82, 242 118",
+  "M 368 118 C 396 82, 414 82, 442 118",
+  "M 568 118 C 596 82, 614 82, 642 118",
+  "M 768 118 C 796 82, 814 82, 842 118",
+];
+
 /**
- * Five-node "Signal Flow" overview of the current batch:
- * Input → Crawl → Judge → Outreach → Week. Purely derived from real local
- * batch rows, progress telemetry, and angle-memory outcomes.
+ * "Living node graph" — five circular nodes on an SVG dot-grid canvas,
+ * joined by curved edges with travelling signal pulses. Every number is
+ * derived from real batch rows, live progress, and local outcome memory.
  */
 export function NodePipeline({ batch, memoryStore, progress }: NodePipelineProps) {
   const rows = batch?.rows ?? [];
@@ -91,8 +108,9 @@ export function NodePipeline({ batch, memoryStore, progress }: NodePipelineProps
       ).length;
   const judged = progress.totalRows
     ? progress.judged
-    : rows.filter((r) => r.status === "done" || r.status === "blocked" || r.status === "error")
-        .length;
+    : rows.filter(
+        (r) => r.status === "done" || r.status === "blocked" || r.status === "error",
+      ).length;
   const running = progress.running;
 
   const nodes: PipelineNode[] = [
@@ -100,56 +118,62 @@ export function NodePipeline({ batch, memoryStore, progress }: NodePipelineProps
       id: "input",
       step: "01",
       title: "Input",
-      value: hasBatch ? `${rows.length} accounts` : "No batch yet",
-      hint: hasBatch
-        ? batch?.presetTag ?? "Custom batch"
+      stat: hasBatch ? `${rows.length}` : "0",
+      caption: hasBatch ? "accounts" : "no batch yet",
+      tooltip: hasBatch
+        ? `${rows.length} accounts · ${batch?.presetTag ?? "Custom batch"}`
         : "Pick a preset or paste 10 domains below",
       href: "#flow",
       state: hasBatch ? "done" : "idle",
+      icon: Sparkles,
     },
     {
       id: "crawl",
       step: "02",
       title: "Crawl",
-      value: running
-        ? `${crawled}/${totalRows} crawled`
-        : hasBatch
-          ? `${crawled} sites crawled`
-          : "10 live sites",
-      hint: "3s cap per domain, in parallel",
+      stat: running ? `${crawled}/${totalRows}` : hasBatch ? `${crawled}` : "10",
+      caption: running ? "crawling live" : "live sites",
+      tooltip: "10 live sites crawled in parallel · 3s cap per domain",
       href: "#flow",
       state: running ? "running" : hasBatch ? "done" : "idle",
+      icon: Globe,
     },
     {
       id: "judge",
       step: "03",
       title: "Judge",
-      value: hasBatch
-        ? `${contact} Tue · ${consider} consider · ${skip} skip`
-        : "Explainable score",
-      hint: "segment + budget + timing + access",
+      stat: hasBatch ? `${contact}·${consider}·${skip}` : "4",
+      caption: hasBatch ? "tue·con·skip" : "score parts",
+      tooltip: hasBatch
+        ? `${contact} worth Tue · ${consider} consider · ${skip} skip — score summed in code`
+        : "Explainable score: segment + budget + timing + access",
       href: hasBatch ? "#verdict" : "#flow",
       state: running ? "running" : hasBatch ? "done" : "idle",
+      icon: Scale,
     },
     {
       id: "outreach",
       step: "04",
       title: "Outreach",
-      value: `${contacted} contacted · ${replied} replied`,
-      hint: "Not contacted → Contacted → Replied",
+      stat: `${contacted}·${replied}`,
+      caption: "contacted·replied",
+      tooltip: `${contacted} contacted · ${replied} replied — local memory only`,
       href: hasBatch ? "#results" : "#flow",
       state: contacted > 0 ? "done" : hasBatch ? "idle" : "idle",
+      icon: Mail,
     },
     {
       id: "week",
       step: "05",
-      title: "This week",
-      value: hasBatch
-        ? `${today} Tue · ${thursday} Thu · ${skipSlot} skip`
-        : "Tuesday / Thursday",
-      hint: "Skips get zero follow-ups",
+      title: "Week",
+      stat: hasBatch ? `${today}·${thursday}·${skipSlot}` : "3",
+      caption: hasBatch ? "tue·thu·skip" : "days planned",
+      tooltip: hasBatch
+        ? `${today} Tuesday · ${thursday} Thursday · ${skipSlot} skip — skips get zero follow-ups`
+        : "Tuesday wave, Thursday wave, skips excluded",
       href: "#this-week",
       state: hasBatch ? "done" : "idle",
+      icon: CalendarDays,
     },
   ];
 
@@ -166,8 +190,8 @@ export function NodePipeline({ batch, memoryStore, progress }: NodePipelineProps
         <defs>
           <pattern
             id="salvo-node-dots"
-            width="16"
-            height="16"
+            width="18"
+            height="18"
             patternUnits="userSpaceOnUse"
           >
             <circle cx="1" cy="1" r="1" fill="#E6E4DE" />
@@ -180,139 +204,172 @@ export function NodePipeline({ batch, memoryStore, progress }: NodePipelineProps
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span
-              className={`h-1.5 w-1.5 rounded-full ${
+              className={`h-2 w-2 rounded-full ${
                 running ? "animate-pulse-dot bg-accent" : "bg-ink"
               }`}
             />
             <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-ink">
-              Signal flow · how this batch moves
+              Signal flow
             </h2>
+            <span className="hidden font-mono text-[10px] text-ink-subtle sm:inline">
+              · how this batch moves
+            </span>
           </div>
-          <span className="font-mono text-[10px] text-ink-subtle">
+          <span className="font-mono text-[10px] tabular-nums text-ink-subtle">
             {running
               ? `live · ${(progress.elapsedMs / 1000).toFixed(2)}s`
               : hasBatch
-                ? `saved ${new Date(batch!.savedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
+                ? `saved ${new Date(batch!.savedAt).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                  })}`
                 : "idle · launch a batch below"}
           </span>
         </div>
 
-        <ol className="mt-4 grid gap-3 lg:grid-cols-5 lg:items-stretch">
-          {nodes.map((node, idx) => {
-            const isLast = idx === nodes.length - 1;
-            return (
-              <li key={node.id} className="relative flex">
-                <a
-                  href={node.href}
-                  className={`group relative flex w-full flex-col rounded-xl border bg-surface p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(17,17,16,0.06)] ${
-                    node.state === "running"
-                      ? "border-accent"
-                      : node.state === "done"
-                        ? "border-ink/25 hover:border-ink"
-                        : "border-border hover:border-border-strong"
-                  }`}
-                >
-                  {/* Ports */}
-                  <span
-                    aria-hidden="true"
-                    className={`absolute -top-[5px] left-1/2 h-2.5 w-2.5 -translate-x-1/2 rounded-full border-2 bg-surface lg:left-auto lg:right-[-5px] lg:top-1/2 lg:-translate-y-1/2 lg:translate-x-0 ${
-                      node.state === "running"
-                        ? "animate-pulse-dot border-accent"
-                        : node.state === "done"
-                          ? "border-ink"
-                          : "border-border-strong"
-                    }`}
+        {/* Graph canvas */}
+        <div className="relative mt-2 md:h-[236px]">
+          {/* Curved edges + travelling pulses (desktop) */}
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 hidden h-full w-full md:block"
+            viewBox="0 0 1000 236"
+            preserveAspectRatio="none"
+          >
+            {EDGE_PATHS.map((d, idx) => {
+              const lit = running || (hasBatch && idx < nodes.length - 1);
+              return (
+                <g key={d}>
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke={lit ? "#111110" : "#D3D0C8"}
+                    strokeOpacity={lit ? 0.35 : 1}
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
                   />
-                  <span
-                    aria-hidden="true"
-                    className={`absolute left-1/2 top-[-5px] hidden h-2.5 w-2.5 -translate-x-1/2 rounded-full border-2 bg-surface lg:block lg:left-[-5px] lg:top-1/2 lg:-translate-y-1/2 lg:translate-x-0 ${
-                      node.state === "idle" ? "border-border-strong" : "border-ink"
-                    }`}
-                  />
-
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-ink-subtle">
-                      {node.step} · {node.title}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 font-mono text-[9px] font-bold uppercase tracking-wider ${
-                        node.state === "running"
-                          ? "text-accent"
-                          : node.state === "done"
-                            ? "text-ink"
-                            : "text-ink-subtle"
-                      }`}
+                  {running && (
+                    <path
+                      d={d}
+                      fill="none"
+                      stroke="#E54D1F"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeDasharray="4 6"
+                      className="flow-dash"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )}
+                  {hasBatch && (
+                    <circle
+                      r="3.5"
+                      fill="#E54D1F"
+                      className="flow-pulse"
+                      opacity={running ? 0.95 : 0.55}
                     >
-                      {node.state === "running" ? (
-                        <>
-                          <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                          Live
-                        </>
-                      ) : node.state === "done" ? (
-                        <>
+                      <animateMotion
+                        dur={running ? "1.4s" : "3.4s"}
+                        begin={`${idx * 0.35}s`}
+                        repeatCount="indefinite"
+                        path={d}
+                      />
+                    </circle>
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+
+          {/* Nodes */}
+          <ol className="relative z-10 flex flex-col gap-3 md:block md:h-full">
+            {nodes.map((node, idx) => {
+              const Icon = node.icon;
+              const isLast = idx === nodes.length - 1;
+              return (
+                <li
+                  key={node.id}
+                  className="relative flex items-center gap-3 md:absolute md:left-[var(--node-left)] md:top-1/2 md:flex-col md:gap-0 md:-translate-x-1/2 md:-translate-y-1/2"
+                  style={{ "--node-left": `${10 + idx * 20}%` } as React.CSSProperties}
+                >
+                  {/* Mobile vertical connector */}
+                  {!isLast && (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute left-[21px] top-[50px] h-[calc(100%+12px-50px)] w-px md:hidden ${
+                        running ? "bg-accent" : "bg-border-strong"
+                      }`}
+                    />
+                  )}
+                  <a
+                    href={node.href}
+                    title={node.tooltip}
+                    aria-label={`${node.title}: ${node.tooltip}`}
+                    className="group flex w-full items-center gap-3 rounded-xl p-1.5 transition-colors hover:bg-canvas md:w-auto md:flex-col md:gap-2 md:p-0 md:hover:bg-transparent"
+                  >
+                    {/* Node orb */}
+                    <span className="relative flex shrink-0 items-center justify-center">
+                      <span
+                        className={`flex h-11 w-11 items-center justify-center rounded-full border-2 bg-surface transition-all duration-300 md:h-[68px] md:w-[68px] md:group-hover:scale-105 ${
+                          node.state === "running"
+                            ? "border-accent text-accent shadow-[0_0_0_5px_rgba(229,77,31,0.12)]"
+                            : node.state === "done"
+                              ? "border-ink bg-ink text-canvas"
+                              : "border-border-strong text-ink-subtle group-hover:border-ink group-hover:text-ink"
+                        }`}
+                      >
+                        {node.state === "running" ? (
+                          <Loader2 className="h-5 w-5 animate-spin md:h-6 md:w-6" />
+                        ) : (
+                          <Icon
+                            className={`h-5 w-5 md:h-6 md:w-6 ${
+                              node.state === "done" ? "text-accent" : ""
+                            }`}
+                          />
+                        )}
+                      </span>
+                      {/* Step badge */}
+                      <span
+                        className={`absolute -left-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full border font-mono text-[9px] font-bold tabular-nums ${
+                          node.state === "done"
+                            ? "border-ink bg-surface text-ink"
+                            : node.state === "running"
+                              ? "border-accent bg-accent text-white"
+                              : "border-border bg-surface text-ink-subtle"
+                        }`}
+                      >
+                        {node.step}
+                      </span>
+                      {/* Done check */}
+                      {node.state === "done" && (
+                        <span className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-surface bg-emerald-600 text-white">
                           <Check className="h-2.5 w-2.5" />
-                          Done
-                        </>
-                      ) : (
-                        <>
-                          <CircleDot className="h-2.5 w-2.5" />
-                          Idle
-                        </>
+                        </span>
                       )}
                     </span>
-                  </span>
 
-                  <span className="mt-1.5 block text-[13px] font-bold leading-snug text-ink">
-                    {node.value}
-                  </span>
-                  <span className="mt-0.5 block text-[10px] leading-snug text-ink-muted">
-                    {node.hint}
-                  </span>
-
-                  {/* Connector to next node */}
-                  {!isLast && (
-                    <svg
-                      aria-hidden="true"
-                      className={`absolute -bottom-3 left-1/2 hidden h-3 w-2 -translate-x-1/2 rotate-90 lg:block lg:left-auto lg:right-[-12px] lg:top-1/2 lg:h-2 lg:w-3 lg:translate-x-0 lg:-translate-y-1/2 lg:rotate-0 ${
-                        running ? "text-accent" : "text-border-strong"
-                      }`}
-                      viewBox="0 0 12 8"
-                      fill="none"
-                    >
-                      <path
-                        d="M0 4h10M8 1.5 10.5 4 8 6.5"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeDasharray={running ? "2 2" : undefined}
-                        className={running ? "flow-dash" : undefined}
-                      />
-                    </svg>
-                  )}
-                  {!isLast && (
-                    <svg
-                      aria-hidden="true"
-                      className={`absolute -bottom-3 left-1/2 h-2 w-3 -translate-x-1/2 rotate-90 text-border-strong lg:hidden ${
-                        running ? "text-accent" : ""
-                      }`}
-                      viewBox="0 0 12 8"
-                      fill="none"
-                    >
-                      <path
-                        d="M0 4h10M8 1.5 10.5 4 8 6.5"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  )}
-                </a>
-              </li>
-            );
-          })}
-        </ol>
+                    {/* Label + stat */}
+                    <span className="flex min-w-0 flex-col md:items-center md:text-center">
+                      <span
+                        className={`font-mono text-[10px] font-bold uppercase tracking-[0.14em] ${
+                          node.state === "idle" ? "text-ink-subtle" : "text-ink"
+                        }`}
+                      >
+                        {node.title}
+                      </span>
+                      <span className="mt-0.5 font-mono text-[13px] font-bold tabular-nums text-ink md:text-sm">
+                        {node.stat}
+                      </span>
+                      <span className="font-mono text-[9px] uppercase tracking-wider text-ink-subtle">
+                        {node.caption}
+                      </span>
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
       </div>
     </section>
   );

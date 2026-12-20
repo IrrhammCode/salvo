@@ -628,7 +628,7 @@ async function main() {
       await goto("/app");
       const dash = await evalJs(`({
         guide: document.body.innerText.includes("Your first 10 accounts in about 5 seconds"),
-        pipeline: document.body.innerText.includes("SIGNAL FLOW") && document.body.innerText.includes("No batch yet"),
+        pipeline: document.body.innerText.includes("SIGNAL FLOW") && /no batch yet/i.test(document.body.innerText),
         presets: document.body.innerText.includes("Founder selling services") && document.body.innerText.includes("Founder selling SaaS"),
         inputs: !!document.querySelector("#offer-input") && !!document.querySelector("#domains-input"),
         noKpi: !document.body.innerText.includes("BATCHES RUN"),
@@ -975,11 +975,13 @@ async function main() {
       const initial = await evalJs(`({
         nodes: document.querySelectorAll("#flow ol li").length,
         cards: document.querySelectorAll("[data-account-node]").length,
-        outreach: document.body.innerText.includes("2 contacted · 1 replied"),
+        outreach: (document.querySelector('#flow a[aria-label^="Outreach"]')?.getAttribute("aria-label") ?? "").includes("2 contacted · 1 replied"),
+        scoreRings: document.querySelectorAll("[data-account-node] svg circle.ring-draw").length,
       })`);
       assertEq(initial.nodes, 5, "pipeline should render 5 nodes");
       assertEq(initial.cards, 5, "account nodes should render for the saved batch");
       assert(initial.outreach, "pipeline outreach metric missing initial counts");
+      assertEq(initial.scoreRings, 5, "account nodes should render score rings");
 
       // Mark Cooper Climate Control (currently not contacted) as contacted via the inline status chain
       const clickedContacted = await evalJs(`(() => {
@@ -993,7 +995,7 @@ async function main() {
       const afterContacted = await evalJs(`({
         stored: JSON.parse(localStorage.getItem("salvo_angle_memory_v1")).outcomes["cooperclimatecontrol.com"]?.status ?? null,
         pressed: document.querySelector('button[aria-label="Mark Cooper Climate Control as contacted"]')?.getAttribute("aria-pressed"),
-        pipeline: document.body.innerText.includes("3 contacted · 1 replied"),
+        pipeline: (document.querySelector('#flow a[aria-label^="Outreach"]')?.getAttribute("aria-label") ?? "").includes("3 contacted · 1 replied"),
       })`);
       assertEq(afterContacted.stored, "contacted", "status chain did not persist contacted");
       assertEq(afterContacted.pressed, "true", "status chain aria-pressed not updated");
@@ -1004,7 +1006,7 @@ async function main() {
       await sleep(350);
       const afterReplied = await evalJs(`({
         stored: JSON.parse(localStorage.getItem("salvo_angle_memory_v1")).outcomes["cooperclimatecontrol.com"]?.status ?? null,
-        pipeline: document.body.innerText.includes("3 contacted · 2 replied"),
+        pipeline: (document.querySelector('#flow a[aria-label^="Outreach"]')?.getAttribute("aria-label") ?? "").includes("3 contacted · 2 replied"),
       })`);
       assertEq(afterReplied.stored, "replied", "status chain did not persist replied");
       assert(afterReplied.pipeline, "pipeline replied metric did not update");

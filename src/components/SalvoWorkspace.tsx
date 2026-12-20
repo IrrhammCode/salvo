@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { BatchReangleBar } from "@/components/BatchReangleBar";
 import { StatusChain } from "@/components/StatusChain";
+import { ScoreRing } from "@/components/ScoreRing";
 import type { WorkspaceProgress } from "@/components/NodePipeline";
 import { SalvoBrand } from "@/components/SalvoLogo";
 import { EvidenceEmailPanel } from "@/components/EvidenceEmailPanel";
@@ -2455,8 +2456,18 @@ export function SalvoWorkspace({
                       </button>
                     </div>
                   )}
-                  <div className="flex flex-col gap-2.5">
-                    {displayedRows.map((row) => {
+                  <div className="relative flex flex-col gap-3 pl-4">
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-2 left-0 top-2 w-px bg-border"
+                    />
+                    {telemetry.running && (
+                      <span
+                        aria-hidden="true"
+                        className="rail-pulse absolute left-[-2px] h-2 w-[5px] rounded-full bg-accent"
+                      />
+                    )}
+                    {displayedRows.map((row, rowIdx) => {
                       const isSelected = selectedRow?.id === row.id;
                       const topSignal = row.signals[0];
                       const slot = weeklySlots[row.id];
@@ -2471,7 +2482,8 @@ export function SalvoWorkspace({
                           key={row.id}
                           data-account-node={row.domain}
                           onClick={() => setSelectedRowId(row.id)}
-                          className={`group relative cursor-pointer rounded-xl border bg-surface px-4 py-3.5 pl-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(17,17,16,0.06)] ${
+                          style={{ animationDelay: `${rowIdx * 45}ms` }}
+                          className={`animate-fade-up group relative cursor-pointer rounded-xl border bg-surface px-4 py-3.5 pl-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(17,17,16,0.06)] ${
                             isSelected
                               ? "border-accent bg-accent-soft/30"
                               : "border-border hover:border-ink"
@@ -2479,9 +2491,9 @@ export function SalvoWorkspace({
                         >
                           <span
                             aria-hidden="true"
-                            className={`absolute left-[-5px] top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full border-2 bg-surface transition-colors ${
+                            className={`absolute left-[-21px] top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 bg-surface transition-colors ${
                               isSelected
-                                ? "border-accent"
+                                ? "border-accent bg-accent"
                                 : "border-border-strong group-hover:border-ink"
                             }`}
                           />
@@ -2607,14 +2619,19 @@ export function SalvoWorkspace({
                               )}
                             </div>
 
-                            <div className="flex shrink-0 flex-col items-end gap-1">
+                            <div className="flex shrink-0 flex-col items-end gap-1.5">
                               {row.status === "done" ? (
                                 <>
-                                  <ScorePill
+                                  <ScoreRing
                                     score={row.icpScore}
                                     verdict={row.verdict}
-                                    equation={scoreEq}
+                                    size={52}
                                   />
+                                  {scoreEq && (
+                                    <span className="font-mono text-[9px] tabular-nums text-ink-muted">
+                                      {scoreEq}
+                                    </span>
+                                  )}
                                   <span className="font-mono text-[10px] tabular-nums text-ink-subtle">
                                     {(row.inferenceMs / 1000).toFixed(2)}s ·{" "}
                                     {Math.round(row.tokensPerSec)} tok/s

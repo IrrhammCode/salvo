@@ -127,3 +127,26 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 
 - `pnpm typecheck && pnpm build` clean; taste grep gate PASS; `pnpm test` 21/21; `pnpm test:e2e` 16/16.
 - Visual QA at 1280×800 and 375×812: cold + populated top, flow, results, weekly plan, settings — zero horizontal overflow (`scrollWidth === clientWidth`).
+
+
+---
+
+## Pass #5 — Living Node Graph (Visual + Animated Node Theme)
+
+### Research-backed direction
+
+- NN/g animation guidance: motion must be unobtrusive, brief, subtle, and serve feedback/status — not decoration.
+- React Flow / CSS-Tricks: curved SVG edges with `stroke-dashoffset` dash-flow and `<animateMotion>` pulses for travelling signal dots.
+- MDN `prefers-reduced-motion`: hide travelling pulses/pings entirely for reduced-motion users.
+- Sankey/flow convention: keep direction left → right, minimal labels with numeric emphasis.
+
+### Changes shipped
+
+- **NodePipeline rebuilt as a real graph canvas:** five circular icon nodes on an SVG dot-grid, joined by curved bezier edges with travelling vermilion signal pulses (slower when idle/saved, faster while running, hidden under reduced motion); each node shows an icon orb, step badge, done check, one-word label, single numeric stat and a micro-caption — no paragraphs. Mobile renders a vertical spine with connector lines.
+- **Account nodes:** replaced score bars with SVG `ScoreRing` gauges (animated arc draw, colour by verdict), added a vertical tree rail with a travelling pulse while running, port dots, staggered entry, and the compact node-style `StatusChain` (circular step nodes with connecting hairlines, active ping, labels kept for clarity).
+- **StatusChain restyle:** three connected circular nodes (`Not contacted → Contacted → Replied`) with icons, active ring/ping, `aria-pressed` and existing persistence path unchanged.
+- **Tests:** E2E assertions updated for the visual pipeline (aria-label metrics, score rings); 16/16 pass.
+
+### Verification
+
+- `pnpm typecheck && pnpm build` clean; taste gate PASS; `pnpm test` 21/21; `pnpm test:e2e` 16/16; zero horizontal overflow at 1280×800 and 375×812.
