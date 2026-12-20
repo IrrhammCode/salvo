@@ -98,3 +98,44 @@ test("parseRowJsonOutput rejects unparseable and schema-empty model output", () 
     /empty JSON object/,
   );
 });
+
+test("htmlToCleanText cuts at a word boundary, never mid-word", () => {
+  const html = `<h1>Service</h1><p>${"alpha ".repeat(200)}</p>`;
+  const text = htmlToCleanText(html, 103);
+  assert.ok(text.length <= 103);
+  assert.ok(text.endsWith("alpha"), `expected to end on a full word, got: ...${text.slice(-12)}`);
+});
+
+test("skip rows never carry draft text; dangling subjects are dropped", () => {
+  const skipRaw = JSON.stringify({
+    companyName: "Acme",
+    verdict: "skip",
+    verdictReason: "Too large",
+    disqualifyingSignal: "National franchise",
+    icpScore: 20,
+    scoreBreakdown: {},
+    signals: [],
+    emailSubject: "Dangling subject",
+    emailBody: "Should not ship",
+    linkedinDm: "Should not ship",
+  });
+  const skip = parseRowJsonOutput(skipRaw, "Acme");
+  assert.equal(skip.emailSubject, "");
+  assert.equal(skip.emailBody, "");
+  assert.equal(skip.linkedinDm, "");
+
+  const noBody = parseRowJsonOutput(
+    JSON.stringify({
+      verdict: "contact",
+      verdictReason: "Good fit",
+      icpScore: 80,
+      scoreBreakdown: {},
+      signals: [],
+      emailSubject: "Orphan subject",
+      emailBody: "",
+    }),
+    "Acme",
+  );
+  assert.equal(noBody.emailSubject, "");
+  assert.equal(noBody.emailBody, "");
+});

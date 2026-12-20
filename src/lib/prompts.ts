@@ -566,10 +566,19 @@ export function parseRowJsonOutput(
     icpScore: total,
     scoreBreakdown,
     signals,
+    // Skip rows never ship a draft; and a dangling subject without a body is
+    // dropped so exports never show half a draft.
     emailSubject:
-      typeof data.emailSubject === "string" ? data.emailSubject.trim() : "",
+      verdict !== "skip" &&
+      typeof data.emailBody === "string" &&
+      data.emailBody.trim().length > 0 &&
+      typeof data.emailSubject === "string"
+        ? data.emailSubject.trim()
+        : "",
     emailBody:
-      typeof data.emailBody === "string" ? data.emailBody.trim() : "",
+      verdict !== "skip" && typeof data.emailBody === "string"
+        ? data.emailBody.trim()
+        : "",
     followupDay3:
       verdict === "skip"
         ? ""
@@ -583,7 +592,9 @@ export function parseRowJsonOutput(
           ? data.followupDay7.trim()
           : "",
     linkedinDm:
-      typeof data.linkedinDm === "string" ? data.linkedinDm.trim() : "",
+      verdict !== "skip" && typeof data.linkedinDm === "string"
+        ? data.linkedinDm.trim()
+        : "",
     hookSummary:
       typeof data.hookSummary === "string" ? data.hookSummary.trim() : undefined,
     ungroundedSignals: ungroundedSignals > 0 ? ungroundedSignals : undefined,

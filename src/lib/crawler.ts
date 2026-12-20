@@ -168,7 +168,13 @@ export function htmlToCleanText(html: string, maxChars: number): string {
   if (headings.length > 0) parts.push(`Headings: ${headings.join(" | ")}`);
   if (bodyLines.length > 0) parts.push(`Body:\n${bodyLines.join("\n")}`);
 
-  return parts.join("\n").trim().slice(0, maxChars);
+  const joined = parts.join("\n").trim();
+  if (joined.length <= maxChars) return joined;
+  // Cut at a word/line boundary so excerpts (and quotes the model copies from
+  // them) never end mid-word.
+  const cut = joined.slice(0, maxChars);
+  const lastBreak = Math.max(cut.lastIndexOf("\n"), cut.lastIndexOf(" "));
+  return (lastBreak > maxChars * 0.6 ? cut.slice(0, lastBreak) : cut).trim();
 }
 
 interface CandidateSubpage {
@@ -408,6 +414,76 @@ async function fetchHtml(
   }
 }
 
+const WWW_HEDGE_MS = 900;
+
+type HomeFetchResult = Awaited<ReturnType<typeof fetchHtml>>;
+
+async function fetchHomepageResilient(
+  domain: string,
+  startedAt: number,
+): Promise<HomeFetchResult> {
+  if (domain.startsWith("www.")) {
+    return fetchHtml(`https://${domain}`, HOMEPAGE_TIMEOUT_MS);
+  }
+  const apexUrl = `https://${domain}`;
+  const wwwUrl = `https://www.${domain}`;
+
+  return new Promise<HomeFetchResult>((resolve) => {
+    let settled = false;
+    let wwwStarted = false;
+    let apexResult: HomeFetchResult | null = null;
+    let wwwResult: HomeFetchResult | null = null;
+    let hedgeTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const finish = (r: HomeFetchResult) => {
+      if (settled) return;
+      settled = true;
+      if (hedgeTimer) clearTimeout(hedgeTimer);
+      resolve(r);
+    };
+
+    const maybeFinishBothFailed = () => {
+      // Prefer the apex failure reason (more representative of the domain itself)
+      if (apexFailed() && wwwResult && !wwwResult.ok) {
+        finish(apexResult ?? wwwResult);
+      }
+    };
+    const apexFailed = () => Boolean(apexResult && !apexResult.ok);
+
+    const startWww = () => {
+      if (wwwStarted || settled) return;
+      wwwStarted = true;
+      const remaining = Math.max(
+        800,
+        TOTAL_CRAWL_BUDGET_MS - Math.round(performance.now() - startedAt),
+      );
+      const wwwTimeout = Math.min(HOMEPAGE_TIMEOUT_MS + 400, remaining);
+      fetchHtml(wwwUrl, wwwTimeout).then((r) => {
+        wwwResult = r;
+        if (r.ok) finish(r);
+        else maybeFinishBothFailed();
+      });
+    };
+
+    hedgeTimer = setTimeout(startWww, WWW_HEDGE_MS);
+
+    fetchHtml(apexUrl, HOMEPAGE_TIMEOUT_MS).then((r) => {
+      apexResult = r;
+      if (r.ok) {
+        finish(r);
+        return;
+      }
+      // Immediate failure (DNS/TLS/HTTP error): try www right away
+      if (!wwwStarted) {
+        if (hedgeTimer) clearTimeout(hedgeTimer);
+        startWww();
+      } else {
+        maybeFinishBothFailed();
+      }
+    });
+  });
+}
+
 export async function crawlDomain(rawDomain: string): Promise<CrawlResult> {
   const startedAt = performance.now();
   const domain = normalizeDomainInput(rawDomain);
@@ -427,21 +503,11 @@ export async function crawlDomain(rawDomain: string): Promise<CrawlResult> {
 
   const normalizedUrl = `https://${domain}`;
 
-  // Try https://domain; only retry https://www.domain on immediate DNS/TLS failures (not timeouts)
-  let homeFetch = await fetchHtml(normalizedUrl, HOMEPAGE_TIMEOUT_MS);
-  if (
-    !homeFetch.ok &&
-    !domain.startsWith("www.") &&
-    // Retry the www variant on DNS/TLS failures AND on timeouts/redirect stalls —
-    // many sites 308-redirect apex → www, which eats the timeout budget.
-    (homeFetch.status === 0 || /timed out/i.test(homeFetch.blockedReason || ""))
-  ) {
-    const remainingRetry = Math.max(
-      900,
-      TOTAL_CRAWL_BUDGET_MS - Math.round(performance.now() - startedAt),
-    );
-    homeFetch = await fetchHtml(`https://www.${domain}`, remainingRetry);
-  }
+  // Fetch the homepage with a hedged apex/www race: start https://domain; if it
+  // fails immediately (DNS/TLS) start https://www.domain right away, and if the
+  // apex is still hanging after WWW_HEDGE_MS (e.g. slow 308 apex→www redirect)
+  // start the www variant in parallel and take whichever succeeds first.
+  const homeFetch = await fetchHomepageResilient(domain, startedAt);
 
   if (!homeFetch.ok) {
     const crawlMs = Math.round(performance.now() - startedAt);

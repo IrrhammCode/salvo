@@ -497,3 +497,11 @@ Gate after fixes: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19, feat
 - **Test crawler baru:** `tests/engine-crawler.test.ts` — ekstraksi title/meta/OG, pembersihan HTML (strip nav/script/footer, budget `maxChars`), `discoverSubpages` (prioritas + cap 2 subpage, tolak eksternal/aset), `guessCompanyName`, `decodeHtmlEntities`, env grounding, dan guard parse.
 - **Probe live (4 domain asli):** done 4/4, blocked 0, 0 ungrounded, total **3.9s**, routed `deepseek-v4p1-flash-1214-ultrafast`, token 2632, retries 0.
 - Gate: typecheck/build clean, unit **62/62**, live E2E **17/17**, taste PASS.
+
+## Pass #29 — Reliabilitas crawler (hedged apex/www) + kualitas output live + engine scorecard
+
+- **Crawler hedged homepage:** apex `https://domain` dan `https://www.domain` kini di-race — gagal cepat (DNS/TLS/HTTP) langsung coba www; apex yang menggantung >900ms memicu request www paralel, mana yang sukses duluan dipakai. Situs dengan redirect lambat (mis. signalcut.tech) turun dari 2447ms → 2198ms.
+- **Quote tidak terpotong mid-word:** `htmlToCleanText` memotong di batas kata/baris — sebelumnya excerpt terpotong menghasilkan kutipan seperti `"Applewood is ALWAYS seeking c"` yang lolos grounding tapi jelek sebagai bukti.
+- **Skip row tidak bocorkan draft:** `parseRowJsonOutput` mengosongkan `emailSubject/emailBody/linkedinDm` untuk verdict skip, dan subject tanpa body ikut dibuang — export tidak pernah menampilkan setengah draft.
+- **Engine scorecard (`scripts/engine-scorecard.mjs`):** tool CLI untuk menilai kualitas engine live — grounding, honesty audit 6 cek, spam flags, verdict spread, timing, retries/hedge, leak draft. Run terakhir (5 domain asli): done 5/5, 0 blocked, 0 ungrounded, 0 truncated quotes, honesty 6/6, spam flags 0, batch 3.8s, avg crawl 1015ms / infer 1440ms → **VERDICT: CLEAN**.
+- Gate: typecheck/build clean, unit **64/64**, live E2E **17/17**, taste PASS.
