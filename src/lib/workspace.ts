@@ -40,6 +40,8 @@ export interface SavedWeeklyBatch {
 
 export interface WorkspaceStore {
   version: 2;
+  /** User-created workspace name (shown on the canvas Workspace node). */
+  name: string;
   defaults: WorkspaceDefaults;
   savedBatches: SavedWeeklyBatch[];
 }
@@ -50,9 +52,18 @@ export const MAX_SAVED_BATCHES = 8;
 export function createDefaultWorkspace(): WorkspaceStore {
   return {
     version: 2,
+    name: "",
     defaults: { offer: "", targetPersona: "" },
     savedBatches: [],
   };
+}
+
+/** Create or rename the local workspace. */
+export function updateWorkspaceName(nameInput: string): WorkspaceStore {
+  const store = loadWorkspace();
+  const name = nameInput.trim().slice(0, 60);
+  const next: WorkspaceStore = { ...store, name };
+  return writeStore(next);
 }
 
 function getStorage(): Storage | null {
@@ -332,7 +343,8 @@ function sanitizeStore(raw: unknown): WorkspaceStore {
         .slice(0, MAX_SAVED_BATCHES)
     : [];
 
-  return { version: 2, defaults, savedBatches };
+  const name = typeof raw.name === "string" ? raw.name.trim().slice(0, 60) : "";
+  return { version: 2, name, defaults, savedBatches };
 }
 
 function writeStore(store: WorkspaceStore): WorkspaceStore {

@@ -50,6 +50,7 @@ function baseRow(overrides: Record<string, unknown> = {}) {
 test("createDefaultWorkspace starts with blank defaults and no batches", () => {
   const store = lib.createDefaultWorkspace();
   assert.equal(store.version, 2);
+  assert.equal(store.name, "");
   assert.deepEqual(store.defaults, { offer: "", targetPersona: "" });
   assert.deepEqual(store.savedBatches, []);
 });
@@ -141,4 +142,15 @@ test("resetWorkspace clears storage and returns blank defaults", () => {
   const reset = lib.resetWorkspace();
   assert.equal(reset.defaults.offer, "");
   assert.equal(storage.getItem(lib.DEMO_WORKSPACE_STORAGE_KEY), null);
+});
+
+
+test("updateWorkspaceName creates and renames the workspace", () => {
+  installStorage();
+  const named = lib.updateWorkspaceName("  Irham's Outbound Desk  ");
+  assert.equal(named.name, "Irham's Outbound Desk");
+  assert.equal(lib.loadWorkspace().name, "Irham's Outbound Desk");
+  const renamed = lib.updateWorkspaceName("Salvo HQ");
+  assert.equal(renamed.name, "Salvo HQ");
+  assert.equal(lib.loadWorkspace().name, "Salvo HQ");
 });

@@ -92,7 +92,7 @@ EOF
 pnpm dev          # http://localhost:3000
 ```
 
-Open `/login`, create a local account (name + email + password; save the recovery code), then fill the setup form (offer, buyer, 10 domains, angle) and run a live batch. Accounts are local to this browser and require a secure context (`http://localhost` or HTTPS) for Web Crypto hashing.
+Open `/login`, create a local account (name + email + password; save the recovery code), create + name your workspace, then fill the setup form (offer, buyer, 10 domains, angle) and run a live batch. Accounts are local to this browser and require a secure context (`http://localhost` or HTTPS) for Web Crypto hashing.
 
 **Smoke checks**
 

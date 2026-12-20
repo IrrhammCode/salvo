@@ -58,6 +58,7 @@ interface NodeCanvasProps {
   savedBatches: SavedWeeklyBatch[];
   onOpenBatch: (batch: SavedWeeklyBatch) => void;
   onClearAllData: () => void;
+  workspaceName?: string;
   suppressedDomains: string[];
   onToggleSuppressed: (domain: string, on: boolean, label?: string) => void;
   onUpdateRowDraft: (
@@ -139,6 +140,7 @@ function buildLayout(
   compact: boolean,
   savedBatches: SavedWeeklyBatch[],
   sortMode: "input" | "ranked",
+  workspaceName: string,
 ): { nodes: CanvasNode[]; edges: CanvasEdge[]; worldW: number; worldH: number } {
   const rows = batch?.rows ?? [];
   const hasBatch = rows.length > 0;
@@ -171,7 +173,7 @@ function buildLayout(
             w: 220,
             h: 104,
             title: "Workspace",
-            stat: "Nexus",
+            stat: workspaceName || "Your workspace",
             caption: "Profile & settings",
             icon: Settings,
             sectionId: "settings",
@@ -198,7 +200,7 @@ function buildLayout(
             w: 180,
             h: 104,
             title: "Workspace",
-            stat: "Nexus",
+            stat: workspaceName || "Your workspace",
             caption: "Profile & settings",
             icon: Settings,
             sectionId: "settings",
@@ -343,7 +345,7 @@ function buildLayout(
       w: 190,
       h: 90,
       title: "Workspace",
-      stat: "Nexus",
+      stat: workspaceName || "Your workspace",
       caption: "Profile & settings",
       icon: Settings,
       sectionId: "settings",
@@ -553,6 +555,7 @@ export function NodeCanvas({
   savedBatches,
   onOpenBatch,
   onClearAllData,
+  workspaceName = "",
   suppressedDomains,
   onToggleSuppressed,
   onUpdateRowDraft,
@@ -596,8 +599,8 @@ export function NodeCanvas({
   }, [vp]);
 
   const layout = useMemo(
-    () => buildLayout(batch, memoryStore, progress, compact, savedBatches, sortMode),
-    [batch, memoryStore, progress, compact, savedBatches, sortMode],
+    () => buildLayout(batch, memoryStore, progress, compact, savedBatches, sortMode, workspaceName),
+    [batch, memoryStore, progress, compact, savedBatches, sortMode, workspaceName],
   );
   const { nodes, edges, worldW, worldH } = layout;
 

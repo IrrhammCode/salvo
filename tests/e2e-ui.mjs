@@ -470,6 +470,7 @@ async function main() {
 
   const FIXTURE_WORKSPACE = {
     version: 1,
+    name: "E2E Workspace",
     activeProfileId: "services",
     profileDefaults: {
       services: {
@@ -627,7 +628,11 @@ async function main() {
       assert(recoveryPanel.shown && recoveryPanel.code, "recovery code panel missing after registration");
       const recoveryCode = recoveryPanel.code;
       await clickText("button", "I've saved it — open workspace");
-      await sleep(1100);
+      await sleep(1000);
+      await waitFor(`!!document.querySelector("#workspace-name")`, 6000, "create workspace dialog");
+      await setInput("#workspace-name", "Test Workspace");
+      await clickText("button", "Create workspace");
+      await sleep(900);
       const afterRegister = await evalJs(`({
         path: location.pathname,
         header: document.querySelector("header")?.innerText ?? "",
@@ -636,7 +641,7 @@ async function main() {
         rawStorage: localStorage.getItem("salvo_accounts_v1") ?? "",
       })`);
       assertEq(afterRegister.path, "/app", "register should land on /app");
-      assert(afterRegister.header.includes("Test Founder"), "header should show signed-in user");
+      assert(afterRegister.header.includes("Test Founder") && afterRegister.header.includes("Test Workspace"), "header should show workspace + signed-in user");
       assertEq(afterRegister.accounts.length, 1, "account should be stored");
       assert(afterRegister.session?.userId === afterRegister.accounts[0].id, "session should point at account");
       assert(!afterRegister.rawStorage.includes("password123"), "plaintext password must never be stored");
@@ -753,6 +758,10 @@ async function main() {
       await setViewport(VIEWPORTS[1]);
       await clearStorage();
       await goto("/app");
+      await waitFor(`!!document.querySelector("#workspace-name")`, 6000, "create workspace dialog");
+      await setInput("#workspace-name", "Cold Workspace");
+      await clickText("button", "Create workspace");
+      await sleep(700);
       const canvasIdle = await evalJs(`({
         canvas: !!document.querySelector('[aria-label="Full node canvas"]'),
         startNode: !!document.querySelector('[data-canvas-node="start"]'),
@@ -991,7 +1000,9 @@ async function main() {
         notice: document.body.innerText.includes("All local data cleared"),
         header: document.querySelector("header").innerText.includes("Workspace"),
       })`);
-      assertEq(cleared.workspaceKey, null, "workspace storage cleared");
+      const clearedWs = JSON.parse(cleared.workspaceKey || "{}");
+      assertEq(clearedWs.savedBatches?.length ?? -1, 0, "workspace batches cleared");
+      assertEq(clearedWs.name, "E2E Workspace", "workspace name kept after reset");
       assertEq(cleared.memoryKey, null, "angle memory storage cleared");
       assert(cleared.notice, "clear confirmation notice missing");
       assert(cleared.header, "header should show local workspace");
@@ -1354,7 +1365,8 @@ async function main() {
         startNode: !!document.querySelector('[data-canvas-node="start"]'),
         accounts: document.querySelectorAll('[data-canvas-node="account"]').length,
       })`);
-      assertEq(cleared.workspaceKey, null, "reset must clear workspace storage");
+      const resetWs = JSON.parse(cleared.workspaceKey || "{}");
+      assertEq(resetWs.savedBatches?.length ?? -1, 0, "reset must clear saved batches");
       assertEq(cleared.memoryKey, null, "reset must clear memory storage");
       assert(cleared.startNode, "canvas should return to the Start node after reset");
       assertEq(cleared.accounts, 0, "no account nodes should remain after reset");

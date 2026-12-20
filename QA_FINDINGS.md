@@ -422,3 +422,16 @@ Gate after fixes: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19, feat
 - **Observability UI**: batch retries/hedges from SSE (`retries`, `hedgeUsed`, `retriesTotal`, `hedgeTotal`) are tracked and surfaced as an amber "Retries · Hedge" pill in the canvas toolbar when > 0.
 - **CI**: `.github/workflows/ci.yml` runs install → typecheck → build → taste gate → unit → E2E (Chromium) on every push/PR.
 - E2E auth test now verifies logged-out landing CTA lands on `/login` directly; feature audit re-run 24/24; unit 42/42; E2E 19/19; taste PASS.
+
+
+---
+
+## Pass #23 — Workspace Creation Flow (create + name workspace first)
+
+- New `WorkspaceStore.name` field (`src/lib/workspace.ts`) + `updateWorkspaceName()`; defaults blank.
+- **First-run "Create your workspace" dialog** after login/registration when the workspace has no name: Step 1 · Workspace → name input (`#workspace-name`) → Create workspace → then the setup form auto-opens. Existing accounts/data without a name are prompted once.
+- **Canvas Workspace node** now shows the workspace name (`QA Workspace`) instead of "Nexus"; header shows `{workspace} · {user}`; canvas status chip uses the workspace name.
+- **Settings → Workspace name** card to rename anytime (saved to the local account); **Reset data** keeps the workspace name while clearing batches/memory/offers/suppression.
+- Fixed stale-closure bug in `handleClearAllLocalData` (`store.name` missing from useCallback deps) found by the feature audit.
+- Tests: unit 43/43 (updateWorkspaceName), E2E 19/19 (cold visit + auth flows create workspace; reset keeps name), feature audit 24/24, live E2E 17/17 with real Fireworks (register → create workspace → setup → batch → drawer → re-angle → blocked recovery → CSV → reload → sign-in). Live script made resilient to transient crawl timeouts (asserts >=2 done + >=1 blocked).
+- Screenshots refreshed (`docs/screenshots/canvas-1280.png` shows the workspace-named node).

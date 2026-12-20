@@ -44,6 +44,7 @@ import {
   restoreSavedBatch,
   updateSavedBatch,
   updateWorkspaceDefaults,
+  updateWorkspaceName,
   type WorkspaceStore,
   type SavedWeeklyBatch,
 } from "@/lib/workspace";
@@ -131,6 +132,11 @@ export function AppShell() {
   const [pwNotice, setPwNotice] = useState<string | null>(null);
   const [resetUndo, setResetUndo] = useState<string | null>(null);
   const [batchHidden, setBatchHidden] = useState(false);
+  const [workspaceDialogOpen, setWorkspaceDialogOpen] = useState(false);
+  const [workspaceNameDraft, setWorkspaceNameDraft] = useState("");
+  const [workspaceNameError, setWorkspaceNameError] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [renameNotice, setRenameNotice] = useState(false);
   const [compareA, setCompareA] = useState(0);
   const [compareB, setCompareB] = useState(1);
   const resetUndoTimerRef = useRef<number | null>(null);
@@ -336,12 +342,17 @@ export function AppShell() {
     const loaded = loadWorkspace();
     setStore(loaded);
     setMemoryStore(loadAngleMemory());
+    setRenameDraft(loaded.name);
     const latest = loaded.savedBatches[0] ?? null;
     setActiveBatch(latest);
-    if (latest) {
+    if (!loaded.name) {
+      // First visit: create + name a workspace before anything else.
+      setWorkspaceDialogOpen(true);
+      setWorkspaceNameDraft("");
+    } else if (latest) {
       setLoadedBatchRequest({ batch: latest, nonce: nextNonce() });
     } else if (loaded.savedBatches.length === 0 && window.location.search === "") {
-      // Clean first visit: open the setup form so the user can fill it right away.
+      // Clean workspace: open the setup form so the user can fill it right away.
       setSetupOpen(true);
     }
     setOffers(loadOffers());
@@ -371,6 +382,31 @@ export function AppShell() {
     }
     wasRunningRef.current = running;
   }, [workspaceProgress]);
+
+  const handleCreateWorkspace = useCallback(() => {
+    const name = workspaceNameDraft.trim();
+    if (name.length < 2) {
+      setWorkspaceNameError("Give your workspace a name (at least 2 characters).");
+      return;
+    }
+    const next = updateWorkspaceName(name);
+    setStore(next);
+    setRenameDraft(next.name);
+    setWorkspaceDialogOpen(false);
+    setWorkspaceNameError(null);
+    if (next.savedBatches.length === 0 && window.location.search === "") {
+      setSetupOpen(true);
+    }
+  }, [workspaceNameDraft]);
+
+  const handleRenameWorkspace = useCallback(() => {
+    const name = renameDraft.trim();
+    if (name.length < 2) return;
+    const next = updateWorkspaceName(name);
+    setStore(next);
+    setRenameNotice(true);
+    setTimeout(() => setRenameNotice(false), 2000);
+  }, [renameDraft]);
 
   const handleSignOut = useCallback(() => {
     logoutAccount();
@@ -561,8 +597,10 @@ export function AppShell() {
   const handleClearAllLocalData = useCallback(() => {
     // Snapshot everything first so Reset data can be undone within a few seconds.
     const snapshot = buildWorkspaceBackup();
+    const previousName = store.name;
     clearAngleMemory();
-    const next = resetWorkspace();
+    const reset = resetWorkspace();
+    const next = previousName ? updateWorkspaceName(previousName) : reset;
     try {
       window.localStorage.removeItem("salvo_offer_library_v1");
       window.localStorage.removeItem("salvo_suppression_v1");
@@ -581,7 +619,7 @@ export function AppShell() {
     setResetUndo(snapshot);
     if (resetUndoTimerRef.current) window.clearTimeout(resetUndoTimerRef.current);
     resetUndoTimerRef.current = window.setTimeout(() => setResetUndo(null), 8000);
-  }, []);
+  }, [store.name]);
 
   const handleUndoReset = useCallback(() => {
     if (!resetUndo) return;
@@ -695,7 +733,7 @@ export function AppShell() {
             <SalvoBrand href="/" size="md" />
             <span className="hidden h-4 w-px bg-border sm:inline-block" />
             <span className="hidden font-mono text-[10px] text-ink-subtle md:inline">
-              Workspace · {user.name} · {user.email}
+              {store.name || "Workspace"} · {user.name}
             </span>
           </div>
 
@@ -796,7 +834,8 @@ export function AppShell() {
           <div className="flex min-h-0 w-full flex-1 flex-col">
             <NodeCanvas
               batch={weeklyBatch}
-              profileName="Local workspace"
+              profileName={store.name || "Local workspace"}
+              workspaceName={store.name}
               profileRole=""
               memoryStore={memoryStore}
               progress={workspaceProgress}
@@ -1484,6 +1523,42 @@ export function AppShell() {
                   speed test, or clear everything local.
                 </p>
               </div>
+
+              {/* Workspace name */}
+              <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-bold tracking-tight text-ink">
+                      Workspace name
+                    </h2>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      Shown on the canvas Workspace node and in the header.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      id="workspace-rename"
+                      type="text"
+                      value={renameDraft}
+                      onChange={(e) => setRenameDraft(e.target.value)}
+                      placeholder="e.g. Irham's Outbound Desk"
+                      maxLength={60}
+                      className="w-56 rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs text-ink outline-none focus:border-ink"
+                    />
+                    <button
+                      type="button"
+                      disabled={renameDraft.trim().length < 2}
+                      onClick={handleRenameWorkspace}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-canvas transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Save name
+                    </button>
+                    {renameNotice && (
+                      <span className="font-mono text-[11px] text-emerald-700">Saved.</span>
+                    )}
+                  </div>
+                </div>
+              </section>
 
               {/* Account */}
               <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
@@ -2306,6 +2381,70 @@ export function AppShell() {
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {announcement}
       </div>
+
+      {/* First-run: create + name your workspace */}
+      {workspaceDialogOpen && (
+        <div
+          className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setWorkspaceDialogOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-workspace-title"
+            className="animate-scale-in w-full max-w-md rounded-xl border border-border bg-surface p-5 shadow-[0_8px_24px_rgba(17,17,16,0.12)]"
+          >
+            <div className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-accent">
+              Step 1 · Workspace
+            </div>
+            <h2 id="create-workspace-title" className="mt-1 font-display text-2xl font-extrabold tracking-[-0.02em] text-ink">
+              Create your workspace
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
+              Name the outbound workspace you&apos;re working in — e.g. your company
+              or your desk. It shows on the canvas and in Settings, and stays local
+              to your account.
+            </p>
+            <label
+              htmlFor="workspace-name"
+              className="mt-4 mb-1.5 block text-xs font-bold uppercase tracking-wider text-ink-muted"
+            >
+              Workspace name
+            </label>
+            <input
+              id="workspace-name"
+              type="text"
+              autoFocus
+              value={workspaceNameDraft}
+              onChange={(e) => setWorkspaceNameDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e as unknown as KeyboardEvent).key === "Enter") handleCreateWorkspace();
+              }}
+              placeholder="e.g. Irham's HVAC Outbound"
+              maxLength={60}
+              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink outline-none transition placeholder:text-ink-subtle focus:border-ink"
+            />
+            {workspaceNameError && (
+              <p role="alert" className="mt-2 text-[11px] font-semibold text-red-700">
+                {workspaceNameError}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={handleCreateWorkspace}
+              className="mt-4 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white transition hover:bg-accent-hover"
+            >
+              Create workspace
+              <ArrowRight className="h-4 w-4" />
+            </button>
+            <p className="mt-2 text-center font-mono text-[10px] text-ink-subtle">
+              You can rename it anytime in Settings.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* How it works dialog */}
       {howOpen && (

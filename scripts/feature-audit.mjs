@@ -55,7 +55,7 @@ const batches = [
   { id: "audit-b2", savedAt: "2026-12-15T09:00:00.000Z", profileId: "local", presetId: null, presetTag: null, offer: "Older SaaS offer.", targetPersona: "Founder", angle: "default", domainsInput: "linear.app\nposthog.com", elapsedMs: 3900, totalTokens: 1800, aggregateTokensPerSec: 460, model: "deepseek-v4p1-flash-1214-ultrafast", rows: [makeRow(6, "linear.app", "Linear", "contact", 80), makeRow(7, "posthog.com", "PostHog", "skip", 30)], verdict: null, angleSnapshots: {} },
   { id: "audit-b3", savedAt: "2026-12-12T09:00:00.000Z", profileId: "local", presetId: null, presetTag: null, offer: "Third oldest offer.", targetPersona: "Owner", angle: "default", domainsInput: "acme.com", elapsedMs: 3100, totalTokens: 900, aggregateTokensPerSec: 300, model: "nexus", rows: [makeRow(8, "acme.com", "Acme", "contact", 75)], verdict: null, angleSnapshots: {} },
 ];
-const WORKSPACE = { version: 2, defaults: { offer: "HVAC website rebuild with online booking.", targetPersona: "Owner" }, savedBatches: batches };
+const WORKSPACE = { version: 2, name: "Audit Workspace", defaults: { offer: "HVAC website rebuild with online booking.", targetPersona: "Owner" }, savedBatches: batches };
 const MEMORY = { runsCount: 1, outcomes: { "applewoodfixit.com": { domain: "applewoodfixit.com", companyName: "Applewood Fix It", angle: "default", status: "replied", updatedAt: "2026-12-11T10:00:00.000Z" } } };
 const OFFERS = [{ id: "o1", label: "HVAC rebuild offer", offer: "I rebuild local HVAC websites with online booking and missed-call text-back.", targetPersona: "Owner / General Manager", savedAt: "2026-12-18T10:00:00.000Z" }];
 const SUPPRESSED = [{ domain: "roto-rooter.com", label: "Roto-Rooter", addedAt: "2026-12-18T10:00:00.000Z" }];
@@ -153,8 +153,8 @@ async function main() {
   await sleep(300);
   await clickText("button", "Yes, clear everything");
   await waitFor(`!!document.querySelector("[data-canvas-node='start']")`, 4000, "start node after reset");
-  const resetState = await ev(`({ toast: document.body.innerText.includes("Local data cleared."), ws: localStorage.getItem("salvo_demo_workspace_v1"), mem: localStorage.getItem("salvo_angle_memory_v1"), off: localStorage.getItem("salvo_offer_library_v1"), sup: localStorage.getItem("salvo_suppression_v1") })`);
-  ok("Reset data clears workspace+memory+offers+suppression", resetState.toast && !resetState.ws && !resetState.mem && !resetState.off && !resetState.sup, JSON.stringify({ toast: resetState.toast, ws: Boolean(resetState.ws) }));
+  const resetState = await ev(`({ toast: document.body.innerText.includes("Local data cleared."), wsBatches: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")||"{}").savedBatches?.length ?? -1, wsName: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")||"{}").name ?? "", mem: localStorage.getItem("salvo_angle_memory_v1"), off: localStorage.getItem("salvo_offer_library_v1"), sup: localStorage.getItem("salvo_suppression_v1") })`);
+  ok("Reset data clears batches+memory+offers+suppression (keeps workspace name)", resetState.toast && resetState.wsBatches === 0 && resetState.wsName === "Audit Workspace" && !resetState.mem && !resetState.off && !resetState.sup, JSON.stringify({ toast: resetState.toast, wsBatches: resetState.wsBatches, wsName: resetState.wsName }));
   await clickText("button", "Undo reset");
   await waitFor(`document.querySelectorAll("[data-canvas-node='account']").length === 4`, 5000, "undo reset restores canvas");
   const undoState = await ev(`({ batches: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")||"{}").savedBatches?.length, off: JSON.parse(localStorage.getItem("salvo_offer_library_v1")||"[]").length, sup: JSON.parse(localStorage.getItem("salvo_suppression_v1")||"[]").length, mem: Object.keys(JSON.parse(localStorage.getItem("salvo_angle_memory_v1")||'{"outcomes":{}}').outcomes).length })`);
