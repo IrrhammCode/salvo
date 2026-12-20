@@ -52,6 +52,13 @@ export interface WorkspaceStore {
   name: string;
   /** Follow-up cadence in days (Day 3 / Day 7 / break-up). */
   cadence: Cadence;
+  /** CAN-SPAM-ready footer settings appended to copied/exported drafts. */
+  compliance: {
+    senderName: string;
+    companyAddress: string;
+    optOutLine: string;
+    appendToDrafts: boolean;
+  };
   defaults: WorkspaceDefaults;
   savedBatches: SavedWeeklyBatch[];
 }
@@ -64,6 +71,13 @@ export function createDefaultWorkspace(): WorkspaceStore {
     version: 2,
     name: "",
     cadence: { ...DEFAULT_CADENCE },
+    compliance: {
+      senderName: "",
+      companyAddress: "",
+      optOutLine:
+        "If you'd rather not hear from me again, reply \"stop\" and I won't follow up.",
+      appendToDrafts: false,
+    },
     defaults: { offer: "", targetPersona: "" },
     savedBatches: [],
   };
@@ -365,7 +379,18 @@ function sanitizeStore(raw: unknown): WorkspaceStore {
     day7: clampDays(rawCadence.day7, DEFAULT_CADENCE.day7, 2, 60),
     breakup: clampDays(rawCadence.breakup, DEFAULT_CADENCE.breakup, 3, 90),
   };
-  return { version: 2, name, cadence, defaults, savedBatches };
+  const rawCompliance = isRecord(raw.compliance) ? raw.compliance : {};
+  const compliance = {
+    senderName: typeof rawCompliance.senderName === "string" ? rawCompliance.senderName.trim().slice(0, 80) : "",
+    companyAddress:
+      typeof rawCompliance.companyAddress === "string" ? rawCompliance.companyAddress.trim().slice(0, 200) : "",
+    optOutLine:
+      typeof rawCompliance.optOutLine === "string" && rawCompliance.optOutLine.trim()
+        ? rawCompliance.optOutLine.trim().slice(0, 240)
+        : "If you'd rather not hear from me again, reply \"stop\" and I won't follow up.",
+    appendToDrafts: Boolean(rawCompliance.appendToDrafts),
+  };
+  return { version: 2, name, cadence, compliance, defaults, savedBatches };
 }
 
 function writeStore(store: WorkspaceStore): WorkspaceStore {
@@ -517,6 +542,35 @@ export function updateWorkspaceCadence(patch: Partial<Cadence>): WorkspaceStore 
       day3: Math.min(30, Math.max(1, Math.round(patch.day3 ?? store.cadence.day3))),
       day7: Math.min(60, Math.max(2, Math.round(patch.day7 ?? store.cadence.day7))),
       breakup: Math.min(90, Math.max(3, Math.round(patch.breakup ?? store.cadence.breakup))),
+    },
+  };
+  return writeStore(next);
+}
+
+
+export function updateWorkspaceCompliance(
+  patch: Partial<WorkspaceStore["compliance"]>,
+): WorkspaceStore {
+  const store = loadWorkspace();
+  const next: WorkspaceStore = {
+    ...store,
+    compliance: {
+      senderName:
+        patch.senderName !== undefined
+          ? patch.senderName.trim().slice(0, 80)
+          : store.compliance.senderName,
+      companyAddress:
+        patch.companyAddress !== undefined
+          ? patch.companyAddress.trim().slice(0, 200)
+          : store.compliance.companyAddress,
+      optOutLine:
+        patch.optOutLine !== undefined && patch.optOutLine.trim()
+          ? patch.optOutLine.trim().slice(0, 240)
+          : store.compliance.optOutLine,
+      appendToDrafts:
+        patch.appendToDrafts !== undefined
+          ? patch.appendToDrafts
+          : store.compliance.appendToDrafts,
     },
   };
   return writeStore(next);

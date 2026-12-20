@@ -49,6 +49,7 @@ import {
   updateWorkspaceDefaults,
   updateWorkspaceName,
   updateWorkspaceCadence,
+  updateWorkspaceCompliance,
   type WorkspaceStore,
   type SavedWeeklyBatch,
 } from "@/lib/workspace";
@@ -89,6 +90,12 @@ import {
   type DueFollowup,
 } from "@/lib/followups";
 import { logActivity } from "@/lib/activity";
+import {
+  appendQualityLog,
+  clearQualityLog,
+  runGoldenEvals,
+  summarizeQualityLog,
+} from "@/lib/quality-eval";
 
 interface HealthState {
   ok: boolean;
@@ -157,6 +164,15 @@ export function AppShell() {
   const [webhookStatus, setWebhookStatus] = useState<string | null>(null);
   const [webhookBusy, setWebhookBusy] = useState(false);
   const [notifMsg, setNotifMsg] = useState<string | null>(null);
+  const [complianceDraft, setComplianceDraft] = useState({
+    senderName: "",
+    companyAddress: "",
+    optOutLine: "",
+    appendToDrafts: false,
+  });
+  const [complianceNotice, setComplianceNotice] = useState(false);
+  const [qualitySummary, setQualitySummary] = useState(() => summarizeQualityLog());
+  const goldenResults = useMemo(() => runGoldenEvals(), []);
   const [compareA, setCompareA] = useState(0);
   const [compareB, setCompareB] = useState(1);
   const resetUndoTimerRef = useRef<number | null>(null);
@@ -391,6 +407,10 @@ export function AppShell() {
     setCadenceDraft({ ...store.cadence });
   }, [store.cadence]);
 
+  useEffect(() => {
+    setComplianceDraft({ ...store.compliance });
+  }, [store.compliance]);
+
   // Cmd/Ctrl+K opens the command palette.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -424,6 +444,10 @@ export function AppShell() {
       icon: "/icon-192.png",
     });
   }, [dueFollowups]);
+
+  useEffect(() => {
+    setQualitySummary(summarizeQualityLog());
+  }, [store.savedBatches, memoryStore]);
 
   // Screen-reader announcements for batch start/finish (polite live region).
   useEffect(() => {
@@ -543,6 +567,12 @@ export function AppShell() {
     ) => {
       const target = activeBatch;
       if (!target) return;
+      const editedRow = target.rows.find((r) => r.id === rowId);
+      appendQualityLog({
+        type: "draft_edit",
+        domain: editedRow?.domain ?? rowId,
+        field: Object.keys(patch).join(","),
+      });
       const updated = {
         ...target,
         rows: target.rows.map((r) => (r.id === rowId ? { ...r, ...patch } : r)),
@@ -2436,6 +2466,140 @@ export function AppShell() {
                   </button>
                 </div>
                 {webhookStatus && <p className="mt-2 font-mono text-[11px] text-ink-muted">{webhookStatus}</p>}
+              </section>
+
+              {/* Draft compliance (CAN-SPAM-ready) */}
+              <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                <h2 className="text-sm font-bold tracking-tight text-ink">
+                  Draft compliance (CAN-SPAM-ready)
+                </h2>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
+                  Salvo never sends email — but when you copy or export drafts it can append your
+                  sender name, a physical address, and a clear opt-out line. Suppressed domains are
+                  never drafted.
+                </p>
+                <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="comp-sender" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                      Sender name
+                    </label>
+                    <input
+                      id="comp-sender"
+                      type="text"
+                      value={complianceDraft.senderName}
+                      onChange={(e) => setComplianceDraft((p) => ({ ...p, senderName: e.target.value }))}
+                      placeholder="e.g. Irham"
+                      className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs text-ink outline-none focus:border-ink"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="comp-address" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                      Physical postal address
+                    </label>
+                    <input
+                      id="comp-address"
+                      type="text"
+                      value={complianceDraft.companyAddress}
+                      onChange={(e) => setComplianceDraft((p) => ({ ...p, companyAddress: e.target.value }))}
+                      placeholder="Street, city, postal code"
+                      className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs text-ink outline-none focus:border-ink"
+                    />
+                  </div>
+                </div>
+                <div className="mt-2.5">
+                  <label htmlFor="comp-optout" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                    Opt-out line
+                  </label>
+                  <input
+                    id="comp-optout"
+                    type="text"
+                    value={complianceDraft.optOutLine}
+                    onChange={(e) => setComplianceDraft((p) => ({ ...p, optOutLine: e.target.value }))}
+                    className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs text-ink outline-none focus:border-ink"
+                  />
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
+                    <input
+                      id="comp-append"
+                      type="checkbox"
+                      checked={complianceDraft.appendToDrafts}
+                      onChange={(e) => setComplianceDraft((p) => ({ ...p, appendToDrafts: e.target.checked }))}
+                      className="h-3.5 w-3.5 accent-ink"
+                    />
+                    Append footer when copying/exporting drafts
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = updateWorkspaceCompliance(complianceDraft);
+                      setStore(next);
+                      setComplianceNotice(true);
+                      setTimeout(() => setComplianceNotice(false), 2000);
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-canvas transition hover:bg-ink/90"
+                  >
+                    Save compliance
+                  </button>
+                  {complianceNotice && <span className="font-mono text-[11px] text-emerald-700">Saved.</span>}
+                </div>
+              </section>
+
+              {/* Quality lab */}
+              <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold tracking-tight text-ink">Quality lab</h2>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      Deterministic golden checks (grounding, score clamps, skip follow-ups, JSON repair)
+                      plus a local trace log of live rows and draft edits.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearQualityLog();
+                      setQualitySummary(summarizeQualityLog());
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 py-1 text-[11px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
+                  >
+                    Clear trace log
+                  </button>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <div className="rounded-lg border border-border bg-canvas px-3 py-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">Golden checks</div>
+                    <div className="mt-1 font-mono text-lg font-bold tabular-nums text-ink">
+                      {goldenResults.filter((r) => r.passed).length}/{goldenResults.length}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-canvas px-3 py-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">Rows logged</div>
+                    <div className="mt-1 font-mono text-lg font-bold tabular-nums text-ink">{qualitySummary.rows}</div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-canvas px-3 py-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">Grounded rows</div>
+                    <div className="mt-1 font-mono text-lg font-bold tabular-nums text-ink">
+                      {qualitySummary.rows ? `${qualitySummary.groundedRate}%` : "—"}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-canvas px-3 py-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">Draft edits</div>
+                    <div className="mt-1 font-mono text-lg font-bold tabular-nums text-ink">{qualitySummary.draftEdits}</div>
+                  </div>
+                </div>
+                {goldenResults.some((r) => !r.passed) && (
+                  <ul className="mt-2 space-y-0.5 font-mono text-[10px] text-red-700">
+                    {goldenResults.filter((r) => !r.passed).map((r) => (
+                      <li key={r.name}>FAIL · {r.name}: {r.detail}</li>
+                    ))}
+                  </ul>
+                )}
+                {qualitySummary.rows > 0 && (
+                  <p className="mt-2 font-mono text-[10px] text-ink-subtle">
+                    Avg honesty audit pass-rate on logged rows: {qualitySummary.avgHonesty}%
+                  </p>
+                )}
               </section>
 
               {/* Fireworks Nexus status & speed test */}

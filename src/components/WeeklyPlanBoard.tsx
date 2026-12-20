@@ -28,6 +28,7 @@ import {
   triggerCsvDownload,
 } from "@/lib/csv";
 import { stripSignalMarkers } from "@/lib/evidence-markup";
+import { appendComplianceFooter } from "@/lib/compliance";
 import type { SavedWeeklyBatch } from "@/lib/workspace";
 import type {
   BatchRowResult,
@@ -159,7 +160,13 @@ export function WeeklyPlanBoard({
 
   const handleExportCsv = () => {
     if (qualifiedRows.length === 0) return;
-    const csv = buildOutboundCsv(qualifiedRows, slots);
+    const compliantRows = qualifiedRows.map((r) => ({
+      ...r,
+      emailBody: r.emailBody ? appendComplianceFooter(r.emailBody) : r.emailBody,
+      followupDay3: r.followupDay3 ? appendComplianceFooter(r.followupDay3) : r.followupDay3,
+      followupDay7: r.followupDay7 ? appendComplianceFooter(r.followupDay7) : r.followupDay7,
+    }));
+    const csv = buildOutboundCsv(compliantRows, slots);
     triggerCsvDownload(
       csv,
       `salvo-weekly-plan-no-skips-${new Date().toISOString().slice(0, 10)}.csv`,
@@ -174,12 +181,12 @@ export function WeeklyPlanBoard({
         return [
           `=== ${r.companyName} (${r.domain}) · ${r.icpScore}/100 · ${slot} ===`,
           `Subject: ${r.emailSubject}`,
-          stripSignalMarkers(r.emailBody),
+          appendComplianceFooter(stripSignalMarkers(r.emailBody)),
           r.followupDay3
-            ? `\n[Day 3 Follow-Up]\n${stripSignalMarkers(r.followupDay3)}`
+            ? `\n[Day 3 Follow-Up]\n${appendComplianceFooter(stripSignalMarkers(r.followupDay3))}`
             : "",
           r.followupDay7
-            ? `\n[Day 7 Follow-Up]\n${stripSignalMarkers(r.followupDay7)}`
+            ? `\n[Day 7 Follow-Up]\n${appendComplianceFooter(stripSignalMarkers(r.followupDay7))}`
             : "",
           r.linkedinDm ? `\n[LinkedIn DM]\n${r.linkedinDm}` : "",
         ]

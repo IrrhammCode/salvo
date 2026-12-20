@@ -7,6 +7,7 @@ import {
   parseEmailEvidenceSegments,
   stripSignalMarkers,
 } from "@/lib/evidence-markup";
+import { appendComplianceFooter } from "@/lib/compliance";
 import type { CrawledPage, EvidenceSignal, RowRunStatus, RowVerdict } from "@/lib/types";
 
 type TouchTab = "day0" | "day3" | "day7";
@@ -125,26 +126,27 @@ export function EvidenceEmailPanel({
 
   const handleCopyActive = () => {
     if (effectiveTab === "day0") {
+      const body = appendComplianceFooter(cleanEmailBody);
       onCopyText(
         `email-${rowId}-day0`,
-        emailSubject ? `Subject: ${emailSubject}\n\n${cleanEmailBody}` : cleanEmailBody,
+        emailSubject ? `Subject: ${emailSubject}\n\n${body}` : body,
       );
     } else if (effectiveTab === "day3") {
-      onCopyText(`email-${rowId}-day3`, cleanDay3);
+      onCopyText(`email-${rowId}-day3`, appendComplianceFooter(cleanDay3));
     } else {
-      onCopyText(`email-${rowId}-day7`, cleanDay7);
+      onCopyText(`email-${rowId}-day7`, appendComplianceFooter(cleanDay7));
     }
   };
 
   const handleCopyFullSequence = () => {
     const parts = [
-      `--- EMAIL 1 (TODAY) ---\nSubject: ${emailSubject}\n\n${cleanEmailBody}`,
+      `--- EMAIL 1 (TODAY) ---\nSubject: ${emailSubject}\n\n${appendComplianceFooter(cleanEmailBody)}`,
     ];
     if (cleanDay3) {
-      parts.push(`--- DAY 3 FOLLOW-UP ---\n${cleanDay3}`);
+      parts.push(`--- DAY 3 FOLLOW-UP ---\n${appendComplianceFooter(cleanDay3)}`);
     }
     if (cleanDay7) {
-      parts.push(`--- DAY 7 FOLLOW-UP ---\n${cleanDay7}`);
+      parts.push(`--- DAY 7 FOLLOW-UP ---\n${appendComplianceFooter(cleanDay7)}`);
     }
     onCopyText(`seq-${rowId}`, parts.join("\n\n"));
   };

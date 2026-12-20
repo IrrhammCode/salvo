@@ -451,3 +451,13 @@ Gate after fixes: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19, feat
 - **Security headers**: CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy in `next.config.ts`.
 - **Tests**: unit 48/48 (new `tests/workspace-features.test.ts`), E2E 19/19, feature audit **30/30** (queue, mark-sent, notes, contacts, palette, stage buttons), taste gate PASS.
 - **Deferred (need backend/credentials)**: server-side auth + Neon/Postgres sync, WebAuthn passkeys (needs server challenge verification), Web Push VAPID, multi-workspace + team invites.
+
+
+---
+
+## Pass #25 — P0 from research #3: Quality Lab, compliance kit, WCAG 2.2
+
+- **Quality Lab / eval harness:** `src/lib/quality-eval.ts` with 5 golden fixtures (grounded contact, fabricated quote dropped + contact downgraded, missing-signal score clamps, skip rows without follow-ups, malformed JSON repair) run deterministically via `runGoldenEvals()`; local trace log (`salvo_quality_log_v1`) records every live row (verdict/score/signals/ungrounded/honesty pass-rate) plus draft edits; Settings → Quality lab shows golden pass-rate (5/5), rows logged, grounded %, avg honesty, draft edits, Clear trace log. Unit tests in `tests/evals.test.ts`.
+- **Draft compliance kit (CAN-SPAM-ready):** `src/lib/compliance.ts` + `WorkspaceStore.compliance` (sender name, physical address, opt-out line, append toggle) editable in Settings → Draft compliance. Footer appended at copy/export time (evidence copy, Copy Qualified, CSV, Markdown) when enabled; honesty audit gains "Opt-out + physical address footer" check when enabled; suppressed domains never drafted.
+- **WCAG 2.2:** keyboard alternative to node dragging (arrow keys move the focused node, Shift = 40px; canvas pan untouched) + Help modal line; `scroll-padding-top: 7.5rem` + focus scroll-margin so sticky header/view bar never obscure focus (2.4.11); minimum 24×24 pointer targets for standalone buttons (2.5.8); login header gains consistent Help · FAQ link; recovery code has a Copy button.
+- Tests: unit 50/50, E2E 19/19, feature audit 34/34 (keyboard node move, compliance save + footer on copy, quality lab 5/5), taste gate PASS.

@@ -32,13 +32,21 @@ export default async function LoginPage({
       <header className="border-b border-border bg-canvas">
         <div className="mx-auto flex h-14 max-w-[1180px] items-center justify-between gap-3 px-4 sm:px-6">
           <SalvoBrand href="/" size="md" />
-          <Link
-            href="/"
-            className="group inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:text-ink"
-          >
-            <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-x-0.5" />
-            Back to landing
-          </Link>
+          <div className="flex items-center gap-1">
+            <Link
+              href="/#faq"
+              className="link-underline rounded-md px-2.5 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:text-ink"
+            >
+              Help · FAQ
+            </Link>
+            <Link
+              href="/"
+              className="group inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:text-ink"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-x-0.5" />
+              Back to landing
+            </Link>
+          </div>
         </div>
       </header>
 

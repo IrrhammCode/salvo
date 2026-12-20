@@ -69,6 +69,7 @@ export function auditEmailHonesty(params: {
   signals: EvidenceSignal[];
   verdict: RowVerdict;
   crawledContextText?: string;
+  compliance?: { active: boolean; hasAddress: boolean; hasOptOut: boolean };
 }): EmailHonestyAudit {
   const cleanBody = stripSignalMarkers(params.emailBody || "").trim();
   const cleanDay3 = stripSignalMarkers(params.followupDay3 || "").trim();
@@ -206,6 +207,18 @@ export function auditEmailHonesty(params: {
           : ungrounded.length === 0
             ? `All ${pool.length} quote${pool.length === 1 ? "" : "s"} found in the crawled pages`
             : `${ungrounded.length} quote${ungrounded.length === 1 ? "" : "s"} not found in crawled text — re-check before sending`,
+    });
+  }
+
+  if (params.compliance?.active && params.verdict !== "skip") {
+    const ok = params.compliance.hasAddress && params.compliance.hasOptOut;
+    checks.push({
+      id: "compliance",
+      label: "Opt-out + physical address footer",
+      passed: ok,
+      detail: ok
+        ? "CAN-SPAM footer appended at copy/export (sender, address, opt-out)"
+        : "Add your physical address + opt-out line in Settings → Draft compliance",
     });
   }
 

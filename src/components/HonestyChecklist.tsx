@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { AlertTriangle, CheckCircle2, ShieldCheck } from "lucide-react";
 import { auditEmailHonesty } from "@/lib/honesty-check";
+import { loadCompliance } from "@/lib/compliance";
 import type { EvidenceSignal, RowVerdict } from "@/lib/types";
 
 interface HonestyChecklistProps {
@@ -31,6 +32,12 @@ export function HonestyChecklist({
         signals,
         verdict,
         crawledContextText,
+        compliance: (() => {
+          const c = loadCompliance();
+          return c.appendToDrafts
+            ? { active: true, hasAddress: Boolean(c.companyAddress.trim()), hasOptOut: Boolean(c.optOutLine.trim()) }
+            : undefined;
+        })(),
       }),
     [emailBody, followupDay3, followupDay7, signals, verdict, crawledContextText],
   );

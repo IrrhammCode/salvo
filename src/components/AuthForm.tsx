@@ -105,8 +105,17 @@ export function AuthForm({ next, forceForm = false }: AuthFormProps) {
           This code is the only way to reset your password in this browser. It is
           shown once and never stored in plain text.
         </p>
-        <div className="mt-3 rounded-lg border border-ink bg-canvas px-4 py-3 text-center font-mono text-lg font-bold tracking-wider text-ink">
-          {registered.code}
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-ink bg-canvas px-4 py-3">
+          <span className="font-mono text-lg font-bold tracking-wider text-ink">{registered.code}</span>
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard?.writeText(registered.code).catch(() => {});
+            }}
+            className="shrink-0 cursor-pointer rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-[10px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
+          >
+            Copy code
+          </button>
         </div>
         <button
           type="button"

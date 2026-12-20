@@ -36,6 +36,9 @@ import { DomainIcon } from "@/components/DomainIcon";
 import { extractContactHints } from "@/lib/contact-extract";
 import { recordCrawlSnapshot } from "@/lib/site-changes";
 import { logActivity } from "@/lib/activity";
+import { appendQualityLog } from "@/lib/quality-eval";
+import { auditEmailHonesty } from "@/lib/honesty-check";
+import { appendComplianceFooter } from "@/lib/compliance";
 import { AccountNotesPanel } from "@/components/AccountNotesPanel";
 import { SiteChangeNote } from "@/components/SiteChangeNote";
 import { ContactPersonCard } from "@/components/ContactPersonCard";
@@ -813,6 +816,27 @@ export function SalvoWorkspace({
                 }));
               }
               const resData = payload.result;
+              {
+                const ctxRow = rowsRef.current.find((r) => r.id === payload.rowId);
+                const audit = auditEmailHonesty({
+                  emailBody: resData.emailBody || "",
+                  followupDay3: resData.followupDay3,
+                  followupDay7: resData.followupDay7,
+                  signals: resData.signals || [],
+                  verdict: resData.verdict,
+                  crawledContextText: ctxRow?.crawledContextText,
+                });
+                appendQualityLog({
+                  type: "row",
+                  domain: String(payload.domain || ctxRow?.domain || payload.rowId),
+                  verdict: resData.verdict,
+                  score: resData.icpScore,
+                  signals: (resData.signals || []).length,
+                  ungrounded: resData.ungroundedSignals ?? 0,
+                  honestyPassed: audit.passedCount,
+                  honestyTotal: audit.totalCount,
+                });
+              }
               updateRows((prev) =>
                 prev.map((row) =>
                   row.id === payload.rowId
@@ -1520,6 +1544,27 @@ export function SalvoWorkspace({
             );
           } else if (eventName === "row_done") {
             const resData = payload.result;
+            {
+              const ctxRow = rowsRef.current.find((r) => r.id === row.id);
+              const audit = auditEmailHonesty({
+                emailBody: resData.emailBody || "",
+                followupDay3: resData.followupDay3,
+                followupDay7: resData.followupDay7,
+                signals: resData.signals || [],
+                verdict: resData.verdict,
+                crawledContextText: ctxRow?.crawledContextText,
+              });
+              appendQualityLog({
+                type: "row",
+                domain: String(payload.domain || row.domain),
+                verdict: resData.verdict,
+                score: resData.icpScore,
+                signals: (resData.signals || []).length,
+                ungrounded: resData.ungroundedSignals ?? 0,
+                honestyPassed: audit.passedCount,
+                honestyTotal: audit.totalCount,
+              });
+            }
             const resolvedAngle: AngleId = payload.angle || nextAngle;
             updateRows((prev) =>
               prev.map((r) =>
@@ -1694,7 +1739,13 @@ export function SalvoWorkspace({
   const handleExportCsv = () => {
     const exportRows = exportFilter === "qualified" ? qualifiedRows : doneRows;
     if (exportRows.length === 0) return;
-    const csv = buildOutboundCsv(exportRows, weeklySlots);
+    const compliantRows = exportRows.map((r) => ({
+      ...r,
+      emailBody: r.emailBody ? appendComplianceFooter(r.emailBody) : r.emailBody,
+      followupDay3: r.followupDay3 ? appendComplianceFooter(r.followupDay3) : r.followupDay3,
+      followupDay7: r.followupDay7 ? appendComplianceFooter(r.followupDay7) : r.followupDay7,
+    }));
+    const csv = buildOutboundCsv(compliantRows, weeklySlots);
     triggerCsvDownload(
       csv,
       `salvo-this-weeks-10-${exportFilter}-${new Date().toISOString().slice(0, 10)}.csv`,
@@ -1709,9 +1760,9 @@ export function SalvoWorkspace({
         return [
           `=== ${r.companyName} (${r.domain}) · ${r.icpScore}/100 · ${slot} ===`,
           `Subject: ${r.emailSubject}`,
-          stripSignalMarkers(r.emailBody),
-          r.followupDay3 ? `\n[Day 3 Follow-Up]\n${stripSignalMarkers(r.followupDay3)}` : "",
-          r.followupDay7 ? `\n[Day 7 Follow-Up]\n${stripSignalMarkers(r.followupDay7)}` : "",
+          appendComplianceFooter(stripSignalMarkers(r.emailBody)),
+          r.followupDay3 ? `\n[Day 3 Follow-Up]\n${appendComplianceFooter(stripSignalMarkers(r.followupDay3))}` : "",
+          r.followupDay7 ? `\n[Day 7 Follow-Up]\n${appendComplianceFooter(stripSignalMarkers(r.followupDay7))}` : "",
           r.linkedinDm ? `\n[LinkedIn DM]\n${r.linkedinDm}` : "",
         ]
           .filter(Boolean)
@@ -1736,6 +1787,12 @@ export function SalvoWorkspace({
 
   const updateRowDraft = useCallback(
     (rowId: string, patch: RowDraftPatch) => {
+      const editedRow = rowsRef.current.find((r) => r.id === rowId);
+      appendQualityLog({
+        type: "draft_edit",
+        domain: editedRow?.domain ?? rowId,
+        field: Object.keys(patch).join(","),
+      });
       const nextRows = rowsRef.current.map((r) =>
         r.id === rowId ? { ...r, ...patch } : r,
       );

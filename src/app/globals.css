@@ -25,6 +25,13 @@
 
 html {
   scroll-behavior: smooth;
+  /* Keep keyboard-focused elements clear of the sticky header + view bar (WCAG 2.4.11) */
+  scroll-padding-top: 7.5rem;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  scroll-margin-top: 7.5rem;
+  scroll-margin-bottom: 2rem;
 }
 
 html,
@@ -321,6 +328,12 @@ label {
 /* Crisp definition for every primary card */
 .rounded-xl.border.border-border.bg-surface {
   box-shadow: 0 1px 2px rgba(17, 17, 16, 0.04);
+}
+
+/* WCAG 2.5.8: standalone pointer targets are at least 24×24 CSS px */
+button:not(.inline),
+a[role="button"]:not(.inline) {
+  min-height: 24px;
 }
 
 /* Keyboard focus is always visible in Signal Vermilion */

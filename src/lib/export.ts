@@ -8,6 +8,7 @@ import { assignWeeklySlots } from "./csv.ts";
 import { stripSignalMarkers } from "./evidence-markup.ts";
 import { loadOffers } from "./offer-library.ts";
 import { loadSuppressed } from "./suppression.ts";
+import { appendComplianceFooter } from "./compliance.ts";
 
 export function triggerDownload(content: string, filename: string, mime: string) {
   const blob = new Blob([content], { type: mime });
@@ -45,14 +46,14 @@ export function buildWeeklyMarkdown(batch: SavedWeeklyBatch): string {
       lines.push("");
       lines.push(`**Subject:** ${r.emailSubject}`);
       lines.push("");
-      lines.push(stripSignalMarkers(r.emailBody));
+      lines.push(appendComplianceFooter(stripSignalMarkers(r.emailBody)));
       if (r.followupDay3) {
         lines.push("");
-        lines.push(`**Day 3:** ${stripSignalMarkers(r.followupDay3)}`);
+        lines.push(`**Day 3:** ${appendComplianceFooter(stripSignalMarkers(r.followupDay3))}`);
       }
       if (r.followupDay7) {
         lines.push("");
-        lines.push(`**Day 7:** ${stripSignalMarkers(r.followupDay7)}`);
+        lines.push(`**Day 7:** ${appendComplianceFooter(stripSignalMarkers(r.followupDay7))}`);
       }
       if (r.linkedinDm) {
         lines.push("");

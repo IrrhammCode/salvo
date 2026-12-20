@@ -31,6 +31,7 @@ import { StatusChain } from "@/components/StatusChain";
 import type { WorkspaceProgress } from "@/components/NodePipeline";
 import { assignWeeklySlots, buildOutboundCsv, triggerCsvDownload } from "@/lib/csv";
 import { stripSignalMarkers } from "@/lib/evidence-markup";
+import { appendComplianceFooter } from "@/lib/compliance";
 import { ANGLE_OPTIONS } from "@/lib/types";
 import { formatShortDate, followupDue, nextWeekday } from "@/lib/dates";
 import type { AngleId } from "@/lib/types";
@@ -917,9 +918,9 @@ export function NodeCanvas({
         return [
           `=== ${r.companyName} (${r.domain}) · ${r.icpScore}/100 · ${slot} ===`,
           `Subject: ${r.emailSubject}`,
-          stripSignalMarkers(r.emailBody),
-          r.followupDay3 ? `\n[Day 3 Follow-Up]\n${stripSignalMarkers(r.followupDay3)}` : "",
-          r.followupDay7 ? `\n[Day 7 Follow-Up]\n${stripSignalMarkers(r.followupDay7)}` : "",
+          appendComplianceFooter(stripSignalMarkers(r.emailBody)),
+          r.followupDay3 ? `\n[Day 3 Follow-Up]\n${appendComplianceFooter(stripSignalMarkers(r.followupDay3))}` : "",
+          r.followupDay7 ? `\n[Day 7 Follow-Up]\n${appendComplianceFooter(stripSignalMarkers(r.followupDay7))}` : "",
           r.linkedinDm ? `\n[LinkedIn DM]\n${r.linkedinDm}` : "",
         ]
           .filter(Boolean)
@@ -933,7 +934,13 @@ export function NodeCanvas({
 
   const handleExportCsv = useCallback(() => {
     if (qualifiedRows.length === 0) return;
-    const csv = buildOutboundCsv(qualifiedRows, slotsMap);
+    const compliantRows = qualifiedRows.map((r) => ({
+      ...r,
+      emailBody: r.emailBody ? appendComplianceFooter(r.emailBody) : r.emailBody,
+      followupDay3: r.followupDay3 ? appendComplianceFooter(r.followupDay3) : r.followupDay3,
+      followupDay7: r.followupDay7 ? appendComplianceFooter(r.followupDay7) : r.followupDay7,
+    }));
+    const csv = buildOutboundCsv(compliantRows, slotsMap);
     triggerCsvDownload(
       csv,
       `salvo-this-weeks-10-qualified-${new Date().toISOString().slice(0, 10)}.csv`,
@@ -1247,6 +1254,20 @@ export function NodeCanvas({
                 data-account-node={isAccount && row ? row.domain : undefined}
                 onPointerDown={(e) => startNodeDrag(e, node)}
                 onFocusCapture={() => panNodeIntoView(node.id)}
+                onKeyDown={(e) => {
+                  if (!e.key.startsWith("Arrow")) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const step = e.shiftKey ? 40 : 12;
+                  const current = nodeRect(node.id);
+                  setPositions((prev) => ({
+                    ...prev,
+                    [node.id]: {
+                      x: current.x + (e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0),
+                      y: current.y + (e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0),
+                    },
+                  }));
+                }}
                 style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
                 className={`absolute rounded-xl transition-opacity duration-300 ${
                   isAccount ? "rounded-xl" : ""
@@ -1658,6 +1679,7 @@ export function NodeCanvas({
               <li className="flex justify-between gap-3"><span>Fit graph</span><b className="text-ink">F</b></li>
               <li className="flex justify-between gap-3"><span>Zoom in / out</span><b className="text-ink">+ / −</b></li>
               <li className="flex justify-between gap-3"><span>Pan canvas</span><b className="text-ink">Arrow keys · drag</b></li>
+              <li className="flex justify-between gap-3"><span>Move focused node</span><b className="text-ink">Arrow keys (Shift = 40px)</b></li>
               <li className="flex justify-between gap-3"><span>Zoom at cursor</span><b className="text-ink">Scroll · pinch</b></li>
               <li className="flex justify-between gap-3"><span>Run batch</span><b className="text-ink">Cmd/Ctrl + Enter</b></li>
               <li className="flex justify-between gap-3"><span>Close dialog</span><b className="text-ink">Esc</b></li>

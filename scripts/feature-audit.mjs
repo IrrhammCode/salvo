@@ -120,6 +120,26 @@ async function main() {
   const nodes = await ev(`document.querySelectorAll("[data-canvas-node='account']").length`);
   ok("canvas loads 4 done account nodes (blocked excluded)", nodes === 4, String(nodes));
 
+  // Keyboard alternative to dragging (WCAG 2.5.7): arrows move the focused node, not the canvas
+  const kbMove = await ev(`(() => {
+    const btn = document.querySelector("[data-account-node='applewoodfixit.com'] button");
+    const node = document.querySelector("[data-account-node='applewoodfixit.com']");
+    if (!btn) return { ok: false };
+    const wrapper = btn.closest("[data-account-node]");
+    const before = wrapper.style.left + "," + wrapper.style.top;
+    const canvasBefore = document.querySelector('[aria-label="Full node canvas"] .origin-top-left')?.style.transform ?? "";
+    btn.focus();
+    btn.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    return { ok: true, before, canvasBefore };
+  })()`);
+  await sleep(300);
+  const kbAfter = await ev(`(() => {
+    const wrapper = document.querySelector("[data-account-node='applewoodfixit.com']");
+    const canvasAfter = document.querySelector('[aria-label="Full node canvas"] .origin-top-left')?.style.transform ?? "";
+    return { after: wrapper.style.left + "," + wrapper.style.top, canvasAfter };
+  })()`);
+  ok("keyboard arrows move focused node (not the canvas)", kbMove.ok && kbAfter.after !== kbMove.before && kbAfter.canvasAfter === kbMove.canvasBefore, `${kbMove.before} → ${kbAfter.after}`);
+
   // Node drag
   const drag = await ev(`(() => {
     const node = document.querySelector("[data-account-node='applewoodfixit.com']");
@@ -328,6 +348,31 @@ async function main() {
   ok("command palette (⌘K) opens and searches accounts", paletteOpen && paletteHits, JSON.stringify({ paletteOpen, paletteHits }));
   await ev(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
   await sleep(300);
+
+  // Draft compliance kit + Quality lab (Settings)
+  await ev(`document.querySelector('[data-view-toggle="sections"]')?.click()`);
+  await sleep(600);
+  await ev(`document.getElementById("settings")?.scrollIntoView({ block: "start" })`);
+  await sleep(500);
+  const qualityLab = await ev(`({ title: document.body.innerText.includes("Quality lab"), golden: document.body.innerText.includes("5/5"), compliance: document.body.innerText.includes("Draft compliance") })`);
+  ok("Quality lab shows golden 5/5 + compliance card present", qualityLab.title && qualityLab.golden && qualityLab.compliance, JSON.stringify(qualityLab));
+  const setVal = (sel, val) => ev(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${JSON.stringify(val)}); el.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await setVal("#comp-sender", "Irham");
+  await setVal("#comp-address", "Jl. Merdeka 1, Bandung 40111");
+  await sleep(200);
+  await ev(`document.querySelector("#comp-append")?.click()`);
+  await sleep(200);
+  await clickText("button", "Save compliance");
+  await sleep(500);
+  const compSaved = await ev(`JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")||"{}").compliance?.appendToDrafts === true && JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")||"{}").compliance?.companyAddress.includes("Bandung")`);
+  ok("compliance settings save to workspace", compSaved);
+  await ev(`document.querySelector('[data-view-toggle="canvas"]')?.click()`);
+  await sleep(600);
+  await ev(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.__copied2 = t; } } })`);
+  await clickText("button", "Copy Qualified");
+  await sleep(400);
+  const copiedWithFooter = await ev(`window.__copied2 ?? ""`);
+  ok("Copy Qualified appends compliance footer (address + opt-out)", copiedWithFooter.includes("Bandung 40111") && copiedWithFooter.toLowerCase().includes("stop"), `chars ${copiedWithFooter.length}`);
 
   // PWA service worker + manifest
   await sleep(800);
