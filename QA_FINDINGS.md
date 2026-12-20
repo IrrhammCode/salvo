@@ -259,3 +259,22 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 - **Contact hints:** public emails literally found on crawled pages are listed in the inspector/drawer labeled "not verified".
 - **Saved offers library:** save multiple offers in Settings; pick one in the setup form.
 - Tests: unit 28/28 (new `tests/features.test.ts`), E2E 20/20 (new export/backup/ICS/funnel/undo and setup dedupe/offers/CSV-paste tests).
+
+
+---
+
+## Pass #13 — P2 + Cleanup Sprint (all remaining roadmap items)
+
+- **Internal demo code removed:** deleted `src/lib/presets.ts` and all `DEMO_PROFILES` / `getDemoProfile` / `switchDemoProfile` / `profileIdForPreset` code; `demo-workspace` is now a single `WorkspaceStore` (`{ version: 2, defaults, savedBatches }`) with automatic migration from the legacy demo-profile shape. Unit tests rewritten (22/22).
+- **`/login` removed:** landing links now point straight to `/app` / `/app?setup=1`; `/login` route, tests, and docs references deleted.
+- **Print stylesheet:** `@media print` hides chrome/buttons/dialogs and keeps cards unbroken.
+- **Dead code:** removed unused `ScorePill`.
+- **Edit drafts before copy:** email subject/body (Email 1 / Day 3 / Day 7) and LinkedIn DM are editable inline in the canvas drawer and Sections inspector; saves persist to the active saved batch.
+- **PWA / offline shell:** `public/manifest.webmanifest`, `public/sw.js` (network-first with cache fallback for pages/assets, API skipped), `PwaRegister` component, manifest metadata in layout.
+- **Domain pre-check:** `POST /api/precheck` (SSRF-guarded, 2.5s timeout, redirect detection) + "Check domains" button in the setup form showing live / redirect / unreachable per domain.
+- **Custom tone / angle:** optional 5th field in the setup form (`customTone`, 200 chars) appended to every draft prompt via `/api/batch` → `buildRowMessages`.
+- **Compare batches:** Sections "Batches" area shows latest vs previous saved batch (judged, worth Tue, contacted, replied, avg score, Δ) from real local marks.
+- **Export formats:** Settings CSV format selector (Salvo / HubSpot / Generic CRM) with export button.
+- **Permanent suppression list:** "Do not contact again" toggle on account nodes (canvas drawer + inspector), stored in `salvo_suppression_v1`, always excluded by the setup form, managed in Settings.
+- **Canvas polish:** keyboard pan with arrow keys, focus auto-pans node into view, `?` shortcut help modal (Esc closes), 3-step onboarding inside the Start node.
+- Verification: typecheck/build clean, taste gate PASS, unit 22/22, E2E 18/18 (draft edit, suppression, CSV formats, compare batches, custom tone, PWA manifest, shortcut help, prefill), 0 overflow 1440/1280/375.

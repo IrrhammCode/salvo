@@ -1,7 +1,7 @@
 import { ANGLE_MEMORY_STORAGE_KEY, loadAngleMemory } from "./angle-memory.ts";
 import {
   DEMO_WORKSPACE_STORAGE_KEY,
-  loadDemoWorkspace,
+  loadWorkspace,
   type SavedWeeklyBatch,
 } from "./demo-workspace.ts";
 import { assignWeeklySlots } from "./csv.ts";
@@ -125,7 +125,7 @@ export function buildWorkspaceBackup(): string {
     {
       version: 1,
       exportedAt: new Date().toISOString(),
-      workspace: loadDemoWorkspace(),
+      workspace: loadWorkspace(),
       memory: loadAngleMemory(),
     },
     null,

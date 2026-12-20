@@ -42,6 +42,16 @@ interface WeeklyPlanBoardProps {
   memoryStore: AngleMemoryStore;
   onSetOutcome: (row: BatchRowResult, status: FounderOutcomeStatus) => void;
   onRunPreset: (presetId: string) => void;
+  onUpdateRowDraft?: (
+    rowId: string,
+    patch: Partial<{
+      emailSubject: string;
+      emailBody: string;
+      followupDay3: string;
+      followupDay7: string;
+      linkedinDm: string;
+    }>,
+  ) => void;
 }
 
 function VerdictTag({ verdict }: { verdict: RowVerdict }) {
@@ -83,6 +93,7 @@ export function WeeklyPlanBoard({
   memoryStore,
   onSetOutcome,
   onRunPreset,
+  onUpdateRowDraft,
 }: WeeklyPlanBoardProps) {
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -591,6 +602,7 @@ export function WeeklyPlanBoard({
                       crawledPages={selectedRow.crawledPages}
                       copiedKey={copiedKey}
                       onCopyText={(key, clean) => void copyText(key, clean)}
+                      onUpdateDraft={(patch) => onUpdateRowDraft?.(selectedRow.id, patch)}
                     />
                     <HonestyChecklist
                       emailBody={selectedRow.emailBody}

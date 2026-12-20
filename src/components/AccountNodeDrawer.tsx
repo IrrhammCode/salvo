@@ -24,6 +24,18 @@ interface AccountNodeDrawerProps {
   row: BatchRowResult | null;
   outcome: FounderOutcomeStatus;
   onSetOutcome: (row: BatchRowResult, status: FounderOutcomeStatus) => void;
+  suppressed?: boolean;
+  onToggleSuppressed?: (domain: string, on: boolean, label?: string) => void;
+  onUpdateDraft?: (
+    rowId: string,
+    patch: Partial<{
+      emailSubject: string;
+      emailBody: string;
+      followupDay3: string;
+      followupDay7: string;
+      linkedinDm: string;
+    }>,
+  ) => void;
   onRunSingleRow?: (
     row: BatchRowResult,
     opts?: { angle?: AngleId; manualNote?: string; forceRecrawl?: boolean },
@@ -40,11 +52,16 @@ export function AccountNodeDrawer({
   row,
   outcome,
   onSetOutcome,
+  suppressed = false,
+  onToggleSuppressed,
+  onUpdateDraft,
   onRunSingleRow,
   onClose,
 }: AccountNodeDrawerProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [manualNote, setManualNote] = useState("");
+  const [editingDm, setEditingDm] = useState(false);
+  const [dmDraft, setDmDraft] = useState("");
 
   useEffect(() => {
     if (!row) return;
@@ -58,6 +75,7 @@ export function AccountNodeDrawer({
   useEffect(() => {
     setCopiedKey(null);
     setManualNote("");
+    setEditingDm(false);
   }, [row?.id]);
 
   if (!row) return null;
@@ -250,6 +268,15 @@ export function AccountNodeDrawer({
                 status={outcome}
                 onChange={(next) => onSetOutcome(row, next)}
               />
+              <label className="mt-2.5 flex cursor-pointer items-center gap-2 border-t border-border pt-2 text-[11px] font-semibold text-ink">
+                <input
+                  type="checkbox"
+                  checked={suppressed}
+                  onChange={(e) => onToggleSuppressed?.(row.domain, e.target.checked, row.companyName)}
+                  className="h-3.5 w-3.5 accent-ink"
+                />
+                Do not contact again (suppress permanently)
+              </label>
             </div>
           )}
 
@@ -276,6 +303,7 @@ export function AccountNodeDrawer({
                 crawledPages={row.crawledPages}
                 copiedKey={copiedKey}
                 onCopyText={(key, clean) => void copy(key, clean)}
+                onUpdateDraft={(patch) => onUpdateDraft?.(row.id, patch)}
               />
               <HonestyChecklist
                 emailBody={row.emailBody}
@@ -290,33 +318,83 @@ export function AccountNodeDrawer({
                     <MessageSquare className="h-3.5 w-3.5" />
                     LinkedIn DM
                   </div>
-                  {row.linkedinDm && (
-                    <button
-                      type="button"
-                      onClick={() => void copy(`canvas-dm-${row.id}`, row.linkedinDm)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
-                    >
-                      {copiedKey === `canvas-dm-${row.id}` ? (
-                        <>
-                          <Check className="h-3 w-3 text-emerald-600" />
-                          Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          Copy
-                        </>
-                      )}
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {editingDm ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateDraft?.(row.id, { linkedinDm: dmDraft });
+                            setEditingDm(false);
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded border border-ink bg-ink px-2 py-0.5 text-[11px] font-bold text-canvas"
+                        >
+                          <Check className="h-3 w-3" />
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingDm(false)}
+                          aria-label="Cancel DM edit"
+                          className="inline-flex cursor-pointer items-center rounded border border-border bg-canvas px-1.5 py-0.5 text-[11px] text-ink-muted hover:text-ink"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {onUpdateDraft && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDmDraft(row.linkedinDm);
+                              setEditingDm(true);
+                            }}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
+                          >
+                            Edit
+                          </button>
+                        )}
+                        {row.linkedinDm && (
+                          <button
+                            type="button"
+                            onClick={() => void copy(`canvas-dm-${row.id}`, row.linkedinDm)}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
+                          >
+                            {copiedKey === `canvas-dm-${row.id}` ? (
+                              <>
+                                <Check className="h-3 w-3 text-emerald-600" />
+                                Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                Copy
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
-                <p className="text-[13px] leading-relaxed text-ink">
-                  {row.linkedinDm || (
-                    <span className="text-xs text-ink-subtle">
-                      No DM drafted for this account.
-                    </span>
-                  )}
-                </p>
+                {editingDm ? (
+                  <textarea
+                    aria-label="Edit LinkedIn DM"
+                    rows={4}
+                    value={dmDraft}
+                    onChange={(e) => setDmDraft(e.target.value)}
+                    className="w-full resize-y rounded-md border border-border bg-canvas px-2.5 py-2 text-[13px] leading-relaxed text-ink outline-none focus:border-ink"
+                  />
+                ) : (
+                  <p className="text-[13px] leading-relaxed text-ink">
+                    {row.linkedinDm || (
+                      <span className="text-xs text-ink-subtle">
+                        No DM drafted for this account.
+                      </span>
+                    )}
+                  </p>
+                )}
               </div>
             </>
           )}

@@ -12,7 +12,7 @@ import { ANGLE_OPTIONS, type AngleId } from "@/lib/types";
 
 export type KnownDomainMap = Record<
   string,
-  { label: string; kind: "contacted" | "replied" | "seen" }
+  { label: string; kind: "contacted" | "replied" | "seen" | "suppressed" }
 >;
 
 export interface SetupInputs {
@@ -20,6 +20,7 @@ export interface SetupInputs {
   targetPersona: string;
   domainsInput: string;
   angle: AngleId;
+  customTone?: string;
 }
 
 interface WorkspaceSetupDrawerProps {
@@ -49,6 +50,11 @@ export function WorkspaceSetupDrawer({
   const [angle, setAngle] = useState<AngleId>(initial.angle);
   const [skipKnown, setSkipKnown] = useState(true);
   const [importNote, setImportNote] = useState<string | null>(null);
+  const [customTone, setCustomTone] = useState(initial.customTone ?? "");
+  const [prechecking, setPrechecking] = useState(false);
+  const [precheckResults, setPrecheckResults] = useState<
+    Record<string, { status: "live" | "redirect" | "unreachable"; httpStatus?: number; redirectTo?: string }>
+  >({});
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -57,8 +63,10 @@ export function WorkspaceSetupDrawer({
     setTargetPersona(initial.targetPersona);
     setDomainsInput(initial.domainsInput);
     setAngle(initial.angle);
+    setCustomTone(initial.customTone ?? "");
     setImportNote(null);
-  }, [open, initial.offer, initial.targetPersona, initial.domainsInput, initial.angle]);
+    setPrecheckResults({});
+  }, [open, initial.offer, initial.targetPersona, initial.domainsInput, initial.angle, initial.customTone]);
 
   useEffect(() => {
     if (!open) return;
@@ -77,28 +85,52 @@ export function WorkspaceSetupDrawer({
     () =>
       meta.domains
         .map((d) => ({ domain: d, info: knownDomains[d.toLowerCase()] }))
-        .filter((x): x is { domain: string; info: { label: string; kind: "contacted" | "replied" | "seen" } } => Boolean(x.info)),
+        .filter(
+          (x): x is {
+            domain: string;
+            info: { label: string; kind: "contacted" | "replied" | "seen" | "suppressed" };
+          } => Boolean(x.info),
+        ),
     [meta.domains, knownDomains],
   );
   const suppressedDomains = useMemo(
     () =>
       new Set(
         knownHits
-          .filter((h) => h.info.kind === "contacted" || h.info.kind === "replied")
+          .filter(
+            (h) =>
+              h.info.kind === "contacted" ||
+              h.info.kind === "replied" ||
+              h.info.kind === "suppressed",
+          )
+          .map((h) => h.domain.toLowerCase()),
+      ),
+    [knownHits],
+  );
+  const hardSuppressed = useMemo(
+    () =>
+      new Set(
+        knownHits
+          .filter((h) => h.info.kind === "suppressed")
           .map((h) => h.domain.toLowerCase()),
       ),
     [knownHits],
   );
   const effectiveDomainsText = useMemo(() => {
-    if (!skipKnown || suppressedDomains.size === 0) return domainsInput;
+    if (hardSuppressed.size === 0 && (!skipKnown || suppressedDomains.size === 0)) {
+      return domainsInput;
+    }
     return domainsInput
       .split(/\r?\n/)
       .filter((line) => {
         const norm = normalizeDomainInput(line);
-        return !norm || !suppressedDomains.has(norm);
+        if (!norm) return true;
+        if (hardSuppressed.has(norm)) return false;
+        if (skipKnown && suppressedDomains.has(norm)) return false;
+        return true;
       })
       .join("\n");
-  }, [domainsInput, skipKnown, suppressedDomains]);
+  }, [domainsInput, skipKnown, suppressedDomains, hardSuppressed]);
   const effectiveCount = useMemo(
     () => parseDomainListWithMeta(effectiveDomainsText, 10).domains.length,
     [effectiveDomainsText],
@@ -136,6 +168,39 @@ export function WorkspaceSetupDrawer({
     }
   };
 
+  const runPrecheck = async () => {
+    const domains = parseDomainListWithMeta(domainsInput, 10).domains;
+    if (domains.length === 0 || prechecking) return;
+    setPrechecking(true);
+    try {
+      const res = await fetch("/api/precheck", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domains }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          results?: Array<{
+            domain: string;
+            status: "live" | "redirect" | "unreachable";
+            httpStatus?: number;
+            redirectTo?: string;
+          }>;
+        };
+        const map: Record<
+          string,
+          { status: "live" | "redirect" | "unreachable"; httpStatus?: number; redirectTo?: string }
+        > = {};
+        for (const r of data.results ?? []) map[r.domain.toLowerCase()] = r;
+        setPrecheckResults(map);
+      }
+    } catch {
+      // Precheck is advisory; ignore network failures.
+    } finally {
+      setPrechecking(false);
+    }
+  };
+
   const submit = () => {
     if (!canRun) return;
     onRun({
@@ -143,6 +208,7 @@ export function WorkspaceSetupDrawer({
       targetPersona: targetPersona.trim(),
       domainsInput: effectiveDomainsText,
       angle,
+      customTone: customTone.trim() || undefined,
     });
   };
 
@@ -264,14 +330,24 @@ export function WorkspaceSetupDrawer({
               >
                 3 · This week&apos;s 10 accounts
               </label>
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[10px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
-              >
-                <Upload className="h-3 w-3" />
-                Import CSV / TXT
-              </button>
+              <span className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={validDomains === 0 || prechecking}
+                  onClick={() => void runPrecheck()}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[10px] font-bold text-ink-muted transition hover:border-ink hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {prechecking ? "Checking…" : "Check domains"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[10px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
+                >
+                  <Upload className="h-3 w-3" />
+                  Import CSV / TXT
+                </button>
+              </span>
               <input
                 ref={fileRef}
                 type="file"
@@ -313,6 +389,30 @@ export function WorkspaceSetupDrawer({
             </div>
             {importNote && (
               <p className="mt-1 font-mono text-[10px] text-emerald-700">{importNote}</p>
+            )}
+            {Object.keys(precheckResults).length > 0 && (
+              <ul className="mt-2 space-y-0.5 rounded-lg border border-border bg-canvas p-2 font-mono text-[10px]">
+                {Object.entries(precheckResults).map(([domain, r]) => (
+                  <li key={domain} className="flex items-center justify-between gap-2">
+                    <span className="truncate text-ink">{domain}</span>
+                    <span
+                      className={`shrink-0 font-bold uppercase ${
+                        r.status === "live"
+                          ? "text-emerald-700"
+                          : r.status === "redirect"
+                            ? "text-amber-700"
+                            : "text-red-700"
+                      }`}
+                    >
+                      {r.status === "live"
+                        ? `live ${r.httpStatus ?? ""}`
+                        : r.status === "redirect"
+                          ? `redirect → ${r.redirectTo?.replace(/^https?:\/\//, "").split("/")[0] ?? "?"}`
+                          : `unreachable ${r.httpStatus ?? ""}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             )}
             {knownHits.length > 0 && (
               <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-950">
@@ -362,6 +462,27 @@ export function WorkspaceSetupDrawer({
                 </option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="setup-tone"
+              className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-ink-muted"
+            >
+              5 · Custom tone / instruction (optional)
+            </label>
+            <textarea
+              id="setup-tone"
+              rows={2}
+              maxLength={200}
+              value={customTone}
+              onChange={(e) => setCustomTone(e.target.value)}
+              placeholder="e.g. Keep it blunt and short. Mention our 2-week pilot."
+              className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 text-sm leading-relaxed text-ink outline-none transition placeholder:text-ink-subtle focus:border-ink"
+            />
+            <p className="mt-1 font-mono text-[10px] text-ink-subtle">
+              Appended to every draft prompt · {customTone.length}/200
+            </p>
           </div>
         </div>
 

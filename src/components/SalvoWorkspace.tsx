@@ -51,10 +51,9 @@ import {
 } from "@/lib/angle-memory";
 import { assignWeeklySlots, buildOutboundCsv, triggerCsvDownload } from "@/lib/csv";
 import {
-  loadDemoWorkspace,
+  loadWorkspace,
   saveBatchToHistory,
   updateSavedBatch,
-  type DemoProfileId,
   type SavedWeeklyBatch,
 } from "@/lib/demo-workspace";
 import { parseDomainListWithMeta } from "@/lib/domains";
@@ -87,13 +86,23 @@ export interface LoadedBatchRequest {
   nonce: number;
 }
 
+export type RowDraftPatch = Partial<{
+  emailSubject: string;
+  emailBody: string;
+  followupDay3: string;
+  followupDay7: string;
+  linkedinDm: string;
+}>;
+
 export interface WorkspaceApi {
   startBatch: (inputs: {
     offer: string;
     targetPersona: string;
     domainsInput: string;
     angle?: AngleId;
+    customTone?: string;
   }) => void;
+  updateRowDraft: (rowId: string, patch: RowDraftPatch) => void;
   runBatch: () => void;
   stop: () => void;
   newWeek: () => void;
@@ -111,7 +120,7 @@ export interface SalvoWorkspaceProps {
   embedded?: boolean;
   /** False while hidden behind another AppShell tab — disables global shortcuts like Cmd+Enter. */
   active?: boolean;
-  profileId?: DemoProfileId;
+  profileId?: string;
   initialOffer?: string;
   initialPersona?: string;
   initialDomains?: string;
@@ -126,6 +135,8 @@ export interface SalvoWorkspaceProps {
   onProgressChange?: (progress: WorkspaceProgress) => void;
   /** Optional imperative bridge so the canvas toolbar can drive the engine. */
   apiRef?: React.MutableRefObject<WorkspaceApi | null>;
+  suppressedDomains?: string[];
+  onToggleSuppressed?: (domain: string, on: boolean, label?: string) => void;
 }
 
 function formatManualTimeLabel(rowCount: number): string {
@@ -234,51 +245,10 @@ function VerdictBadge({ verdict }: { verdict: BatchRowResult["verdict"] }) {
   );
 }
 
-function ScorePill({
-  score,
-  verdict,
-  equation,
-}: {
-  score: number;
-  verdict: BatchRowResult["verdict"];
-  equation?: string;
-}) {
-  const barColor =
-    verdict === "contact"
-      ? "bg-emerald-600"
-      : verdict === "consider"
-        ? "bg-amber-500"
-        : "bg-stone-400";
-
-  return (
-    <div className="flex flex-col items-end gap-0.5">
-      <div className="flex items-center gap-2">
-        <span className="w-7 text-right font-mono text-sm font-bold tabular-nums text-ink">
-          {score}
-        </span>
-        <div className="h-1.5 w-14 overflow-hidden rounded-full bg-surface-subtle">
-          <div
-            className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-            style={{ width: `${Math.max(4, Math.min(100, score))}%` }}
-          />
-        </div>
-      </div>
-      {equation && (
-        <span
-          className="hidden font-mono text-[10px] tabular-nums text-ink-subtle sm:inline"
-          title="Segment + Budget + Timing + Contact Access"
-        >
-          {equation}
-        </span>
-      )}
-    </div>
-  );
-}
-
 export function SalvoWorkspace({
   embedded = false,
   active = true,
-  profileId = "services",
+  profileId = "local",
   initialOffer,
   initialPersona,
   initialDomains,
@@ -288,10 +258,15 @@ export function SalvoWorkspace({
   onMemoryChange,
   onProgressChange,
   apiRef,
+  suppressedDomains = [],
+  onToggleSuppressed,
 }: SalvoWorkspaceProps = {}) {
   const [health, setHealth] = useState<HealthState | null>(null);
   const [offer, setOffer] = useState(initialOffer ?? "");
   const [targetPersona, setTargetPersona] = useState(initialPersona ?? "");
+  const [customTone, setCustomTone] = useState("");
+  const [editingDm, setEditingDm] = useState(false);
+  const [dmDraft, setDmDraft] = useState("");
   const [domainsInput, setDomainsInput] = useState(initialDomains ?? "");
   const [batchAngle, setBatchAngle] = useState<AngleId>("default");
   const [viewMode, setViewMode] = useState<"matrix" | "weekly">("matrix");
@@ -574,11 +549,13 @@ export function SalvoWorkspace({
       personaText?: string;
       angleOverride?: AngleId;
       presetId?: string | null;
+      customToneOverride?: string;
     }) => {
       const effectiveOffer = (overrides?.offerText ?? offer).trim();
       const effectivePersona = (overrides?.personaText ?? targetPersona).trim();
       const effectiveDomainsText = overrides?.domainsText ?? domainsInput;
       const effectiveAngle = overrides?.angleOverride ?? batchAngle;
+      const effectiveCustomTone = (overrides?.customToneOverride ?? customTone).trim().slice(0, 200);
       const { domains: domainList } = parseDomainListWithMeta(effectiveDomainsText, 10);
 
       if (domainList.length === 0) {
@@ -677,6 +654,7 @@ export function SalvoWorkspace({
             offer: effectiveOffer,
             targetPersona: effectivePersona,
             angle: effectiveAngle,
+            customTone: effectiveCustomTone,
           }),
           signal: controller.signal,
         });
@@ -903,6 +881,7 @@ export function SalvoWorkspace({
                   targetPersona: effectivePersona,
                   angle: effectiveAngle,
                   domainsInput: effectiveDomainsText,
+                  customTone: effectiveCustomTone || undefined,
                   elapsedMs: finalElapsed,
                   totalTokens: finalTokens,
                   aggregateTokensPerSec: finalTps,
@@ -989,7 +968,7 @@ export function SalvoWorkspace({
           );
           if (runIdRef.current !== currentRunId) return;
           if (activeBatchIdRef.current) {
-            const existing = loadDemoWorkspace().savedBatches.find(
+            const existing = loadWorkspace().savedBatches.find(
               (b) => b.id === activeBatchIdRef.current,
             );
             if (existing) {
@@ -1162,6 +1141,7 @@ export function SalvoWorkspace({
                   targetPersona,
                   angle: targetAngle,
                   domainsInput,
+                  customTone: customTone || undefined,
                   elapsedMs: telemetry.elapsedMs,
                   totalTokens: telemetry.totalTokens,
                   aggregateTokensPerSec: telemetry.aggregateTokensPerSec,
@@ -1171,7 +1151,7 @@ export function SalvoWorkspace({
                   angleSnapshots: nextSnapshots,
                 };
                 if (activeBatchIdRef.current) {
-                  const existing = loadDemoWorkspace().savedBatches.find(
+                  const existing = loadWorkspace().savedBatches.find(
                     (b) => b.id === activeBatchIdRef.current,
                   );
                   if (existing) {
@@ -1540,7 +1520,7 @@ export function SalvoWorkspace({
               if (runIdRef.current !== currentRunId) return;
               // Sync the recovered / re-angled row into the saved local batch history
               if (activeBatchIdRef.current) {
-                const existing = loadDemoWorkspace().savedBatches.find(
+                const existing = loadWorkspace().savedBatches.find(
                   (b) => b.id === activeBatchIdRef.current,
                 );
                 if (existing) {
@@ -1685,26 +1665,56 @@ export function SalvoWorkspace({
   const activeModelDisplay =
     telemetry.model || health?.defaultModelShort || "nexus router";
 
+  useEffect(() => {
+    setEditingDm(false);
+  }, [selectedRow?.id]);
+
   const selectedOutcomeStatus: FounderOutcomeStatus = selectedRow
     ? memoryStore.outcomes[selectedRow.domain.toLowerCase()]?.status ?? "none"
     : "none";
 
   const showCollapsedBar = rows.length > 0 && !inputsOpen;
 
+  const updateRowDraft = useCallback(
+    (rowId: string, patch: RowDraftPatch) => {
+      const nextRows = rowsRef.current.map((r) =>
+        r.id === rowId ? { ...r, ...patch } : r,
+      );
+      rowsRef.current = nextRows;
+      setRows(nextRows);
+      if (activeBatchIdRef.current) {
+        const store = loadWorkspace();
+        const saved = store.savedBatches.find((b) => b.id === activeBatchIdRef.current);
+        if (saved) {
+          const updatedBatch = {
+            ...saved,
+            rows: saved.rows.map((r) => (r.id === rowId ? { ...r, ...patch } : r)),
+          };
+          updateSavedBatch(updatedBatch);
+          onActiveBatchChange?.(updatedBatch);
+        }
+      }
+    },
+    [onActiveBatchChange],
+  );
+
   useEffect(() => {
     if (!apiRef) return;
     apiRef.current = {
       startBatch: (inputs) => {
         const nextAngle = inputs.angle ?? "default";
+        const tone = (inputs.customTone ?? "").trim().slice(0, 200);
         setOffer(inputs.offer);
         setTargetPersona(inputs.targetPersona);
         setDomainsInput(inputs.domainsInput);
+        setCustomTone(tone);
         setBatchAngle(nextAngle);
         void runBatch({
           domainsText: inputs.domainsInput,
           offerText: inputs.offer,
           personaText: inputs.targetPersona,
           angleOverride: nextAngle,
+          customToneOverride: tone,
           presetId: null,
         });
       },
@@ -1715,6 +1725,7 @@ export function SalvoWorkspace({
       openInputs: () => setInputsOpen(true),
       runSingleRow: (row, opts) => void runSingleRow(row, opts ?? {}),
       clearMemory: handleClearMemory,
+      updateRowDraft,
     };
     return () => {
       apiRef.current = null;
@@ -1727,6 +1738,7 @@ export function SalvoWorkspace({
     handleBatchReangle,
     runSingleRow,
     handleClearMemory,
+    updateRowDraft,
   ]);
 
   const globalErrorBanner = globalError ? (
@@ -2658,6 +2670,19 @@ export function SalvoWorkspace({
                             Replied
                           </button>
                         </div>
+                        {onToggleSuppressed && (
+                          <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-ink">
+                            <input
+                              type="checkbox"
+                              checked={suppressedDomains.includes(selectedRow.domain.toLowerCase())}
+                              onChange={(e) =>
+                                onToggleSuppressed(selectedRow.domain, e.target.checked, selectedRow.companyName)
+                              }
+                              className="h-3.5 w-3.5 accent-ink"
+                            />
+                            Do not contact again (suppress permanently)
+                          </label>
+                        )}
                       </div>
                     )}
                   </div>
@@ -2791,6 +2816,7 @@ export function SalvoWorkspace({
                         crawledPages={selectedRow.crawledPages}
                         copiedKey={copiedKey}
                         onCopyText={(key, clean) => void copyText(key, clean)}
+                        onUpdateDraft={(patch) => updateRowDraft(selectedRow.id, patch)}
                       />
 
                       {selectedRow.status === "done" && (
@@ -2809,8 +2835,41 @@ export function SalvoWorkspace({
                             <MessageSquare className="h-3.5 w-3.5" />
                             LinkedIn DM
                           </div>
-                          {selectedRow.linkedinDm && (
-                            <button
+                          {editingDm ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  updateRowDraft(selectedRow.id, { linkedinDm: dmDraft });
+                                  setEditingDm(false);
+                                }}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded border border-ink bg-ink px-2 py-0.5 text-[11px] font-bold text-canvas"
+                              >
+                                <Check className="h-3 w-3" />
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingDm(false)}
+                                aria-label="Cancel DM edit"
+                                className="inline-flex cursor-pointer items-center rounded border border-border bg-canvas px-1.5 py-0.5 text-[11px] text-ink-muted hover:text-ink"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDmDraft(selectedRow.linkedinDm);
+                                  setEditingDm(true);
+                                }}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
+                              >
+                                Edit
+                              </button>
+                              <button
                               type="button"
                               onClick={() =>
                                 void copyText(
@@ -2832,15 +2891,26 @@ export function SalvoWorkspace({
                                 </>
                               )}
                             </button>
+                            </>
                           )}
                         </div>
-                        <p className="text-[13px] leading-relaxed text-ink">
-                          {selectedRow.linkedinDm || (
-                            <span className="text-xs text-ink-subtle">
-                              Streaming…
-                            </span>
-                          )}
-                        </p>
+                        {editingDm ? (
+                          <textarea
+                            aria-label="Edit LinkedIn DM"
+                            rows={4}
+                            value={dmDraft}
+                            onChange={(e) => setDmDraft(e.target.value)}
+                            className="w-full resize-y rounded-md border border-border bg-canvas px-2.5 py-2 text-[13px] leading-relaxed text-ink outline-none focus:border-ink"
+                          />
+                        ) : (
+                          <p className="text-[13px] leading-relaxed text-ink">
+                            {selectedRow.linkedinDm || (
+                              <span className="text-xs text-ink-subtle">
+                                Streaming…
+                              </span>
+                            )}
+                          </p>
+                        )}
                       </div>
                     </div>
                   )}

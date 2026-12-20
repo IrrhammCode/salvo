@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   Check,
+  CircleHelp,
   Copy,
   Download,
   Globe,
@@ -57,6 +58,18 @@ interface NodeCanvasProps {
   savedBatches: SavedWeeklyBatch[];
   onOpenBatch: (batch: SavedWeeklyBatch) => void;
   onClearAllData: () => void;
+  suppressedDomains: string[];
+  onToggleSuppressed: (domain: string, on: boolean, label?: string) => void;
+  onUpdateRowDraft: (
+    rowId: string,
+    patch: Partial<{
+      emailSubject: string;
+      emailBody: string;
+      followupDay3: string;
+      followupDay7: string;
+      linkedinDm: string;
+    }>,
+  ) => void;
 }
 
 type NodeState = "idle" | "running" | "done";
@@ -540,6 +553,9 @@ export function NodeCanvas({
   savedBatches,
   onOpenBatch,
   onClearAllData,
+  suppressedDomains,
+  onToggleSuppressed,
+  onUpdateRowDraft,
 }: NodeCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const vpRef = useRef({ x: 0, y: 0, scale: 1 });
@@ -554,6 +570,7 @@ export function NodeCanvas({
   const [sortMode, setSortMode] = useState<"input" | "ranked">("input");
   const [copiedQualified, setCopiedQualified] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<{
     type: "pan" | "node";
@@ -660,7 +677,28 @@ export function NodeCanvas({
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
-  // Keyboard shortcuts: F = fit, +/- = zoom (ignored while typing or when a dialog is open).
+  const panNodeIntoView = useCallback((id: string) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = nodeRect(id);
+    const { x, y, scale } = vpRef.current;
+    const cw = el.clientWidth;
+    const ch = el.clientHeight;
+    const sx = rect.x * scale + x;
+    const sy = rect.y * scale + y;
+    const sw = rect.w * scale;
+    const sh = rect.h * scale;
+    const margin = 60;
+    let nx = x;
+    let ny = y;
+    if (sx < margin) nx = x + (margin - sx);
+    else if (sx + sw > cw - margin) nx = x - (sx + sw - (cw - margin));
+    if (sy < margin) ny = y + (margin - sy);
+    else if (sy + sh > ch - margin) ny = y - (sy + sh - (ch - margin));
+    if (nx !== x || ny !== y) setVp((prev) => ({ ...prev, x: nx, y: ny }));
+  }, [nodeRect]);
+
+  // Keyboard shortcuts: F = fit, +/- = zoom, arrows = pan, ? = help (ignored while typing).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -674,6 +712,10 @@ export function NodeCanvas({
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "Escape") {
+        setShowHelp(false);
+        return;
+      }
       if (document.querySelector('[role="dialog"]')) return;
       if (e.key === "f" || e.key === "F") {
         e.preventDefault();
@@ -684,6 +726,17 @@ export function NodeCanvas({
       } else if (e.key === "-" || e.key === "_") {
         e.preventDefault();
         zoomBy(0.85);
+      } else if (e.key === "?") {
+        e.preventDefault();
+        setShowHelp((v) => !v);
+      } else if (e.key.startsWith("Arrow")) {
+        e.preventDefault();
+        const step = 70;
+        setVp((prev) => ({
+          ...prev,
+          x: prev.x + (e.key === "ArrowLeft" ? step : e.key === "ArrowRight" ? -step : 0),
+          y: prev.y + (e.key === "ArrowUp" ? step : e.key === "ArrowDown" ? -step : 0),
+        }));
       }
     };
     window.addEventListener("keydown", onKey);
@@ -1171,6 +1224,7 @@ export function NodeCanvas({
                 data-canvas-node={node.kind}
                 data-account-node={isAccount && row ? row.domain : undefined}
                 onPointerDown={(e) => startNodeDrag(e, node)}
+                onFocusCapture={() => panNodeIntoView(node.id)}
                 style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
                 className={`absolute rounded-xl transition-opacity duration-300 ${
                   isAccount ? "rounded-xl" : ""
@@ -1263,6 +1317,11 @@ export function NodeCanvas({
                         Your workspace is empty and local: no presets, no sample
                         accounts, only the accounts you add.
                       </p>
+                      <ol className="mt-2 space-y-0.5 font-mono text-[10px] text-ink-muted">
+                        <li>1 · Fill the form (offer, buyer, 10 domains, angle)</li>
+                        <li>2 · Run live — crawl + judge + drafts in ~5s</li>
+                        <li>3 · Mark Contacted / Replied and work the week</li>
+                      </ol>
                     </div>
                     <button
                       type="button"
@@ -1454,6 +1513,16 @@ export function NodeCanvas({
           >
             <Maximize className="h-3.5 w-3.5" />
           </button>
+          <span className="mx-0.5 h-4 w-px bg-border" />
+          <button
+            type="button"
+            onClick={() => setShowHelp(true)}
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-ink-muted transition hover:bg-canvas hover:text-ink"
+          >
+            <CircleHelp className="h-3.5 w-3.5" />
+          </button>
         </div>
 
         <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 hidden -translate-x-1/2 rounded-md border border-border bg-surface/95 px-2.5 py-1 font-mono text-[10px] text-ink-subtle shadow-[0_2px_8px_rgba(17,17,16,0.05)] md:block">
@@ -1547,10 +1616,52 @@ export function NodeCanvas({
         </div>
       )}
 
+      {showHelp && (
+        <div
+          className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowHelp(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="canvas-help-title"
+            className="animate-scale-in w-full max-w-sm rounded-xl border border-border bg-surface p-5 shadow-[0_8px_24px_rgba(17,17,16,0.12)]"
+          >
+            <h2 id="canvas-help-title" className="text-base font-bold text-ink">
+              Canvas shortcuts
+            </h2>
+            <ul className="mt-3 space-y-1.5 font-mono text-[11px] text-ink-muted">
+              <li className="flex justify-between gap-3"><span>Fit graph</span><b className="text-ink">F</b></li>
+              <li className="flex justify-between gap-3"><span>Zoom in / out</span><b className="text-ink">+ / −</b></li>
+              <li className="flex justify-between gap-3"><span>Pan canvas</span><b className="text-ink">Arrow keys · drag</b></li>
+              <li className="flex justify-between gap-3"><span>Zoom at cursor</span><b className="text-ink">Scroll · pinch</b></li>
+              <li className="flex justify-between gap-3"><span>Run batch</span><b className="text-ink">Cmd/Ctrl + Enter</b></li>
+              <li className="flex justify-between gap-3"><span>Close dialog</span><b className="text-ink">Esc</b></li>
+              <li className="flex justify-between gap-3"><span>This help</span><b className="text-ink">?</b></li>
+            </ul>
+            <button
+              type="button"
+              onClick={() => setShowHelp(false)}
+              className="mt-4 w-full cursor-pointer rounded-lg bg-ink px-3 py-2 text-xs font-bold text-canvas transition hover:bg-ink/90"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
       <AccountNodeDrawer
         row={selectedRow}
         outcome={selectedOutcome}
         onSetOutcome={onSetOutcome}
+        suppressed={selectedRow ? suppressedDomains.includes(selectedRow.domain.toLowerCase()) : false}
+        onToggleSuppressed={onToggleSuppressed}
+        onUpdateDraft={(rowId, patch) => {
+          onUpdateRowDraft(rowId, patch);
+          setSelectedRow((prev) => (prev ? { ...prev, ...patch } : prev));
+        }}
         onRunSingleRow={(row, opts) => apiRef.current?.runSingleRow(row, opts)}
         onClose={() => setSelectedRow(null)}
       />

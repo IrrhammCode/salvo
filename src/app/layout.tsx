@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Archivo, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import { PwaRegister } from "@/components/PwaRegister";
 
 const archivo = Archivo({
   subsets: ["latin"],
@@ -22,6 +23,8 @@ const SITE_DESCRIPTION =
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  manifest: "/manifest.webmanifest",
+  applicationName: "Salvo",
   title: SITE_TITLE,
   description: SITE_DESCRIPTION,
   openGraph: {
@@ -52,6 +55,7 @@ export default function RootLayout({
         >
           Skip to content
         </a>
+        <PwaRegister />
         {children}
       </body>
     </html>

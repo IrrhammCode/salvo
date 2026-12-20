@@ -48,12 +48,6 @@ export function LandingNav() {
         FAQ
       </a>
       <Link
-        href="/login"
-        className="link-underline rounded-md px-2.5 py-1.5 font-semibold text-ink-muted transition-colors hover:text-ink"
-      >
-        Sign in
-      </Link>
-      <Link
         href="/app"
         className="group inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-accent-hover sm:text-[13px]"
       >

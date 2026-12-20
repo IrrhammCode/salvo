@@ -360,3 +360,34 @@ a {
     display: none;
   }
 }
+
+
+/* ---------- Print: clean weekly plan / reports ---------- */
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+  }
+  header,
+  nav,
+  [role="dialog"],
+  [role="status"],
+  button,
+  input,
+  select,
+  textarea,
+  .no-print {
+    display: none !important;
+  }
+  .fixed {
+    position: static !important;
+  }
+  main,
+  section,
+  article {
+    break-inside: avoid;
+  }
+  .shadow-\[0_1px_2px_rgba\(17\,17\,16\,0\.04\)\] {
+    box-shadow: none !important;
+  }
+}

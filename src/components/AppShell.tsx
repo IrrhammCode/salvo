@@ -36,14 +36,14 @@ import {
 } from "@/lib/angle-memory";
 import {
   DEMO_WORKSPACE_STORAGE_KEY,
-  createDefaultDemoWorkspace,
+  createDefaultWorkspace,
   deleteSavedBatch,
-  getDemoProfile,
-  loadDemoWorkspace,
-  resetDemoWorkspace,
+  loadWorkspace,
+  resetWorkspace,
   restoreSavedBatch,
-  updateProfileDefaults,
-  type DemoWorkspaceStore,
+  updateSavedBatch,
+  updateWorkspaceDefaults,
+  type WorkspaceStore,
   type SavedWeeklyBatch,
 } from "@/lib/demo-workspace";
 import { assignWeeklySlots } from "@/lib/csv";
@@ -62,6 +62,13 @@ import {
   restoreWorkspaceBackup,
   triggerDownload,
 } from "@/lib/export";
+import {
+  loadSuppressed,
+  suppressDomain,
+  unsuppressDomain,
+  type SuppressedDomain,
+} from "@/lib/suppression";
+import { buildOutboundCsvFor, type CsvFormat } from "@/lib/csv";
 
 interface HealthState {
   ok: boolean;
@@ -92,8 +99,8 @@ export function AppShell() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const [store, setStore] = useState<DemoWorkspaceStore>(() =>
-    createDefaultDemoWorkspace(),
+  const [store, setStore] = useState<WorkspaceStore>(() =>
+    createDefaultWorkspace(),
   );
   const [hydrated, setHydrated] = useState(false);
   const [workspaceProgress, setWorkspaceProgress] = useState<WorkspaceProgress>(
@@ -104,6 +111,8 @@ export function AppShell() {
   const [activeBatch, setActiveBatch] = useState<SavedWeeklyBatch | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [offers, setOffers] = useState<SavedOffer[]>([]);
+  const [suppressed, setSuppressed] = useState<SuppressedDomain[]>([]);
+  const [csvFormat, setCsvFormat] = useState<CsvFormat>("salvo");
   const [deletedBatch, setDeletedBatch] = useState<SavedWeeklyBatch | null>(null);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
@@ -291,7 +300,7 @@ export function AppShell() {
     } catch {
       // Ignore storage access errors (private mode etc.).
     }
-    const loaded = loadDemoWorkspace();
+    const loaded = loadWorkspace();
     setStore(loaded);
     setMemoryStore(loadAngleMemory());
     const latest = loaded.savedBatches[0] ?? null;
@@ -303,6 +312,7 @@ export function AppShell() {
       setSetupOpen(true);
     }
     setOffers(loadOffers());
+    setSuppressed(loadSuppressed());
     setHydrated(true);
     void fetchHealth();
   }, [fetchHealth]);
@@ -316,14 +326,9 @@ export function AppShell() {
     router.replace("/app", { scroll: false });
   }, [router, searchParams]);
 
-  const workspaceDefaults = store.profileDefaults.services;
-  const builtinDefaults = getDemoProfile("services");
-  const savedOffer =
-    workspaceDefaults.offer === builtinDefaults.defaultOffer ? "" : workspaceDefaults.offer;
-  const savedPersona =
-    workspaceDefaults.targetPersona === builtinDefaults.defaultTargetPersona
-      ? ""
-      : workspaceDefaults.targetPersona;
+  const workspaceDefaults = store.defaults;
+  const savedOffer = workspaceDefaults.offer;
+  const savedPersona = workspaceDefaults.targetPersona;
   const profileBatches = store.savedBatches;
   const memorySummary = useMemo(
     () => summarizeAngleMemory(memoryStore),
@@ -346,8 +351,43 @@ export function AppShell() {
         kind: entry.status,
       };
     }
+    for (const item of suppressed) {
+      map[item.domain.toLowerCase()] = {
+        label: item.label ?? formatSavedAt(item.addedAt),
+        kind: "suppressed",
+      };
+    }
     return map;
-  }, [store.savedBatches, memoryStore.outcomes]);
+  }, [store.savedBatches, memoryStore.outcomes, suppressed]);
+
+  const handleToggleSuppress = useCallback((domain: string, on: boolean, label?: string) => {
+    const next = on ? suppressDomain(domain, label) : unsuppressDomain(domain);
+    setSuppressed(next);
+  }, []);
+
+  const handleUpdateRowDraft = useCallback(
+    (
+      rowId: string,
+      patch: Partial<{
+        emailSubject: string;
+        emailBody: string;
+        followupDay3: string;
+        followupDay7: string;
+        linkedinDm: string;
+      }>,
+    ) => {
+      const target = activeBatch;
+      if (!target) return;
+      const updated = {
+        ...target,
+        rows: target.rows.map((r) => (r.id === rowId ? { ...r, ...patch } : r)),
+      };
+      const next = updateSavedBatch(updated);
+      setStore(next);
+      setActiveBatch(updated);
+    },
+    [activeBatch],
+  );
 
   useEffect(() => {
     setOfferDraft(savedOffer);
@@ -367,7 +407,7 @@ export function AppShell() {
 
 
   const handleBatchSaved = useCallback((batch: SavedWeeklyBatch) => {
-    setStore(loadDemoWorkspace());
+    setStore(loadWorkspace());
     setActiveBatch(batch);
   }, []);
 
@@ -442,7 +482,7 @@ export function AppShell() {
   }, [deletedBatch]);
 
   const handleSaveDefaults = useCallback(() => {
-    const next = updateProfileDefaults("services", {
+    const next = updateWorkspaceDefaults({
       offer: offerDraft,
       targetPersona: personaDraft,
     });
@@ -452,7 +492,7 @@ export function AppShell() {
 
   const handleClearAllLocalData = useCallback(() => {
     clearAngleMemory();
-    const next = resetDemoWorkspace();
+    const next = resetWorkspace();
     setStore(next);
     setMemoryStore(loadAngleMemory());
     setActiveBatch(null);
@@ -643,6 +683,9 @@ export function AppShell() {
               savedBatches={store.savedBatches}
               onOpenBatch={handleOpenSavedBatch}
               onClearAllData={handleClearAllLocalData}
+              suppressedDomains={suppressed.map((e) => e.domain)}
+              onToggleSuppressed={handleToggleSuppress}
+              onUpdateRowDraft={handleUpdateRowDraft}
               onOpenSections={(id) => {
                 setViewMode("sections");
                 if (id) setTimeout(() => scrollToSection(id), 80);
@@ -971,7 +1014,7 @@ export function AppShell() {
             key={`workspace-${workspaceNonce}`}
             embedded
             active
-            profileId="services"
+            profileId="local"
             initialOffer={savedOffer}
             initialPersona={savedPersona}
             initialDomains=""
@@ -981,6 +1024,8 @@ export function AppShell() {
             onMemoryChange={refreshMemory}
             onProgressChange={setWorkspaceProgress}
             apiRef={workspaceApiRef}
+            suppressedDomains={suppressed.map((e) => e.domain)}
+            onToggleSuppressed={handleToggleSuppress}
           />
         </div>
 
@@ -992,11 +1037,80 @@ export function AppShell() {
             memoryStore={memoryStore}
             onSetOutcome={handleSetOutcome}
             onRunPreset={() => handleOpenSetup()}
+            onUpdateRowDraft={handleUpdateRowDraft}
           />
         </div>
 
         {/* Recent saved batches */}
         <div id="batches" className="scroll-mt-28 mx-auto flex w-full max-w-[1340px] flex-col gap-5 px-4 py-5 sm:px-6">
+              {store.savedBatches.length >= 2 && (() => {
+                const [latest, prev] = store.savedBatches;
+                const stat = (b: SavedWeeklyBatch) => {
+                  const done = b.rows.filter((r) => r.status === "done");
+                  const worth = done.filter((r) => r.verdict === "contact").length;
+                  const domains = new Set(done.map((r) => r.domain.toLowerCase()));
+                  let reached = 0;
+                  let replied = 0;
+                  for (const entry of Object.values(memoryStore.outcomes)) {
+                    if (!domains.has(entry.domain.toLowerCase())) continue;
+                    if (entry.status === "replied") { reached += 1; replied += 1; }
+                    else if (entry.status === "contacted") reached += 1;
+                  }
+                  const avg = done.length
+                    ? Math.round(done.reduce((a, r) => a + r.icpScore, 0) / done.length)
+                    : 0;
+                  return { done: done.length, worth, reached, replied, avg };
+                };
+                const a = stat(latest);
+                const b = stat(prev);
+                const rows = [
+                  { label: "Judged", a: a.done, b: b.done },
+                  { label: "Worth Tuesday", a: a.worth, b: b.worth },
+                  { label: "Contacted", a: a.reached, b: b.reached },
+                  { label: "Replied", a: a.replied, b: b.replied },
+                  { label: "Avg score", a: a.avg, b: b.avg },
+                ];
+                return (
+                  <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-sm font-bold tracking-tight text-ink">
+                        Compare batches
+                      </h2>
+                      <span className="font-mono text-[10px] text-ink-subtle">
+                        latest vs previous saved batch · local marks
+                      </span>
+                    </div>
+                    <div className="mt-3 overflow-x-auto">
+                      <table className="w-full min-w-[420px] text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-border font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+                            <th className="py-1.5 pr-3 font-medium">Metric</th>
+                            <th className="py-1.5 pr-3 font-medium">Latest ({formatSavedAt(latest.savedAt)})</th>
+                            <th className="py-1.5 pr-3 font-medium">Previous ({formatSavedAt(prev.savedAt)})</th>
+                            <th className="py-1.5 font-medium">Δ</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {rows.map((row) => {
+                            const delta = row.a - row.b;
+                            return (
+                              <tr key={row.label}>
+                                <td className="py-2 pr-3 font-bold text-ink">{row.label}</td>
+                                <td className="py-2 pr-3 font-mono tabular-nums text-ink">{row.a}</td>
+                                <td className="py-2 pr-3 font-mono tabular-nums text-ink-muted">{row.b}</td>
+                                <td className={`py-2 font-mono tabular-nums ${delta > 0 ? "text-emerald-700" : delta < 0 ? "text-red-700" : "text-ink-subtle"}`}>
+                                  {delta > 0 ? `+${delta}` : delta}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                );
+              })()}
+
               {/* Recent Weekly Batches */}
               <section className="overflow-hidden rounded-xl border border-border bg-surface">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
@@ -1342,7 +1456,7 @@ export function AppShell() {
                         setBackupError(res.error ?? "Could not restore backup.");
                         return;
                       }
-                      const ws = loadDemoWorkspace();
+                      const ws = loadWorkspace();
                       setStore(ws);
                       setMemoryStore(loadAngleMemory());
                       const latest = ws.savedBatches[0] ?? null;
@@ -1382,6 +1496,36 @@ export function AppShell() {
                   >
                     Export follow-ups (ICS)
                   </button>
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-canvas p-1">
+                    <select
+                      aria-label="CSV format"
+                      value={csvFormat}
+                      onChange={(e) => setCsvFormat(e.target.value as CsvFormat)}
+                      className="rounded-md border-0 bg-transparent px-1.5 py-0.5 text-[11px] font-bold text-ink outline-none"
+                    >
+                      <option value="salvo">Salvo CSV</option>
+                      <option value="hubspot">HubSpot CSV</option>
+                      <option value="generic">Generic CRM CSV</option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!weeklyBatch}
+                      onClick={() => {
+                        if (!weeklyBatch) return;
+                        const qualified = weeklyBatch.rows
+                          .filter((r) => r.status === "done" && r.verdict !== "skip")
+                          .sort((a, b) => b.icpScore - a.icpScore);
+                        triggerDownload(
+                          buildOutboundCsvFor(csvFormat, qualified, assignWeeklySlots(weeklyBatch.rows)),
+                          `salvo-export-${csvFormat}-${weeklyBatch.savedAt.slice(0, 10)}.csv`,
+                          "text/csv;charset=utf-8",
+                        );
+                      }}
+                      className="cursor-pointer rounded-md bg-ink px-2 py-1 text-[11px] font-bold text-canvas transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Export CSV
+                    </button>
+                  </span>
                   <button
                     type="button"
                     onClick={() => window.print()}
@@ -1463,6 +1607,47 @@ export function AppShell() {
                             ×
                           </button>
                         </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              {/* Suppressed domains */}
+              <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold tracking-tight text-ink">
+                      Suppressed domains (do not contact)
+                    </h2>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      Always skipped in new batches — independent of outcome memory.
+                    </p>
+                  </div>
+                  <span className="rounded border border-border bg-canvas px-2 py-0.5 font-mono text-[10px] tabular-nums text-ink-muted">
+                    {suppressed.length}
+                  </span>
+                </div>
+                {suppressed.length === 0 ? (
+                  <p className="mt-2 font-mono text-[10px] text-ink-subtle">
+                    No suppressed domains. Toggle "Do not contact again" on an account to add one.
+                  </p>
+                ) : (
+                  <ul className="mt-3 flex flex-wrap gap-1.5">
+                    {suppressed.map((item) => (
+                      <li
+                        key={item.domain}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[10px] text-ink"
+                      >
+                        {item.domain}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${item.domain} from suppression`}
+                          onClick={() => setSuppressed(unsuppressDomain(item.domain))}
+                          className="cursor-pointer text-ink-subtle transition hover:text-red-700"
+                        >
+                          ×
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -1724,19 +1909,21 @@ export function AppShell() {
                 targetPersona: weeklyBatch.targetPersona,
                 domainsInput: weeklyBatch.domainsInput,
                 angle: weeklyBatch.angle,
+                customTone: weeklyBatch.customTone ?? "",
               }
             : {
                 offer: offerDraft || savedOffer,
                 targetPersona: personaDraft || savedPersona,
                 domainsInput: "",
                 angle: "default",
+                customTone: "",
               }
         }
         knownDomains={knownDomains}
         offers={offers}
         onClose={() => setSetupOpen(false)}
         onRun={(inputs: SetupInputs) => {
-          const next = updateProfileDefaults("services", {
+          const next = updateWorkspaceDefaults({
             offer: inputs.offer,
             targetPersona: inputs.targetPersona,
           });

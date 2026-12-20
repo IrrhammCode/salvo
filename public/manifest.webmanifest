@@ -1,0 +1,12 @@
+{
+  "name": "Salvo — outbound researcher for solo founders",
+  "short_name": "Salvo",
+  "description": "The right 10 accounts this week — judged, grounded in live site evidence, and drafted in ~5 seconds.",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#fafaf8",
+  "theme_color": "#fafaf8",
+  "icons": [
+    { "src": "/icon", "sizes": "64x64", "type": "image/png" }
+  ]
+}

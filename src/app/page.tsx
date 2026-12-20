@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Check, Minus, Zap } from "lucide-react";
+import { ArrowRight, Check, Minus, Zap } from "lucide-react";
 import { FaqAccordion } from "@/components/FaqAccordion";
 import { LandingNav, ScrollProgress } from "@/components/LandingNav";
 import { Reveal } from "@/components/Reveal";
@@ -355,13 +355,7 @@ export default function LandingPage() {
                   Everything stays locally in your browser — no signup, no database,
                   reset anytime from the canvas toolbar.
                 </span>
-                <Link
-                  href="/login"
-                  className="group inline-flex items-center gap-1 font-medium text-ink transition-colors hover:text-accent"
-                >
-                  Open sign-in page
-                  <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                </Link>
+
               </div>
             </Reveal>
           </div>
@@ -445,9 +439,6 @@ export default function LandingPage() {
             </a>
             <Link href="/app" className="transition-colors hover:text-ink">
               Workspace
-            </Link>
-            <Link href="/login" className="transition-colors hover:text-ink">
-              Sign in
             </Link>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 font-bold text-ink-muted">
               <Zap className="h-3 w-3 fill-accent text-accent" />

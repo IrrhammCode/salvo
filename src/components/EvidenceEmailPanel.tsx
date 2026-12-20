@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, Link2, Loader2, Mail } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Copy, ExternalLink, Link2, Loader2, Mail, Pencil, X } from "lucide-react";
 import {
   extractReferencedSignalIds,
   parseEmailEvidenceSegments,
@@ -23,6 +23,12 @@ interface EvidenceEmailPanelProps {
   crawledPages?: CrawledPage[];
   copiedKey: string | null;
   onCopyText: (key: string, cleanText: string) => void;
+  onUpdateDraft?: (patch: {
+    emailSubject?: string;
+    emailBody?: string;
+    followupDay3?: string;
+    followupDay7?: string;
+  }) => void;
 }
 
 export function EvidenceEmailPanel({
@@ -37,10 +43,14 @@ export function EvidenceEmailPanel({
   crawledPages = [],
   copiedKey,
   onCopyText,
+  onUpdateDraft,
 }: EvidenceEmailPanelProps) {
   const [activeTab, setActiveTab] = useState<TouchTab>("day0");
   const [hoveredSignalId, setHoveredSignalId] = useState<number | null>(null);
   const [pinnedSignalId, setPinnedSignalId] = useState<number | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draftSubject, setDraftSubject] = useState("");
+  const [draftBody, setDraftBody] = useState("");
   const cardRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
   const activeSignalId = hoveredSignalId ?? pinnedSignalId;
@@ -73,6 +83,34 @@ export function EvidenceEmailPanel({
   const cleanDay7 = useMemo(() => stripSignalMarkers(followupDay7), [followupDay7]);
   const hasInteractiveLink = segments.some((s) => s.type === "signal");
   const hasFollowups = verdict !== "skip" && (cleanDay3.length > 0 || cleanDay7.length > 0);
+
+  const activeCleanText =
+    effectiveTab === "day0" ? cleanEmailBody : effectiveTab === "day3" ? cleanDay3 : cleanDay7;
+
+  useEffect(() => {
+    setEditing(false);
+  }, [rowId, effectiveTab]);
+
+  const startEdit = () => {
+    setDraftSubject(emailSubject);
+    setDraftBody(activeCleanText);
+    setEditing(true);
+  };
+
+  const saveEdit = () => {
+    if (!onUpdateDraft) return;
+    if (effectiveTab === "day0") {
+      const patch: { emailSubject?: string; emailBody?: string } = {};
+      if (draftSubject !== emailSubject) patch.emailSubject = draftSubject;
+      if (draftBody !== cleanEmailBody) patch.emailBody = draftBody;
+      if (Object.keys(patch).length > 0) onUpdateDraft(patch);
+    } else if (effectiveTab === "day3" && draftBody !== cleanDay3) {
+      onUpdateDraft({ followupDay3: draftBody });
+    } else if (effectiveTab === "day7" && draftBody !== cleanDay7) {
+      onUpdateDraft({ followupDay7: draftBody });
+    }
+    setEditing(false);
+  };
 
   const togglePin = (id: number) => {
     const next = pinnedSignalId === id ? null : id;
@@ -208,6 +246,39 @@ export function EvidenceEmailPanel({
                 )}
               </button>
             )}
+            {onUpdateDraft && verdict !== "skip" && status === "done" && (
+              editing ? (
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    data-save-draft="true"
+                    onClick={saveEdit}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-ink bg-ink px-2 py-0.5 text-[11px] font-bold text-canvas"
+                  >
+                    <Check className="h-3 w-3" />
+                    Save draft
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditing(false)}
+                    aria-label="Cancel edit"
+                    className="inline-flex cursor-pointer items-center rounded border border-border bg-canvas px-1.5 py-0.5 text-[11px] text-ink-muted hover:text-ink"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  data-edit-draft="true"
+                  onClick={startEdit}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:border-ink hover:text-ink"
+                >
+                  <Pencil className="h-3 w-3" />
+                  Edit
+                </button>
+              )
+            )}
           </div>
         </div>
 
@@ -218,12 +289,25 @@ export function EvidenceEmailPanel({
           </div>
         )}
 
-        {effectiveTab === "day0" && emailSubject && (
+        {effectiveTab === "day0" && editing ? (
+          <div className="mb-2 border-b border-border pb-2">
+            <label htmlFor={`subject-${rowId}`} className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+              Subject
+            </label>
+            <input
+              id={`subject-${rowId}`}
+              type="text"
+              value={draftSubject}
+              onChange={(e) => setDraftSubject(e.target.value)}
+              className="mt-1 w-full rounded-md border border-border bg-canvas px-2 py-1 text-xs font-bold text-ink outline-none focus:border-ink"
+            />
+          </div>
+        ) : effectiveTab === "day0" && emailSubject ? (
           <div className="mb-2 border-b border-border pb-2 text-xs">
             <span className="font-mono text-ink-subtle">Subject: </span>
             <span className="font-bold text-ink">{emailSubject}</span>
           </div>
-        )}
+        ) : null}
 
         {effectiveTab !== "day0" && (
           <div className="mb-2 border-b border-border pb-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
@@ -233,7 +317,15 @@ export function EvidenceEmailPanel({
           </div>
         )}
 
-        {activeRawText ? (
+        {editing ? (
+          <textarea
+            aria-label="Edit draft text"
+            rows={7}
+            value={draftBody}
+            onChange={(e) => setDraftBody(e.target.value)}
+            className="w-full resize-y rounded-md border border-border bg-canvas px-2.5 py-2 text-[13px] leading-relaxed text-ink outline-none focus:border-ink"
+          />
+        ) : activeRawText ? (
           <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink">
             {segments.map((seg, i) => {
               if (seg.type === "text") {

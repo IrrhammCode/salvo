@@ -17,6 +17,7 @@ interface BatchRequestBody {
   offer?: string;
   targetPersona?: string;
   angle?: AngleId;
+  customTone?: string;
 }
 
 export async function POST(req: NextRequest) {
@@ -43,6 +44,7 @@ export async function POST(req: NextRequest) {
   const domains = parseDomainList(rawDomains, 10);
   const offer = String(body.offer ?? "").trim();
   const targetPersona = String(body.targetPersona ?? "").trim();
+  const customTone = String(body.customTone ?? "").trim().slice(0, 200);
   const angle: AngleId = body.angle || "default";
 
   if (domains.length === 0) {
@@ -131,6 +133,7 @@ export async function POST(req: NextRequest) {
               companyNameGuess: crawl.companyNameGuess,
               offer,
               targetPersona,
+              customTone,
               angle,
               crawledText: crawl.combinedText,
               availableSources,

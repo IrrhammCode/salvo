@@ -113,3 +113,88 @@ export function triggerCsvDownload(csvContent: string, filename = "salvo-this-we
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }
+
+
+export type CsvFormat = "salvo" | "hubspot" | "generic";
+
+/**
+ * Alternative CSV layouts for pasting into other tools. All variants keep
+ * formula-injection escaping and strip [[sig:N]] markers.
+ */
+export function buildOutboundCsvFor(
+  format: CsvFormat,
+  rows: BatchRowResult[],
+  weeklySlots?: Record<string, WeeklySlot>,
+): string {
+  if (format === "salvo") return buildOutboundCsv(rows, weeklySlots);
+  const slots = weeklySlots ?? assignWeeklySlots(rows);
+  const done = rows.filter((r) => r.status === "done");
+  if (format === "hubspot") {
+    const headers = [
+      "Company name",
+      "Company domain name",
+      "Website URL",
+      "Lifecycle Stage",
+      "Lead status",
+      "ICP score",
+      "Weekly slot",
+      "Notes",
+    ];
+    const lines = [headers.join(",")];
+    for (const row of done) {
+      const slot = slots[row.id] === "today" ? "Tuesday" : slots[row.id] === "thursday" ? "Thursday" : "Skip";
+      const notes = [
+        `Angle: ${row.angle}`,
+        `Verdict: ${row.verdict}`,
+        row.emailSubject ? `Subject: ${row.emailSubject}` : "",
+        stripSignalMarkers(row.emailBody),
+      ]
+        .filter(Boolean)
+        .join("\n");
+      lines.push(
+        [
+          escapeCsvCell(row.companyName),
+          escapeCsvCell(row.domain),
+          escapeCsvCell(`https://${row.domain}`),
+          escapeCsvCell(row.verdict === "skip" ? "Disqualified" : "Lead"),
+          escapeCsvCell(row.verdict === "skip" ? "Not interested" : row.verdict === "contact" ? "New" : "Open"),
+          escapeCsvCell(row.icpScore),
+          escapeCsvCell(slot),
+          escapeCsvCell(notes),
+        ].join(","),
+      );
+    }
+    return lines.join("\r\n");
+  }
+  const headers = [
+    "company",
+    "domain",
+    "score",
+    "verdict",
+    "slot",
+    "email_subject",
+    "email_1",
+    "day_3",
+    "day_7",
+    "linkedin_dm",
+  ];
+  const lines = [headers.join(",")];
+  for (const row of done) {
+    const slot = slots[row.id] === "today" ? "Tuesday" : slots[row.id] === "thursday" ? "Thursday" : "Skip";
+    lines.push(
+      [
+        escapeCsvCell(row.companyName),
+        escapeCsvCell(row.domain),
+        escapeCsvCell(row.icpScore),
+        escapeCsvCell(row.verdict),
+        escapeCsvCell(slot),
+        escapeCsvCell(row.emailSubject),
+        escapeCsvCell(stripSignalMarkers(row.emailBody)),
+        escapeCsvCell(stripSignalMarkers(row.followupDay3)),
+        escapeCsvCell(stripSignalMarkers(row.followupDay7)),
+        escapeCsvCell(row.linkedinDm),
+      ].join(","),
+    );
+  }
+  return lines.join("\r\n");
+}

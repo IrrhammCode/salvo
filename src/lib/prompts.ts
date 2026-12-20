@@ -20,6 +20,7 @@ export interface RowGenerationInput {
   angle: AngleId;
   crawledText: string;
   availableSources: CrawlSourceType[];
+  customTone?: string;
 }
 
 export interface ParsedRowOutput {
@@ -47,6 +48,9 @@ export function buildRowMessages(input: RowGenerationInput): ChatMessage[] {
   const personaLine = input.targetPersona?.trim()
     ? `Target buyer persona: ${input.targetPersona.trim()}`
     : "Target buyer persona: Founder, Owner, or Head of Growth";
+  const toneLine = input.customTone?.trim()
+    ? `Extra founder instruction (tone / angle): ${input.customTone.trim().slice(0, 200)}`
+    : "";
 
   const systemPrompt = `You are the outbound researcher for a solo founder doing founder-led sales — NOT a spam generator. The founder only has time to email the right few accounts this week.
 
@@ -70,7 +74,7 @@ Core rules:
   const userPrompt = `Founder's offer:
 ${input.offer.trim()}
 
-${personaLine}
+${personaLine}\n${toneLine}
 
 Outreach angle: ${angleObj.label} — ${angleObj.instruction}
 

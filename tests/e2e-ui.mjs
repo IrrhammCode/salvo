@@ -470,6 +470,8 @@ async function main() {
     await goto("/", 600);
     await evalJs(`(() => {
       localStorage.setItem("salvo_storage_reset_v2", "1");
+      localStorage.removeItem("salvo_suppression_v1");
+      localStorage.removeItem("salvo_offer_library_v1");
       localStorage.setItem("salvo_demo_workspace_v1", ${JSON.stringify(JSON.stringify(FIXTURE_WORKSPACE))});
       ${withMemory ? `localStorage.setItem("salvo_angle_memory_v1", ${JSON.stringify(JSON.stringify(FIXTURE_MEMORY))});` : `localStorage.removeItem("salvo_angle_memory_v1");`}
     })()`);
@@ -513,13 +515,12 @@ async function main() {
         const links = await evalJs(`({
           how: !!document.querySelector('a[href="#how"]'),
           faq: !!document.querySelector('a[href="#faq"]'),
-          signIn: !!document.querySelector('a[href="/login"]'),
           openApp: !!document.querySelector('a[href="/app"]'),
           setup: !!document.querySelector('a[href="/app?setup=1"]'),
           hasHero: document.body.innerText.includes("You don't need 500 leads"),
           noDemoProfiles: !document.body.innerText.includes("Irham") && !document.body.innerText.includes("Alex"),
         })`);
-        assert(links.how && links.faq && links.signIn && links.openApp && links.setup, "landing nav links missing");
+        assert(links.how && links.faq && links.openApp && links.setup, "landing nav links missing");
         assert(links.hasHero, "hero headline missing");
         assert(links.noDemoProfiles, "demo profiles must not appear on landing");
       }
@@ -575,54 +576,6 @@ async function main() {
       assert(mobileNav, "mobile secondary nav links not visible at 375px");
       const info = await overflowInfo();
       assert(info.ok, `landing overflow at 375px: ${info.sw} > ${info.cw}`);
-    });
-
-    // ===== 2. Login route =====
-    await test("login: single workspace entry, no demo profiles, overflow at 3 viewports", async () => {
-      await clearStorage();
-      for (const vp of VIEWPORTS) {
-        await setViewport(vp);
-        await goto("/login");
-        const info = await overflowInfo();
-        assert(info.ok, `overflow on /login at ${vp.name}: ${info.sw} > ${info.cw}`);
-        const text = await evalJs(`document.body.innerText`);
-        assert(text.includes("Open your workspace"), "login heading missing");
-        assert(text.includes("locally in your browser"), "honest local-storage footnote missing");
-        assert(!text.includes("Irham") && !text.includes("Alex"), "demo profiles must be gone from /login");
-      }
-    });
-
-    await test("login: Open workspace routes to /app; ?next= honored; unsafe next rejected", async () => {
-      await setViewport(VIEWPORTS[1]);
-      await clearStorage();
-      await seedWorkspace();
-      await goto("/login");
-      await clickText("a", "Open workspace");
-      await sleep(1100);
-      await showSections();
-      const afterOpen = await evalJs(`({
-        path: location.pathname + location.search,
-        greeting: document.body.innerText.includes("Your weekly 10 accounts"),
-        stored: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.length,
-      })`);
-      assertEq(afterOpen.path, "/app", "redirect path after login");
-      assert(afterOpen.greeting, "workspace greeting missing after login");
-      assertEq(afterOpen.stored, 2, "saved batch history must be preserved");
-
-      await goto("/login?next=" + encodeURIComponent("/app?setup=1"));
-      await clickText("a", "Open workspace");
-      await sleep(1400);
-      const afterNext = await evalJs(`({
-        path: location.pathname + location.search,
-        dialog: !!document.querySelector('[role="dialog"]'),
-      })`);
-      assertEq(afterNext.path, "/app", "?next= query stripped after setup handled");
-      assert(afterNext.dialog, "?next=/app?setup=1 opens the setup form");
-
-      await goto("/login?next=" + encodeURIComponent("https://evil.example/phish"));
-      await clickText("a", "Open workspace");
-      await sleep(1100);
-      assertEq(await evalJs(`location.pathname + location.search`), "/app", "unsafe ?next must fall back to /app");
     });
 
     // ===== 3. Cold-visit empty states =====
@@ -802,7 +755,7 @@ async function main() {
       await sleep(400);
       const saved = await evalJs(`({
         notice: document.body.innerText.includes("Saved locally in this browser."),
-        defaults: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).profileDefaults.services,
+        defaults: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).defaults,
       })`);
       assert(saved.notice, "save defaults confirmation missing");
       assertEq(saved.defaults.offer, newOffer, "saved offer");
@@ -1030,6 +983,14 @@ async function main() {
       const zoomAfter = await evalJs(`document.querySelector('button[aria-label="Zoom in"]')?.parentElement?.innerText ?? ""`);
       assert(zoomBefore !== zoomAfter, "zoom control did not change scale");
 
+      // Keyboard shortcut help modal
+      await evalJs(`document.querySelector('button[aria-label="Keyboard shortcuts"]')?.click()`);
+      await sleep(250);
+      const helpOpen = await evalJs(`document.body.innerText.includes("Canvas shortcuts") && document.body.innerText.includes("Fit graph")`);
+      assert(helpOpen, "canvas shortcut help modal missing");
+      await evalJs(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await sleep(200);
+
       // Clicking an account node opens the inspector drawer
       const opened = await evalJs(`(() => {
         const node = document.querySelector('[data-account-node="applewoodfixit.com"]');
@@ -1051,6 +1012,44 @@ async function main() {
       assert(drawer.emailPanel, "drawer missing 3-touch outreach panel");
       assert(drawer.liveLink, "evidence card should link to the live crawled page");
       assert(drawer.contactHints, "drawer should list contact hints found on crawled pages");
+
+      // Edit draft before copy (email + DM) persists to the saved batch
+      const clickedEdit = await evalJs(`(() => {
+        const b = document.querySelector('[role="dialog"] button[data-edit-draft]');
+        if (!b) return false;
+        b.click();
+        return true;
+      })()`);
+      assert(clickedEdit, "draft Edit button missing in drawer");
+      await sleep(300);
+      const hasTextarea = await evalJs(`!!document.querySelector('textarea[aria-label="Edit draft text"]')`);
+      assert(hasTextarea, "draft edit textarea missing");
+      await setInput('textarea[aria-label="Edit draft text"]', "Edited draft body from E2E.");
+      await sleep(250);
+      const clickedSave = await evalJs(`(() => {
+        const b = document.querySelector('[role="dialog"] button[data-save-draft]');
+        if (!b) return false;
+        b.click();
+        return true;
+      })()`);
+      assert(clickedSave, "Save draft button missing");
+      await sleep(450);
+      const edited = await evalJs(`({
+        dialogText: document.querySelector('[role="dialog"]')?.innerText ?? "",
+        stored: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.some((b) => b.rows.some((r) => r.emailBody === "Edited draft body from E2E.")),
+      })`);
+      assert(edited.dialogText.includes("Edited draft body from E2E."), "edited draft not shown in drawer | stored=" + edited.stored + " | tail=" + edited.dialogText.slice(-260).replace(/\n/g, " / "));
+      assert(edited.stored, "edited draft not persisted to saved batch");
+
+      // Suppress domain (do not contact again)
+      await evalJs(`(() => {
+        const cb = Array.from(document.querySelectorAll('[role="dialog"] input[type="checkbox"]')).find((i) => i.closest("label")?.innerText.includes("Do not contact again"));
+        cb?.click();
+      })()`);
+      await sleep(300);
+      const suppressed = await evalJs(`(JSON.parse(localStorage.getItem("salvo_suppression_v1") || "[]")).some((e) => e.domain === "applewoodfixit.com")`);
+      assert(suppressed, "suppression checkbox did not persist domain");
+
       await evalJs(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
       await sleep(250);
       assert(!(await evalJs(`!!document.querySelector('[role="dialog"]')`)), "Esc must close the canvas drawer");
@@ -1298,10 +1297,24 @@ async function main() {
       assert(blobs.some((t) => t.includes("BEGIN:VCALENDAR") && t.includes("Day 3 follow-up")), "ICS follow-up calendar missing events");
       assert(blobs.some((t) => t.startsWith("# Weekly plan") && t.includes("**Subject:**")), "Markdown weekly plan content missing");
 
-      // Funnel card on the sections page
+      // Funnel card + compare batches + CSV format select + suppression card + PWA manifest
       await openTab("dashboard");
       const funnel = await evalJs(`(() => { const t = document.body.innerText.toLowerCase(); return t.includes("batch funnel") && t.includes("worth tuesday") && t.includes("researched"); })()`);
       assert(funnel, "batch funnel card missing");
+      const extras = await evalJs(`({
+        compare: document.body.innerText.includes("Compare batches"),
+        manifest: !!document.querySelector('link[rel="manifest"]'),
+      })`);
+      assert(extras.compare, "compare batches card missing");
+      assert(extras.manifest, "PWA manifest link missing");
+      await openTab("profile");
+      const settingsExtras = await evalJs(`({
+        csvFormat: !!document.querySelector('select[aria-label="CSV format"]'),
+        exportCsv: document.body.innerText.includes("Export CSV"),
+        suppressCard: document.body.innerText.includes("Suppressed domains (do not contact)"),
+      })`);
+      assert(settingsExtras.csvFormat && settingsExtras.exportCsv, "CSV format export controls missing");
+      assert(settingsExtras.suppressCard, "suppressed domains card missing");
 
       // Undo delete saved batch
       await openTab("dashboard");
@@ -1329,6 +1342,8 @@ async function main() {
       const dedupe = await evalJs(`({
         warn: document.body.innerText.includes("Already in your local memory"),
         toggle: !!document.querySelector("#setup-skip-known"),
+        tone: !!document.querySelector("#setup-tone"),
+        precheck: document.body.innerText.includes("Check domains"),
         btn: Array.from(document.querySelectorAll('[aria-label="Batch setup form"] button')).map((b) => b.innerText).join(" | "),
       })`);
       assert(dedupe.warn && dedupe.toggle, "known-domain warning/skip toggle missing");
@@ -1388,15 +1403,12 @@ async function main() {
     });
 
     // ===== 8. Overflow matrix: every route + every tab at 3 viewports =====
-    await test("zero horizontal overflow at 1440×900, 1280×800, 375×812 across /, /login and all /app sections", async () => {
+    await test("zero horizontal overflow at 1440×900, 1280×800, 375×812 across / and all /app sections", async () => {
       for (const vp of VIEWPORTS) {
         await setViewport(vp);
         await goto("/");
         let info = await overflowInfo();
         assert(info.ok, `overflow / @ ${vp.name}: ${info.sw} > ${info.cw}`);
-        await goto("/login");
-        info = await overflowInfo();
-        assert(info.ok, `overflow /login @ ${vp.name}: ${info.sw} > ${info.cw}`);
         await seedWorkspace();
         await showCanvas();
         info = await overflowInfo();
