@@ -26,7 +26,7 @@ interface ReangleBatchBody {
 }
 
 export async function POST(req: NextRequest) {
-  const guarded = guardApi(req, { name: "reangle", limit: 20, windowMs: 60000, maxBytes: 400000 });
+  const guarded = await guardApi(req, { name: "reangle", limit: 20, windowMs: 60000, maxBytes: 400000 });
   if (guarded) return guarded;
   if (!getFireworksApiKey()) {
     return Response.json(

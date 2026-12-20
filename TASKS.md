@@ -137,3 +137,13 @@
 
 <!-- AUTONOMOUS LOOP SENTINEL (only change when T01-T12 are ALL [x] and all gates pass) -->
 STATUS: ALL_TASKS_VERIFIED_AND_DONE
+
+
+---
+
+## Phase 6 · Post-Roadmap Evolution (completed after T12)
+
+- [x] **T13 — Full Node Canvas & Single-Page Workspace** — canvas default (pan/zoom/pinch/drag/minimap), account nodes with favicons/score rings/status chains, drawer, toolbar HUD/actions/filters, Sections toggle.
+- [x] **T14 — Local Accounts (Register / Login / Recovery)** — PBKDF2 auth, per-account workspace snapshots, recovery codes, change/delete password flows, protected `/app`.
+- [x] **T15 — Engine Hardening** — quote grounding verification, prompt-injection wrapping, deterministic score enforcement, 429/5xx retry, timeouts, token budgets, crawler charset/JSON-LD/cache, server-side suppression, API rate/body guards, structured logs.
+- [x] **T16 — P0/P1/P2 Feature Completion** — CSV/TXT import, dedupe/suppression, JSON backup/restore, Markdown/ICS/print, evidence links, contact hints, saved offers library, compare batches, CSV formats, draft editing, PWA shell, design/QA audit passes #1–#18.

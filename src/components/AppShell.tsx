@@ -46,11 +46,17 @@ import {
   updateWorkspaceDefaults,
   type WorkspaceStore,
   type SavedWeeklyBatch,
-} from "@/lib/demo-workspace";
+} from "@/lib/workspace";
 import { assignWeeklySlots } from "@/lib/csv";
 import type { BatchRowResult, FounderOutcomeStatus } from "@/lib/types";
 import type { SetupInputs } from "@/components/WorkspaceSetupDrawer";
-import { deleteAccount, getCurrentUser, logoutAccount, type AuthUser } from "@/lib/auth";
+import {
+  changePassword,
+  deleteAccount,
+  getCurrentUser,
+  logoutAccount,
+  type AuthUser,
+} from "@/lib/auth";
 import {
   deleteOffer,
   loadOffers,
@@ -117,6 +123,18 @@ export function AppShell() {
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [pwCurrent, setPwCurrent] = useState("");
+  const [pwNew, setPwNew] = useState("");
+  const [pwConfirm, setPwConfirm] = useState("");
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwNotice, setPwNotice] = useState<string | null>(null);
+  const [resetUndo, setResetUndo] = useState<string | null>(null);
+  const [compareA, setCompareA] = useState(0);
+  const [compareB, setCompareB] = useState(1);
+  const resetUndoTimerRef = useRef<number | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const wasRunningRef = useRef(false);
   const [offers, setOffers] = useState<SavedOffer[]>([]);
   const [suppressed, setSuppressed] = useState<SuppressedDomain[]>([]);
   const [csvFormat, setCsvFormat] = useState<CsvFormat>("salvo");
@@ -331,9 +349,36 @@ export function AppShell() {
     void fetchHealth();
   }, [fetchHealth, router]);
 
+  // Screen-reader announcements for batch start/finish (polite live region).
+  useEffect(() => {
+    const running = workspaceProgress.running;
+    if (running && !wasRunningRef.current) {
+      setAnnouncement(
+        `Batch started for ${workspaceProgress.totalRows || "your"} accounts.`,
+      );
+    } else if (!running && wasRunningRef.current) {
+      const total = workspaceProgress.totalRows;
+      setAnnouncement(
+        total
+          ? `Batch finished: ${workspaceProgress.completedRows} of ${total} researched${
+              workspaceProgress.blockedRows
+                ? `, ${workspaceProgress.blockedRows} blocked`
+                : ""
+            }.`
+          : "Batch finished.",
+      );
+    }
+    wasRunningRef.current = running;
+  }, [workspaceProgress]);
+
   const handleSignOut = useCallback(() => {
     logoutAccount();
     router.push("/login");
+  }, [router]);
+
+  const handleSwitchAccount = useCallback(() => {
+    logoutAccount();
+    router.push("/login?switch=1");
   }, [router]);
 
   // ?setup=1 — open the setup form directly (from landing CTA)
@@ -510,16 +555,47 @@ export function AppShell() {
   }, [offerDraft, personaDraft]);
 
   const handleClearAllLocalData = useCallback(() => {
+    // Snapshot everything first so Reset data can be undone within a few seconds.
+    const snapshot = buildWorkspaceBackup();
     clearAngleMemory();
     const next = resetWorkspace();
+    try {
+      window.localStorage.removeItem("salvo_offer_library_v1");
+      window.localStorage.removeItem("salvo_suppression_v1");
+    } catch {
+      // Ignore
+    }
     setStore(next);
     setMemoryStore(loadAngleMemory());
+    setOffers([]);
+    setSuppressed([]);
     setActiveBatch(null);
     setLoadedBatchRequest(null);
     setWorkspaceNonce((n) => n + 1);
     setConfirmClear(false);
     setClearedNotice(true);
+    setResetUndo(snapshot);
+    if (resetUndoTimerRef.current) window.clearTimeout(resetUndoTimerRef.current);
+    resetUndoTimerRef.current = window.setTimeout(() => setResetUndo(null), 8000);
   }, []);
+
+  const handleUndoReset = useCallback(() => {
+    if (!resetUndo) return;
+    const res = restoreWorkspaceBackup(resetUndo);
+    if (!res.ok) return;
+    const ws = loadWorkspace();
+    setStore(ws);
+    setMemoryStore(loadAngleMemory());
+    setOffers(loadOffers());
+    setSuppressed(loadSuppressed());
+    const latest = ws.savedBatches[0] ?? null;
+    setActiveBatch(latest);
+    setLoadedBatchRequest(latest ? { batch: latest, nonce: nextNonce() } : null);
+    setWorkspaceNonce((n) => n + 1);
+    setClearedNotice(false);
+    setResetUndo(null);
+    if (resetUndoTimerRef.current) window.clearTimeout(resetUndoTimerRef.current);
+  }, [resetUndo]);
 
   const kpis = useMemo(() => {
     let accountsJudged = 0;
@@ -1076,7 +1152,6 @@ export function AppShell() {
         <div id="this-week" className="scroll-mt-28">
           <WeeklyPlanBoard
             batch={weeklyBatch}
-            profileName="Local workspace"
             memoryStore={memoryStore}
             onSetOutcome={handleSetOutcome}
             onRunPreset={() => handleOpenSetup()}
@@ -1087,7 +1162,11 @@ export function AppShell() {
         {/* Recent saved batches */}
         <div id="batches" className="scroll-mt-28 mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-5 sm:px-6">
               {store.savedBatches.length >= 2 && (() => {
-                const [latest, prev] = store.savedBatches;
+                const maxIdx = store.savedBatches.length - 1;
+                const aIdx = Math.min(compareA, maxIdx);
+                const bIdx = Math.min(compareB === aIdx ? (aIdx === 0 ? 1 : 0) : compareB, maxIdx);
+                const latest = store.savedBatches[aIdx];
+                const prev = store.savedBatches[bIdx];
                 const stat = (b: SavedWeeklyBatch) => {
                   const done = b.rows.filter((r) => r.status === "done");
                   const worth = done.filter((r) => r.verdict === "contact").length;
@@ -1119,9 +1198,39 @@ export function AppShell() {
                       <h2 className="text-sm font-bold tracking-tight text-ink">
                         Compare batches
                       </h2>
-                      <span className="font-mono text-[10px] text-ink-subtle">
-                        latest vs previous saved batch · local marks
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {store.savedBatches.length > 2 && (
+                          <>
+                            <select
+                              aria-label="Compare batch A"
+                              value={aIdx}
+                              onChange={(e) => setCompareA(Number(e.target.value))}
+                              className="rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[10px] text-ink outline-none focus:border-ink"
+                            >
+                              {store.savedBatches.map((b, i) => (
+                                <option key={b.id} value={i}>
+                                  A · {formatSavedAt(b.savedAt)}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              aria-label="Compare batch B"
+                              value={bIdx}
+                              onChange={(e) => setCompareB(Number(e.target.value))}
+                              className="rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[10px] text-ink outline-none focus:border-ink"
+                            >
+                              {store.savedBatches.map((b, i) => (
+                                <option key={b.id} value={i}>
+                                  B · {formatSavedAt(b.savedAt)}
+                                </option>
+                              ))}
+                            </select>
+                          </>
+                        )}
+                        <span className="font-mono text-[10px] text-ink-subtle">
+                          local marks
+                        </span>
+                      </div>
                     </div>
                     <div className="mt-3 overflow-x-auto">
                       <table className="w-full min-w-[420px] text-left text-xs">
@@ -1392,6 +1501,13 @@ export function AppShell() {
                       <LogOut className="h-3.5 w-3.5" />
                       Sign out
                     </button>
+                    <button
+                      type="button"
+                      onClick={handleSwitchAccount}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink"
+                    >
+                      Switch account
+                    </button>
                     {!deleteOpen && (
                       <button
                         type="button"
@@ -1461,6 +1577,94 @@ export function AppShell() {
                     )}
                   </div>
                 )}
+              </section>
+
+              {/* Change password */}
+              <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                <h2 className="text-sm font-bold tracking-tight text-ink">
+                  Change password
+                </h2>
+                <p className="mt-0.5 text-[11px] text-ink-muted">
+                  Re-hashes and saves your password in this browser. Your recovery
+                  code stays the same.
+                </p>
+                <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
+                  <div>
+                    <label htmlFor="pw-current" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                      Current password
+                    </label>
+                    <input
+                      id="pw-current"
+                      type="password"
+                      value={pwCurrent}
+                      onChange={(e) => setPwCurrent(e.target.value)}
+                      autoComplete="current-password"
+                      className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs text-ink outline-none focus:border-ink"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="pw-new" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                      New password
+                    </label>
+                    <input
+                      id="pw-new"
+                      type="password"
+                      value={pwNew}
+                      onChange={(e) => setPwNew(e.target.value)}
+                      autoComplete="new-password"
+                      className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs text-ink outline-none focus:border-ink"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="pw-confirm" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                      Confirm new password
+                    </label>
+                    <input
+                      id="pw-confirm"
+                      type="password"
+                      value={pwConfirm}
+                      onChange={(e) => setPwConfirm(e.target.value)}
+                      autoComplete="new-password"
+                      className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs text-ink outline-none focus:border-ink"
+                    />
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={pwBusy || !pwCurrent || !pwNew}
+                    onClick={async () => {
+                      setPwError(null);
+                      setPwNotice(null);
+                      if (pwNew !== pwConfirm) {
+                        setPwError("New passwords do not match.");
+                        return;
+                      }
+                      setPwBusy(true);
+                      const res = await changePassword(pwCurrent, pwNew);
+                      setPwBusy(false);
+                      if ("error" in res) {
+                        setPwError(res.error);
+                        return;
+                      }
+                      setPwCurrent("");
+                      setPwNew("");
+                      setPwConfirm("");
+                      setPwNotice("Password updated.");
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-canvas transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {pwBusy ? "Updating…" : "Update password"}
+                  </button>
+                  {pwNotice && (
+                    <span className="font-mono text-[11px] text-emerald-700">{pwNotice}</span>
+                  )}
+                  {pwError && (
+                    <span role="alert" className="font-mono text-[11px] text-red-700">
+                      {pwError}
+                    </span>
+                  )}
+                </div>
               </section>
 
               {/* Default offer & target buyer */}
@@ -2023,6 +2227,22 @@ export function AppShell() {
         </div>
       </div>
 
+      {resetUndo && (
+        <div
+          role="status"
+          className="animate-fade-up fixed bottom-16 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-ink bg-ink px-4 py-2.5 text-xs font-bold text-canvas shadow-[0_8px_24px_rgba(17,17,16,0.2)]"
+        >
+          Local data cleared.
+          <button
+            type="button"
+            onClick={handleUndoReset}
+            className="cursor-pointer rounded-md bg-accent px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-accent-hover"
+          >
+            Undo reset
+          </button>
+        </div>
+      )}
+
       {deletedBatch && (
         <div
           role="status"
@@ -2073,6 +2293,10 @@ export function AppShell() {
           workspaceApiRef.current?.startBatch(inputs);
         }}
       />
+
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement}
+      </div>
 
       {/* How it works dialog */}
       {howOpen && (

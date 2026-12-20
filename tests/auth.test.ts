@@ -29,6 +29,7 @@ test("registerAccount validates input and stores a salted hash (never plaintext)
 
   const ok = await auth.registerAccount({ name: "Ann Founder", email: "Ann@Test.dev", password: "password123" });
   assert("user" in ok);
+  assert("recoveryCode" in ok && /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(ok.recoveryCode));
   assert.equal(ok.user.email, "ann@test.dev");
   const raw = storage.getItem(auth.ACCOUNTS_KEY) ?? "";
   assert(!raw.includes("password123"));
@@ -84,4 +85,27 @@ test("deleteAccount requires the password and removes account + data", async () 
   assert.equal(auth.getCurrentUser(), null);
   assert.equal(JSON.parse(storage.getItem(auth.ACCOUNTS_KEY) ?? "[]").length, 0);
   assert.equal(storage.getItem("salvo_demo_workspace_v1"), null);
+});
+
+
+test("resetPasswordWithRecovery and changePassword work with verification", async () => {
+  installStorage();
+  const reg = await auth.registerAccount({ name: "Ann", email: "ann@test.dev", password: "password123" });
+  assert("recoveryCode" in reg);
+  const code = reg.recoveryCode;
+
+  const badCode = await auth.resetPasswordWithRecovery("ann@test.dev", "AAAA-AAAA-AAAA", "newpassword123");
+  assert("error" in badCode);
+  const reset = await auth.resetPasswordWithRecovery("ann@test.dev", code.toLowerCase(), "newpassword123");
+  assert("ok" in reset);
+  auth.logoutAccount();
+  assert("error" in (await auth.loginAccount({ email: "ann@test.dev", password: "password123" })));
+  assert("user" in (await auth.loginAccount({ email: "ann@test.dev", password: "newpassword123" })));
+
+  const wrongCurrent = await auth.changePassword("nope", "anotherpass123");
+  assert("error" in wrongCurrent);
+  const changed = await auth.changePassword("newpassword123", "finalpassword123");
+  assert("ok" in changed);
+  auth.logoutAccount();
+  assert("user" in (await auth.loginAccount({ email: "ann@test.dev", password: "finalpassword123" })));
 });

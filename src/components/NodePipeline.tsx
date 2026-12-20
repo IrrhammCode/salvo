@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { assignWeeklySlots } from "@/lib/csv";
 import type { AngleMemoryStore } from "@/lib/angle-memory";
-import type { SavedWeeklyBatch } from "@/lib/demo-workspace";
+import type { SavedWeeklyBatch } from "@/lib/workspace";
 
 export interface WorkspaceProgress {
   running: boolean;

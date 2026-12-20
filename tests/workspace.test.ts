@@ -18,7 +18,7 @@ function installStorage() {
   return storage;
 }
 
-const lib = await import("../src/lib/demo-workspace.ts");
+const lib = await import("../src/lib/workspace.ts");
 
 function baseRow(overrides: Record<string, unknown> = {}) {
   return {

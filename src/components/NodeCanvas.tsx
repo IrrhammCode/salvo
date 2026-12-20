@@ -42,7 +42,7 @@ import type {
   RowVerdict,
   WeeklySlot,
 } from "@/lib/types";
-import type { SavedWeeklyBatch } from "@/lib/demo-workspace";
+import type { SavedWeeklyBatch } from "@/lib/workspace";
 
 interface NodeCanvasProps {
   batch: SavedWeeklyBatch | null;

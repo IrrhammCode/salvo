@@ -48,7 +48,7 @@ async function checkOne(domain: string): Promise<PrecheckResult> {
 }
 
 export async function POST(req: NextRequest) {
-  const guarded = guardApi(req, { name: "precheck", limit: 20, windowMs: 60000, maxBytes: 50000 });
+  const guarded = await guardApi(req, { name: "precheck", limit: 20, windowMs: 60000, maxBytes: 50000 });
   if (guarded) return guarded;
   let domains: string[] = [];
   try {

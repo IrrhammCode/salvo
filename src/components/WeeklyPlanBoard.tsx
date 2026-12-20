@@ -28,7 +28,7 @@ import {
   triggerCsvDownload,
 } from "@/lib/csv";
 import { stripSignalMarkers } from "@/lib/evidence-markup";
-import type { SavedWeeklyBatch } from "@/lib/demo-workspace";
+import type { SavedWeeklyBatch } from "@/lib/workspace";
 import type {
   BatchRowResult,
   FounderOutcomeStatus,
@@ -38,7 +38,6 @@ import type {
 
 interface WeeklyPlanBoardProps {
   batch: SavedWeeklyBatch | null;
-  profileName: string;
   memoryStore: AngleMemoryStore;
   onSetOutcome: (row: BatchRowResult, status: FounderOutcomeStatus) => void;
   onRunPreset: (presetId: string) => void;
@@ -89,7 +88,6 @@ function formatSavedLabel(iso: string): string {
 
 export function WeeklyPlanBoard({
   batch,
-  profileName,
   memoryStore,
   onSetOutcome,
   onRunPreset,

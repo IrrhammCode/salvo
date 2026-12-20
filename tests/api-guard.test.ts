@@ -15,10 +15,10 @@ test("checkRateLimit allows up to the limit then blocks with retryAfter", () => 
   assert.equal(checkRateLimit(key, 3, 60_000, t0 + 61_000).ok, true);
 });
 
-test("guardApi rejects oversized bodies (413) and excess requests (429)", () => {
+test("guardApi rejects oversized bodies (413) and excess requests (429)", async () => {
   const makeReq = (headers: Record<string, string>) =>
     ({ headers: { get: (k: string) => headers[k.toLowerCase()] ?? null } }) as never;
-  const tooBig = guardApi(makeReq({ "content-length": "999999", "x-forwarded-for": "1.2.3.4" }), {
+  const tooBig = await guardApi(makeReq({ "content-length": "999999", "x-forwarded-for": "1.2.3.4" }), {
     name: "unit-big",
     limit: 10,
     windowMs: 60_000,
@@ -29,9 +29,9 @@ test("guardApi rejects oversized bodies (413) and excess requests (429)", () => 
   const ip = `9.9.9.${Math.floor(Math.random() * 200)}`;
   const req = makeReq({ "x-forwarded-for": ip });
   for (let i = 0; i < 2; i++) {
-    assert.equal(guardApi(req, { name: "unit-rl", limit: 2, windowMs: 60_000 }), null);
+    assert.equal(await guardApi(req, { name: "unit-rl", limit: 2, windowMs: 60_000 }), null);
   }
-  const limited = guardApi(req, { name: "unit-rl", limit: 2, windowMs: 60_000 });
+  const limited = await guardApi(req, { name: "unit-rl", limit: 2, windowMs: 60_000 });
   assert.equal(limited?.status, 429);
 });
 

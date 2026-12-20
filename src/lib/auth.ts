@@ -26,6 +26,8 @@ export interface LocalAccount {
   email: string;
   passwordHash: string;
   salt: string;
+  recoveryHash?: string;
+  recoverySalt?: string;
   createdAt: string;
 }
 
@@ -173,11 +175,27 @@ export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(email));
 }
 
+const RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function generateRecoveryCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  let code = "";
+  for (let i = 0; i < 12; i++) {
+    if (i > 0 && i % 4 === 0) code += "-";
+    code += RECOVERY_ALPHABET[bytes[i] % RECOVERY_ALPHABET.length];
+  }
+  return code;
+}
+
+function normalizeRecoveryCode(code: string): string {
+  return code.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
 export async function registerAccount(input: {
   name: string;
   email: string;
   password: string;
-}): Promise<{ user: AuthUser } | { error: string }> {
+}): Promise<{ user: AuthUser; recoveryCode: string } | { error: string }> {
   const s = storage();
   if (!s) return { error: "Browser storage is unavailable." };
   const name = input.name.trim();
@@ -194,9 +212,13 @@ export async function registerAccount(input: {
   }
 
   const salt = crypto.getRandomValues(new Uint8Array(16));
+  const recoverySalt = crypto.getRandomValues(new Uint8Array(16));
+  const recoveryCode = generateRecoveryCode();
   let passwordHash: string;
+  let recoveryHash: string;
   try {
     passwordHash = await deriveHash(password, salt);
+    recoveryHash = await deriveHash(normalizeRecoveryCode(recoveryCode), recoverySalt);
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Could not hash password." };
   }
@@ -207,6 +229,8 @@ export async function registerAccount(input: {
     email,
     passwordHash,
     salt: toBase64(salt),
+    recoveryHash,
+    recoverySalt: toBase64(recoverySalt),
     createdAt: new Date().toISOString(),
   };
 
@@ -223,7 +247,7 @@ export async function registerAccount(input: {
     at: new Date().toISOString(),
   };
   s.setItem(SESSION_KEY, JSON.stringify(session));
-  return { user: toUser(account) };
+  return { user: toUser(account), recoveryCode };
 }
 
 export async function loginAccount(input: {
@@ -308,5 +332,62 @@ export async function deleteAccount(
   s.setItem(ACCOUNT_DATA_KEY, JSON.stringify(map));
   applyDataSnapshot(s, GUEST_ID);
   s.removeItem(SESSION_KEY);
+  return { ok: true };
+}
+
+
+/** Reset password using the one-time recovery code shown at registration. */
+export async function resetPasswordWithRecovery(
+  emailInput: string,
+  recoveryCodeInput: string,
+  newPassword: string,
+): Promise<{ ok: true } | { error: string }> {
+  const s = storage();
+  if (!s) return { error: "Browser storage is unavailable." };
+  if (newPassword.length < 8) return { error: "New password must be at least 8 characters." };
+  const email = normalizeEmail(emailInput);
+  const accounts = loadAccounts(s);
+  const account = accounts.find((a) => a.email === email);
+  if (!account) return { error: "No account found for this email in this browser." };
+  if (!account.recoveryHash || !account.recoverySalt) {
+    return { error: "This account has no recovery code (created before recovery codes existed)." };
+  }
+  let codeHash: string;
+  try {
+    codeHash = await deriveHash(
+      normalizeRecoveryCode(recoveryCodeInput),
+      fromBase64(account.recoverySalt),
+    );
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Could not verify recovery code." };
+  }
+  if (codeHash !== account.recoveryHash) return { error: "Recovery code is incorrect." };
+
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const passwordHash = await deriveHash(newPassword, salt);
+  const updated: LocalAccount = { ...account, passwordHash, salt: toBase64(salt) };
+  saveAccounts(s, accounts.map((a) => (a.id === account.id ? updated : a)));
+  return { ok: true };
+}
+
+/** Change the signed-in account's password (requires the current password). */
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<{ ok: true } | { error: string }> {
+  const s = storage();
+  if (!s) return { error: "Browser storage is unavailable." };
+  if (newPassword.length < 8) return { error: "New password must be at least 8 characters." };
+  const session = loadSession(s);
+  if (!session) return { error: "You are not signed in." };
+  const accounts = loadAccounts(s);
+  const account = accounts.find((a) => a.id === session.userId);
+  if (!account) return { error: "Account not found." };
+  const currentHash = await deriveHash(currentPassword, fromBase64(account.salt));
+  if (currentHash !== account.passwordHash) return { error: "Current password is incorrect." };
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const passwordHash = await deriveHash(newPassword, salt);
+  const updated: LocalAccount = { ...account, passwordHash, salt: toBase64(salt) };
+  saveAccounts(s, accounts.map((a) => (a.id === account.id ? updated : a)));
   return { ok: true };
 }

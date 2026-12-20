@@ -45,7 +45,7 @@ Once you set `.env.local` (`FIREWORKS_API_KEY=fw_...`) and run `pnpm dev`, test 
 
 ### Gate 1 — Fireworks Model & Speed Proof
 - [ ] Hit `GET /api/health` → `fireworksConfigured: true`, `defaultModel: "nexus"`.
-- [ ] In `/app` → **Demo Profile**, click **Run 1-Second Nexus Ping** (or `POST /api/stream-test`) → confirm the **routed** model surfaced by Nexus (`deepseek-v4p1-flash-1214-ultrafast` via `model: "nexus"`), real TTFT, and decode tok/s. **Verified local Bandung (2026-12-17):** TTFT **~1.0–1.1s**, **420–860 tok/s**, 21–43 tokens, 0.97–1.14s total. (Vercel US-East should be faster; re-measure after deploy.)
+- [ ] In `/app` → **Settings**, click **Run 1-Second Nexus Ping** (or `POST /api/stream-test`) → confirm the **routed** model surfaced by Nexus (`deepseek-v4p1-flash-1214-ultrafast` via `model: "nexus"`), real TTFT, and decode tok/s. **Verified local Bandung (2026-12-17):** TTFT **~1.0–1.1s**, **420–860 tok/s**, 21–43 tokens, 0.97–1.14s total. (Vercel US-East should be faster; re-measure after deploy.)
 - [ ] **Nexus-plan keys:** `model: "nexus"` (aliases `auto`, `firerouter`) routes to the current Ultra-fast model; direct `accounts/fireworks/...` model IDs return HTTP 403. Keep `FIREWORKS_MODEL=nexus` in `.env.local` + Vercel env (the app falls back through `auto` → `firerouter` automatically and reports the real routed model to the HUD).
 - [ ] **Tail-latency hedge:** `/api/batch` and `/api/reangle` use `streamFireworksCompletionHedged` (duplicate after 2.0s / 2.5s, first completion wins). Without it a single provider-throttled straggler stretched batches to 9–19s; with it, verified local 10-account batches land at **3.9–5.3s**.
 
@@ -80,11 +80,13 @@ Once you set `.env.local` (`FIREWORKS_API_KEY=fw_...`) and run `pnpm dev`, test 
 ### Gate 7 — Bot-Block Fallback, Messy Inputs & Failure States
 - [ ] Test a custom batch containing 1 blocked domain (e.g., `goettl.com`) + 2 normal domains (`linear.app`, `resend.com`) → confirm normal rows complete cleanly while `goettl.com` displays the amber **Crawl Blocked** recovery card; paste a 1-line note → **Judge & Draft From Note** succeeds cleanly and syncs to Verdict + saved batch.
 - [ ] Paste 14 messy lines (duplicates, `http://localhost:3000`, `127.0.0.1`, `8.8.8.8`, `javascript:alert(1)`, `https://www.LINEAR.app/pricing/`, dead domain) → counter shows `N invalid skipped` + `9 / 10`; zero private-host rows; dead/blocked rows isolated while others finish.
-- [ ] Start a batch then click **Stop** → no stuck spinners; rows show the stopped/retry message; 0 batches saved. Start, switch tabs (Researcher → Dashboard → Researcher) → run finishes cleanly.
+- [ ] Start a batch then click **Stop** → no stuck spinners; rows show the stopped/retry message; 0 batches saved. Start a run, switch Canvas ↔ Sections → run finishes cleanly.
 
-### Gate 8 — Multi-Route Cold Visit, Demo Profile & Mobile Width (`375px`) Test
-- [ ] Incognito cold visit: `/` (hero + proof strip above fold at 1280×800) → `/login` (two profiles, preloads, `Active now`, `?next=/app...` honored) → `/app` (auto-selects Irham, no forced login) → all 4 tabs.
-- [ ] **Demo Profile:** switch Irham ↔ Alex (badge/greeting/presets update, saved history kept), save default offer/persona → pre-fills Researcher, run **Run 1-Second Nexus Ping** → routed model + TTFT + tok/s, **Clear All Local Data** requires inline confirm and wipes batches + memory.
+### Gate 8 — Auth, Single-Page Workspace & Mobile Width (`375px`) Test
+- [ ] Incognito cold visit: `/` (hero + proof strip above fold at 1280×800) → `/app` redirects to `/login` → register a local account (recovery code shown once) → `/app` canvas opens with the setup form.
+- [ ] Sign out → sign in again (data isolated per account), reset password with the recovery code, change password in Settings, delete account (password-confirmed).
+- [ ] **Settings:** save default offer/persona, run **Run 1-Second Nexus Ping** → routed model + TTFT + tok/s, **Reset data** (with Undo toast) wipes batches + memory + offers + suppression.
+- [ ] Canvas ↔ Sections toggle; verify 0 horizontal overflow at 375px and the PWA manifest link + icons.
 - [ ] `pnpm test:e2e` passes (14 checks incl. 0 horizontal overflow at `1440×900`, `1280×800`, `375×812` across every route and tab, 0 console/page errors).
 
 ---
@@ -151,6 +153,6 @@ After deploy, immediately smoke-test `https://<your-url>/api/health` and run one
 > *(Open **Weekly Plan** in the sidebar. Click an account → Inspector drawer. Log **Contacted** → progress bar moves. Close, open **Dashboard** → Continue banner, KPIs, Local Angle Performance, Recent Weekly Batches.)*
 > *"Flip to **Weekly Plan**: Tuesday wave, Thursday wave, skips excluded. Mark who you contacted — the progress bar is real, straight from my local marks. Copy all qualified drafts, or export one CSV with all three touches and no skips. Back on the Dashboard, everything is computed from real runs in this browser — no seeded numbers."*
 
-> **1:20–1:30 · Close (Demo Profile + Login)**
-> *(Briefly show **Demo Profile** → Run 1-Second Nexus Ping → routed model + TTFT; or `/login` with the two 1-click demo founders.)*
-> *"No login, no database, no sending — switch demo founders in one click from `/login`, or test the live Nexus ping yourself. Salvo is the outbound researcher I couldn't afford to hire — built solo from Bandung using Nexus and Fireworks Ultra-fast."*
+> **1:20–1:30 · Close (Settings + Account)**
+> *(Briefly show **Settings** → Run 1-Second Nexus Ping → routed model + TTFT, or the local account / recovery code.)*
+> *"No server database, no sending — local accounts and drafts stay in your browser, and you can test the live Nexus ping yourself. Salvo is the outbound researcher I couldn't afford to hire — built solo from Bandung using Nexus and Fireworks Ultra-fast."*

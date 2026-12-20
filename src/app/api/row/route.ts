@@ -23,7 +23,7 @@ interface SingleRowRequestBody {
 }
 
 export async function POST(req: NextRequest) {
-  const guarded = guardApi(req, { name: "row", limit: 30, windowMs: 60000, maxBytes: 200000 });
+  const guarded = await guardApi(req, { name: "row", limit: 30, windowMs: 60000, maxBytes: 200000 });
   if (guarded) return guarded;
   if (!getFireworksApiKey()) {
     return Response.json(

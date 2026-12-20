@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { ArrowLeft, Check, ShieldCheck } from "lucide-react";
 import { AuthForm } from "@/components/AuthForm";
 import { SalvoBrand } from "@/components/SalvoLogo";
-import { sanitizeNextPath } from "@/lib/demo-workspace";
+import { sanitizeNextPath } from "@/lib/workspace";
 
 export const metadata = {
   title: "Sign in — Salvo",
@@ -20,11 +20,12 @@ const FACTS = [
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string | string[] }>;
+  searchParams: Promise<{ next?: string | string[]; switch?: string }>;
 }) {
   const params = await searchParams;
   const rawNext = Array.isArray(params.next) ? params.next[0] : params.next;
   const next = sanitizeNextPath(rawNext);
+  const forceForm = params.switch === "1";
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
@@ -91,7 +92,7 @@ export default async function LoginPage({
             </div>
 
             <Suspense fallback={null}>
-              <AuthForm next={next} />
+              <AuthForm next={next} forceForm={forceForm} />
             </Suspense>
           </div>
         </div>

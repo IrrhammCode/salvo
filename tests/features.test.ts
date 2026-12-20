@@ -5,7 +5,7 @@ import { followupDue, nextWeekday } from "../src/lib/dates.ts";
 import { extractContactHints } from "../src/lib/contact-extract.ts";
 import { buildFollowupIcs, buildWeeklyMarkdown } from "../src/lib/export.ts";
 import type { BatchRowResult } from "../src/lib/types.ts";
-import type { SavedWeeklyBatch } from "../src/lib/demo-workspace.ts";
+import type { SavedWeeklyBatch } from "../src/lib/workspace.ts";
 
 test("extractDomainsFromTabular picks the domain column from CSV with header", () => {
   const csv = "company,website,notes\nOne,one.com,a\nTwo,https://two.com/pricing,b\n";

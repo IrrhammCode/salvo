@@ -358,3 +358,17 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 ### Notes (not bugs)
 - Router variance: one batch routed to `glm-5p3-flash` took ~13s with 3 hedges (all rows hedged because the routed model was slower than the 2s hedge threshold); the deepseek ultra-fast route runs 4.5s. `SALVO_HEDGE_MS` / `SALVO_MAX_ROW_TOKENS` / `SALVO_MAX_BATCH_TOKENS` / `SALVO_ROW_TIMEOUT_MS` allow tuning per deployment.
 - Unit 41/41, E2E 19/19, taste gate PASS.
+
+
+---
+
+## Pass #19 — Remaining P0/P1/P2 Completion
+
+- **PWA install-ready:** generated PNG icons (`icon-192`, `icon-512`, `icon-maskable-512`, `apple-touch-icon`), manifest updated, layout icons metadata; verified live: manifest/sw/icons all 200 and service worker registered + controlling (`regs=1 controller=true`).
+- **Accessibility:** polite `aria-live` region announces batch start/finish counts; verified keyboard/focus behaviours already in place (focus-visible ring, canvas focus auto-pan, arrow-key pan, `?` help modal).
+- **Auth completeness:** one-time recovery code shown after registration (hashed + stored), "Forgot password? Use recovery code" reset flow, Change password in Settings, Switch account (`/login?switch=1`), secure-context warning, show/hide password; delete account remains password-confirmed.
+- **Rate limit persistence + logging:** `guardApi` is async and uses Upstash Redis REST (`UPSTASH_REDIS_REST_URL/TOKEN`) when configured, falling back to in-memory; structured JSON `logEvent` for rejections and batch start/done.
+- **Performance (1280×800 prod):** `/login` LCP 664ms · CLS 0 · 2 fonts; `/app` canvas LCP 68ms · CLS 0.0003 (sections toggle re-render 2.6s LCP sample is post-load interaction, not initial paint).
+- **Live batch #2 with customTone:** 4.22s, 4/4 done, 0 retries/hedge, model `deepseek-v4p1-flash-1214-ultrafast`, 0 ungrounded quotes, custom tone respected (58/53-word drafts).
+- **P2 cleanup:** `src/lib/demo-workspace.ts` renamed to `src/lib/workspace.ts` (imports + tests updated; storage key kept for migration); removed unused `profileName` prop from WeeklyPlanBoard; Reset data now has an **Undo reset** toast (8s) and clears offers + suppression too; Compare batches supports selecting any two batches when >2 saved; `.env.example`, README (deploy/HTTPS/PWA/cross-browser), AGENTS, TASKS (T13–T16), and `docs/nexus-qa-and-demo.md` refreshed; final screenshots saved to `docs/screenshots/`.
+- Gate: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19.

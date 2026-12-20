@@ -9,6 +9,8 @@ import type {
  * Local-only workspace store. Everything lives in this browser's localStorage:
  * saved weekly batches (strictly real runs, capped at MAX_SAVED_BATCHES),
  * workspace defaults (offer + target buyer), and legacy migration support.
+ * (Storage keys keep the historical "salvo_demo_workspace_v1" name so existing
+ * local data migrates automatically.)
  */
 
 export interface WorkspaceDefaults {

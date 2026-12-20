@@ -55,7 +55,7 @@ import {
   saveBatchToHistory,
   updateSavedBatch,
   type SavedWeeklyBatch,
-} from "@/lib/demo-workspace";
+} from "@/lib/workspace";
 import { parseDomainListWithMeta } from "@/lib/domains";
 import {
   computeDeterministicHookQuality,

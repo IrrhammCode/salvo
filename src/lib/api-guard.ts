@@ -51,21 +51,80 @@ export function checkRateLimit(
   return { ok: true, retryAfterSec: 0, remaining: limit - hits.length };
 }
 
+/** Structured one-line JSON log for server-side observability. */
+export function logEvent(event: string, data: Record<string, unknown> = {}): void {
+  try {
+    console.log(JSON.stringify({ ts: new Date().toISOString(), event, ...data }));
+  } catch {
+    // Ignore logging failures
+  }
+}
+
+/**
+ * Optional persistent rate limiting via Upstash Redis REST API. Enabled when
+ * UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN are set (useful for
+ * multi-instance/serverless deploys); falls back to in-memory otherwise.
+ */
+async function upstashFixedWindow(
+  key: string,
+  windowMs: number,
+): Promise<{ count: number; ttlMs: number } | null> {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) return null;
+  try {
+    const res = await fetch(`${url.replace(/\/$/, "")}/pipeline`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify([
+        ["INCR", key],
+        ["PEXPIRE", key, windowMs, "NX"],
+        ["PTTL", key],
+      ]),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as Array<{ result?: number }>;
+    const count = Number(data?.[0]?.result ?? 0);
+    const ttlMs = Number(data?.[2]?.result ?? windowMs);
+    return { count, ttlMs: ttlMs > 0 ? ttlMs : windowMs };
+  } catch {
+    return null;
+  }
+}
+
 /** Returns a 413/429 Response when the request should be rejected, else null. */
-export function guardApi(req: NextRequest, opts: GuardOptions): Response | null {
+export async function guardApi(req: NextRequest, opts: GuardOptions): Promise<Response | null> {
+  const ip = getClientIp(req);
   if (opts.maxBytes) {
     const lengthHeader = req.headers.get("content-length");
     const length = lengthHeader ? Number(lengthHeader) : 0;
     if (Number.isFinite(length) && length > opts.maxBytes) {
+      logEvent("api_rejected", { reason: "body_too_large", route: opts.name, ip, length });
       return Response.json(
         { error: `Request body too large (max ${Math.round(opts.maxBytes / 1024)} KB).` },
         { status: 413 },
       );
     }
   }
-  const ip = getClientIp(req);
+  const windowId = Math.floor(Date.now() / opts.windowMs);
+  const remote = await upstashFixedWindow(
+    `salvo:rl:${opts.name}:${ip}:${windowId}`,
+    opts.windowMs,
+  );
+  if (remote) {
+    if (remote.count > opts.limit) {
+      const retryAfterSec = Math.max(1, Math.ceil(remote.ttlMs / 1000));
+      logEvent("api_rejected", { reason: "rate_limited", route: opts.name, ip });
+      return Response.json(
+        { error: "Too many requests — slow down and try again shortly." },
+        { status: 429, headers: { "Retry-After": String(retryAfterSec) } },
+      );
+    }
+    return null;
+  }
   const result = checkRateLimit(`${opts.name}:${ip}`, opts.limit, opts.windowMs);
   if (!result.ok) {
+    logEvent("api_rejected", { reason: "rate_limited", route: opts.name, ip });
     return Response.json(
       { error: "Too many requests — slow down and try again shortly." },
       { status: 429, headers: { "Retry-After": String(result.retryAfterSec) } },

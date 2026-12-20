@@ -20,7 +20,7 @@ interface VerdictRequestBody {
 }
 
 export async function POST(req: NextRequest) {
-  const guarded = guardApi(req, { name: "verdict", limit: 20, windowMs: 60000, maxBytes: 300000 });
+  const guarded = await guardApi(req, { name: "verdict", limit: 20, windowMs: 60000, maxBytes: 300000 });
   if (guarded) return guarded;
   let body: VerdictRequestBody;
   try {

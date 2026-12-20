@@ -86,12 +86,13 @@ pnpm install
 cat > .env.local <<'EOF'
 FIREWORKS_API_KEY=fw_your_key_here
 FIREWORKS_MODEL=nexus
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
 EOF
 
 pnpm dev          # http://localhost:3000
 ```
 
-Click either founder preset to run a live 10-account batch, or paste your own domains + offer.
+Open `/login`, create a local account (name + email + password; save the recovery code), then fill the setup form (offer, buyer, 10 domains, angle) and run a live batch. Accounts are local to this browser and require a secure context (`http://localhost` or HTTPS) for Web Crypto hashing.
 
 **Smoke checks**
 
@@ -110,10 +111,19 @@ npx vercel link
 npx vercel env add FIREWORKS_API_KEY production
 npx vercel env add FIREWORKS_MODEL production        # value: nexus
 npx vercel env add UV_THREADPOOL_SIZE production     # value: 16
+npx vercel env add NEXT_PUBLIC_SITE_URL production   # value: https://<your-domain>
+# optional: UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN for persistent rate limits
 npx vercel --prod
 ```
 
 All API routes run on the Node.js runtime with `force-dynamic`, streaming SSE (`X-Accel-Buffering: no`), and `maxDuration` set for serverless.
+
+**Production notes**
+- **HTTPS is required** for local-account auth (Web Crypto `crypto.subtle`), the PWA service worker, and install prompts.
+- Accounts are **local to each browser** (PBKDF2-hashed, per-account workspace snapshots). For cross-device accounts you would add a server database.
+- **Rate limits** default to an in-memory per-instance limiter; set Upstash env vars for multi-instance deploys. Server logs are structured JSON (`logEvent`).
+- **PWA:** `public/manifest.webmanifest` + `public/sw.js` (network-first shell cache) + icons 192/512/maskable/apple-touch.
+- **Cross-browser QA:** automated suite runs Chromium; before release do a manual pass in Safari/iOS (pinch-zoom canvas, clipboard, Web Crypto) and Firefox (pointer events, service worker).
 
 ---
 
@@ -121,7 +131,7 @@ All API routes run on the Node.js runtime with `force-dynamic`, streaming SSE (`
 
 ```bash
 pnpm typecheck && pnpm build
-pnpm test          # unit/regression tests (demo-workspace, angle-memory, domains + CSV)
+pnpm test          # unit/regression tests (workspace, auth, api-guard, engine, features, angle-memory, domains + CSV)
 pnpm test:e2e      # repeatable headless-Chromium E2E (spawns isolated next start on :3099, self-cleans)
 grep -rnE "purple|indigo|violet|backdrop-blur|trusted by|reply rate|🤖|🔥|⚡|🚀|✅|❌" src/ || echo "Taste gate PASS"
 ```

@@ -612,8 +612,17 @@ async function main() {
       await setInput("#auth-email", "founder@test.dev");
       await setInput("#auth-password", "password123");
       await setInput("#auth-confirm", "password123");
-      await clickText("button", "Create account & open workspace");
-      await sleep(1200);
+      await clickText("button", "Create account & continue");
+      await sleep(900);
+      const recoveryPanel = await evalJs(`(() => {
+        const text = document.body.innerText;
+        const match = text.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/);
+        return { shown: text.includes("Save your recovery code"), code: match ? match[0] : null };
+      })()`);
+      assert(recoveryPanel.shown && recoveryPanel.code, "recovery code panel missing after registration");
+      const recoveryCode = recoveryPanel.code;
+      await clickText("button", "I've saved it — open workspace");
+      await sleep(1100);
       const afterRegister = await evalJs(`({
         path: location.pathname,
         header: document.querySelector("header")?.innerText ?? "",
@@ -659,7 +668,7 @@ async function main() {
       await setInput("#auth-email", "founder@test.dev");
       await setInput("#auth-password", "password123");
       await setInput("#auth-confirm", "password123");
-      await clickText("button", "Create account & open workspace");
+      await clickText("button", "Create account & continue");
       await sleep(800);
       const dup = await evalJs(`document.body.innerText.includes("already exists")`);
       assert(dup, "duplicate email should be rejected");
@@ -667,7 +676,7 @@ async function main() {
       // Mismatched passwords
       await setInput("#auth-email", "new@test.dev");
       await setInput("#auth-confirm", "different123");
-      await clickText("button", "Create account & open workspace");
+      await clickText("button", "Create account & continue");
       await sleep(500);
       assert(await evalJs(`document.body.innerText.includes("Passwords do not match.")`), "password mismatch should be rejected");
 
@@ -676,21 +685,52 @@ async function main() {
       await sleep(200);
       assert(await evalJs(`document.querySelector("#auth-password")?.type === "text"`), "show-password toggle did not reveal password");
 
-      // Login again, then delete the account with password confirmation
+      // Login, then test password reset with the recovery code
       await clickText("button", "Sign in", true);
       await sleep(250);
       await setInput("#auth-email", "founder@test.dev");
       await setInput("#auth-password", "password123");
       await clickText("button", "Sign in to workspace");
       await sleep(1100);
+      assertEq(await evalJs(`location.pathname`), "/app", "login should land on /app");
+      await evalJs(`document.querySelector('button[aria-label="Sign out"]')?.click()`);
+      await sleep(900);
+
+      await clickText("button", "Sign in", true);
+      await sleep(250);
+      await clickText("button", "Forgot password? Use recovery code");
+      await sleep(250);
+      await setInput("#auth-email", "founder@test.dev");
+      await setInput("#auth-recovery", recoveryCode);
+      await setInput("#auth-password", "newpassword123");
+      await setInput("#auth-confirm", "newpassword123");
+      await clickText("button", "Update password");
+      await sleep(900);
+      assert(await evalJs(`document.body.innerText.includes("Password updated")`), "recovery reset should confirm password update");
+
+      await setInput("#auth-email", "founder@test.dev");
+      await setInput("#auth-password", "newpassword123");
+      await clickText("button", "Sign in to workspace");
+      await sleep(1100);
+      assertEq(await evalJs(`location.pathname`), "/app", "login with new password should work");
+
+      // Change password in Settings
       await openTab("profile");
+      await setInput("#pw-current", "newpassword123");
+      await setInput("#pw-new", "finalpassword123");
+      await setInput("#pw-confirm", "finalpassword123");
+      await clickText("button", "Update password");
+      await sleep(700);
+      assert(await evalJs(`document.body.innerText.includes("Password updated.")`), "change password confirmation missing");
+
+      // Delete account with password confirmation
       await clickText("button", "Delete account");
       await sleep(300);
       await setInput('input[aria-label="Confirm password to delete account"]', "wrongpass");
       await clickText("button", "Delete permanently");
       await sleep(700);
       assert(await evalJs(`document.body.innerText.includes("Incorrect password.")`), "delete account should require correct password");
-      await setInput('input[aria-label="Confirm password to delete account"]', "password123");
+      await setInput('input[aria-label="Confirm password to delete account"]', "finalpassword123");
       await clickText("button", "Delete permanently");
       await sleep(1100);
       const deleted = await evalJs(`({

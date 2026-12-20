@@ -3,7 +3,7 @@ import {
   DEMO_WORKSPACE_STORAGE_KEY,
   loadWorkspace,
   type SavedWeeklyBatch,
-} from "./demo-workspace.ts";
+} from "./workspace.ts";
 import { assignWeeklySlots } from "./csv.ts";
 import { stripSignalMarkers } from "./evidence-markup.ts";
 import { loadOffers } from "./offer-library.ts";
