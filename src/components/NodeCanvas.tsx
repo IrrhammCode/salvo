@@ -33,7 +33,6 @@ import { ANGLE_OPTIONS } from "@/lib/types";
 import type { AngleId } from "@/lib/types";
 import type { WorkspaceApi } from "@/components/SalvoWorkspace";
 import type { AngleMemoryStore } from "@/lib/angle-memory";
-import { FOUNDER_PRESETS } from "@/lib/presets";
 import type {
   BatchRowResult,
   FounderOutcomeStatus,
@@ -50,7 +49,7 @@ interface NodeCanvasProps {
   progress: WorkspaceProgress;
   nexusStatus: string;
   onSetOutcome: (row: BatchRowResult, status: FounderOutcomeStatus) => void;
-  onQuickLaunch: (presetId: string) => void;
+  onOpenSetup: () => void;
   onOpenSections: (sectionId?: string) => void;
   apiRef: React.MutableRefObject<WorkspaceApi | null>;
   savedBatches: SavedWeeklyBatch[];
@@ -526,7 +525,7 @@ export function NodeCanvas({
   progress,
   nexusStatus,
   onSetOutcome,
-  onQuickLaunch,
+  onOpenSetup,
   onOpenSections,
   apiRef,
   savedBatches,
@@ -900,10 +899,7 @@ export function NodeCanvas({
             </button>
             <button
               type="button"
-              onClick={() => {
-                apiRef.current?.openInputs();
-                onOpenSections("flow");
-              }}
+              onClick={onOpenSetup}
               className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
             >
               <Pencil className="h-3 w-3" />
@@ -1170,33 +1166,27 @@ export function NodeCanvas({
                         Start a batch
                       </span>
                       <p className="mt-1.5 text-sm font-bold text-ink">
-                        Pick a founder preset — 10 accounts, ~5s.
+                        Fill four fields — offer, buyer, 10 domains, angle — and run.
                       </p>
-                    </div>
-                    <div className="mt-3 flex flex-col gap-2">
-                      {FOUNDER_PRESETS.map((preset) => (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => onQuickLaunch(preset.id)}
-                          className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border bg-canvas px-2.5 py-2 text-left text-[11px] font-bold text-ink transition hover:border-ink hover:bg-surface"
-                        >
-                          <span className="flex items-center gap-1.5">
-                            <Play className="h-2.5 w-2.5 fill-current text-accent" />
-                            {preset.name}
-                          </span>
-                          <span className="font-mono text-[10px] font-normal text-ink-subtle">
-                            10 domains
-                          </span>
-                        </button>
-                      ))}
+                      <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
+                        Your workspace is empty and local: no presets, no sample
+                        accounts, only the accounts you add.
+                      </p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => onOpenSections("flow")}
-                      className="mt-3 cursor-pointer text-left font-mono text-[10px] text-ink-subtle underline-offset-2 hover:text-ink hover:underline"
+                      onClick={onOpenSetup}
+                      className="mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2.5 text-xs font-bold text-white transition hover:bg-accent-hover"
                     >
-                      or paste your own 10 domains →
+                      <Play className="h-3 w-3 fill-current" />
+                      Fill the setup form
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenSections("flow")}
+                      className="mt-2 cursor-pointer text-left font-mono text-[10px] text-ink-subtle underline-offset-2 hover:text-ink hover:underline"
+                    >
+                      or open the full sections form →
                     </button>
                   </div>
                 ) : node.kind === "reangle" ? (
@@ -1417,7 +1407,8 @@ export function NodeCanvas({
               running ? "animate-pulse-dot bg-accent" : "bg-ink"
             }`}
           />
-          {profileName} · {profileRole.split(" ").slice(0, 2).join(" ")} · Nexus {nexusStatus}
+          {profileName}
+          {profileRole ? ` · ${profileRole}` : ""} · Nexus {nexusStatus}
         </div>
       </div>
 
@@ -1438,7 +1429,7 @@ export function NodeCanvas({
               Reset all local data?
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
-              Removes every saved weekly batch, resets demo profile defaults, and clears
+              Removes every saved weekly batch, resets workspace defaults, and clears
               local Contacted / Replied marks. Nothing leaves this browser.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2">

@@ -18,7 +18,7 @@ Salvo leads with judgment instead of volume:
 - **Evidence chains** — every cold email wraps a pulled site quote in `[[sig:N]]…[[/sig]]`; click the highlighted phrase to light up the exact source card.
 - **Send-Readiness Audit** — deterministic craft checks (word count, generic openers, hype, link bloat, lazy follow-ups) instead of invented reply-rate percentages.
 
-No real auth, no database, no sending email. Salvo ends at drafts, a Tuesday/Thursday weekly plan, and CSV/clipboard export. Demo profiles, saved weekly batches, and outcome memory (`Contacted` / `Replied`) live only in `localStorage` and are clearable in one click from Demo Profile.
+No real auth, no database, no sending email. Salvo ends at drafts, a Tuesday/Thursday weekly plan, and CSV/clipboard export. Saved weekly batches, workspace defaults, and outcome memory (`Contacted` / `Replied`) live only in `localStorage` and are clearable in one click via **Reset data**.
 
 ---
 
@@ -27,8 +27,8 @@ No real auth, no database, no sending email. Salvo ends at drafts, a Tuesday/Thu
 | Route | What it is |
 |---|---|
 | **`/`** | Bold editorial landing page — hero with two CTAs, honest architecture proof strip, Before/After band, "Who it's for" scope band, 1-click Judge Demo Access, FAQ accordion, closing CTA band, and a vermilion scroll-progress line. Zero mock/static sample data — every number shown comes from the live workspace. |
-| **`/login`** | 1-click demo account chooser — **Irham · Services Founder** and **Alex · SaaS Founder**, with what each pre-loads, `Active now` badge, and sanitized `?next=/app...` support. Zero passwords. |
-| **`/app`** | **Full node canvas** by default (pan/zoom/drag nodes, curved animated edges, minimap; stages → verdict → account nodes with score rings + `Not contacted → Contacted → Replied` status chain → week lanes; canvas toolbar with HUD/run controls/Copy Qualified/Export CSV/filters, Re-angle node, saved Batches node, account drawer with re-angle + blocked-row recovery) with a `Canvas / Sections` toggle to the detailed single-page view (pipeline, verdict, filters, weekly board, batches, settings). |
+| **`/login`** | One-click workspace entry — single "Open workspace" action, sanitized `?next=/app...` support, zero passwords, no demo profiles. |
+| **`/app`** | **Single local workspace** — **Full node canvas** by default (pan/zoom/drag nodes, curved animated edges, minimap; stages → verdict → account nodes with score rings + `Not contacted → Contacted → Replied` status chain → week lanes; account drawer) + `Canvas / Sections` toggle. Empty workspace opens a **setup form** (offer, buyer, 10 domains, angle) — no demo profiles, no presets; canvas toolbar has HUD, Re-run/Stop, New week, Edit inputs, Copy Qualified, Export CSV, filters, Reset data. |
 
 ---
 

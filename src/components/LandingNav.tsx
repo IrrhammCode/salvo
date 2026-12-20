@@ -41,11 +41,11 @@ export function LandingNav() {
         How it works
       </a>
       <a
-        href="#demo"
-        aria-current={active === "demo" ? "location" : undefined}
-        className={linkClass("demo", "hidden md:inline-flex")}
+        href="#faq"
+        aria-current={active === "faq" ? "location" : undefined}
+        className={linkClass("faq", "hidden md:inline-flex")}
       >
-        Demo accounts
+        FAQ
       </a>
       <Link
         href="/login"
@@ -57,7 +57,7 @@ export function LandingNav() {
         href="/app"
         className="group inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-accent-hover sm:text-[13px]"
       >
-        Open Demo App
+        Open Workspace
         <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
       </Link>
     </nav>

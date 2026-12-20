@@ -94,6 +94,12 @@ export interface LoadedBatchRequest {
 }
 
 export interface WorkspaceApi {
+  startBatch: (inputs: {
+    offer: string;
+    targetPersona: string;
+    domainsInput: string;
+    angle?: AngleId;
+  }) => void;
   runBatch: () => void;
   stop: () => void;
   newWeek: () => void;
@@ -1738,6 +1744,20 @@ export function SalvoWorkspace({
   useEffect(() => {
     if (!apiRef) return;
     apiRef.current = {
+      startBatch: (inputs) => {
+        const nextAngle = inputs.angle ?? "default";
+        setOffer(inputs.offer);
+        setTargetPersona(inputs.targetPersona);
+        setDomainsInput(inputs.domainsInput);
+        setBatchAngle(nextAngle);
+        void runBatch({
+          domainsText: inputs.domainsInput,
+          offerText: inputs.offer,
+          personaText: inputs.targetPersona,
+          angleOverride: nextAngle,
+          presetId: null,
+        });
+      },
       runBatch: () => void runBatch(),
       stop: handleStop,
       newWeek: handleNewWeek,
@@ -1844,83 +1864,6 @@ export function SalvoWorkspace({
       )}
 
       <main className="mx-auto flex w-full max-w-[1340px] flex-1 flex-col gap-5 px-4 py-5 sm:px-6">
-        {/* Cold-Visit Above-The-Fold Founder Framing + 1-Click Presets */}
-        {rows.length === 0 && (
-          <section className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_2px_rgba(17,17,16,0.03)] sm:p-5">
-            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-              <div className="max-w-2xl">
-                <h1 className="font-display text-[28px] font-extrabold leading-[1] tracking-[-0.03em] text-ink sm:text-[36px]">
-                  You don&apos;t need 500 leads. You need the{" "}
-                  <span className="text-accent">right 10</span> this week.
-                </h1>
-                <p className="mt-1 text-xs leading-relaxed text-ink-muted sm:text-sm">
-                  Paste 10 accounts and your offer. Salvo crawls live sites in parallel, tells you which 3 deserve your Tuesday and which to skip, and drafts grounded emails with Day-3/Day-7 follow-ups in ~5 seconds — no Clay budget, no SDR.
-                </p>
-              </div>
-              <span className="shrink-0 font-mono text-[11px] text-ink-subtle">
-                Click a founder preset to run live
-              </span>
-            </div>
-
-            {memorySummary.hasData && memorySummary.bannerText && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent-border bg-accent-soft/50 px-3.5 py-2 text-xs text-ink">
-                <div className="flex items-center gap-2">
-                  <History className="h-3.5 w-3.5 shrink-0 text-accent" />
-                  <span>{memorySummary.bannerText}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleClearMemory}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 font-mono text-[10px] text-ink-muted hover:text-ink"
-                >
-                  <Trash2 className="h-2.5 w-2.5" />
-                  Clear
-                </button>
-              </div>
-            )}
-
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
-              {FOUNDER_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => applyPreset(preset, true)}
-                  className="card-lift group flex cursor-pointer flex-col items-start rounded-xl border border-border bg-canvas p-3.5 text-left hover:border-ink"
-                >
-                  <div className="flex w-full items-start justify-between gap-2">
-                    <span className="min-w-0 font-mono text-[11px] font-medium uppercase leading-snug tracking-wider text-accent">
-                      {preset.tag}
-                    </span>
-                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-mono text-[11px] text-ink-muted group-hover:text-ink">
-                      Run 10 live
-                      <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                    </span>
-                  </div>
-                  <div className="mt-1 text-sm font-bold text-ink">
-                    {preset.name}
-                  </div>
-                  <p className="mt-0.5 text-xs text-ink-muted">
-                    {preset.situation}
-                  </p>
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {preset.domains.slice(0, 5).map((d) => (
-                      <span
-                        key={d}
-                        className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted"
-                      >
-                        {d}
-                      </span>
-                    ))}
-                    <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-subtle">
-                      +{preset.domains.length - 5} more
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-
         {/* Command Bar — full form on cold visit / while editing; auto-collapses to a summary bar once results are active */}
         {showCollapsedBar ? (
           <section
@@ -1944,29 +1887,6 @@ export function SalvoWorkspace({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                {FOUNDER_PRESETS.map((preset) => {
-                  const isSelected = activePresetId === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      disabled={telemetry.running}
-                      onClick={() => applyPreset(preset, true)}
-                      title={`Run ${preset.name} preset`}
-                      className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                        isSelected
-                          ? "border-accent-border bg-accent-soft text-accent"
-                          : "border-border bg-canvas text-ink-muted hover:border-ink hover:text-ink"
-                      }`}
-                    >
-                      <Play className="h-2.5 w-2.5 fill-current" />
-                      {preset.name}
-                    </button>
-                  );
-                })}
-
-                <span className="mx-0.5 hidden h-4 w-px bg-border sm:inline-block" />
-
                 <button
                   type="button"
                   onClick={() => setInputsOpen(true)}
@@ -2012,47 +1932,19 @@ export function SalvoWorkspace({
           </section>
         ) : (
         <section className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_2px_rgba(17,17,16,0.03)] sm:p-5">
-          {/* Compact Preset Strip (shown once a batch has started so user can swap presets in 1 click) */}
           {rows.length > 0 && (
-            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
-                  Switch preset
-                </span>
-                {FOUNDER_PRESETS.map((preset) => {
-                  const isSelected = activePresetId === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      disabled={telemetry.running}
-                      onClick={() => applyPreset(preset, true)}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition disabled:opacity-50 ${
-                        isSelected
-                          ? "border-accent-border bg-accent-soft text-accent"
-                          : "border-border bg-canvas text-ink hover:border-border-strong"
-                      }`}
-                    >
-                      <Play className="h-3 w-3 fill-current" />
-                      {preset.name}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <span className="hidden font-mono text-[11px] text-ink-subtle sm:inline">
-                  Cmd + Enter to run
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setInputsOpen(false)}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[11px] text-ink-muted transition hover:border-ink hover:text-ink"
-                >
-                  <X className="h-3 w-3" />
-                  Hide inputs
-                </button>
-              </div>
+            <div className="mb-3.5 flex flex-wrap items-center justify-end gap-2 border-b border-border pb-3">
+              <span className="hidden font-mono text-[11px] text-ink-subtle sm:inline">
+                Cmd + Enter to run
+              </span>
+              <button
+                type="button"
+                onClick={() => setInputsOpen(false)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[11px] text-ink-muted transition hover:border-ink hover:text-ink"
+              >
+                <X className="h-3 w-3" />
+                Hide inputs
+              </button>
             </div>
           )}
 

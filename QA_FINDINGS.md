@@ -213,3 +213,20 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 - **One-time storage cleanup** (`salvo_storage_reset_v2` flag in AppShell hydration): on first load after this update, previously saved batches (`salvo_demo_workspace_v1`) and outcome marks (`salvo_angle_memory_v1`) are removed so the canvas starts from the Start node. Presets and demo profiles remain.
 - **Canvas `Reset data` button** in the toolbar (always visible, red-tinted): two-step confirm dialog (`Reset all local data?` → Cancel / Yes, clear everything) clears workspace + memory and returns the canvas to the Start node. Settings' Clear All Local Data remains.
 - E2E: new reset-flow test (18/18) covering cancel, confirm, storage wipe and Start node; existing fixtures set the cleanup flag so seeded tests stay deterministic.
+
+
+---
+
+## Pass #10 — Single Personal Workspace (demo profiles & presets removed)
+
+### Changes shipped
+
+- **Removed demo profiles everywhere:** deleted `DemoProfileLauncher`, removed Irham/Alex cards from landing & `/login`, removed profile badge/initials/"Switch demo" from `/app`, removed profile-switch section from Settings, removed per-profile filtering of saved batches. `/login` is now a one-click "Open workspace" page; landing has a single "Fill setup form / Open workspace" band.
+- **Removed preset UI:** no founder preset cards/buttons in the workspace; the cold canvas shows a Start node that opens the setup form. `?preset=` handling removed; landing CTAs now use `/app?setup=1`.
+- **New `WorkspaceSetupDrawer`:** one place to fill all four fields — What you sell, Who you sell to, 10 domains (live count + invalid/overflow hints), Starting angle — with validation and a single "Research These N Live (~5s)" button. Opens automatically on a clean first visit, from the Start node, from canvas `Edit inputs`, and from landing `?setup=1`.
+- **New `WorkspaceApi.startBatch`** runs the live batch directly from the setup form (sets engine inputs + runs with overrides in one call).
+- **Single workspace defaults:** Settings keeps "Workspace defaults · offer & target buyer" (saved locally and pre-filled into the setup form), Nexus status & speed test, and Clear All Local Data.
+
+### Verification
+
+- `pnpm typecheck && pnpm build` clean; taste gate PASS; `pnpm test` 21/21; `pnpm test:e2e` 18/18 (cold auto setup form + validation/count, login entry + `?next=`, workspace defaults prefill, clear data, canvas features, reset flow, 0 overflow, 0 console errors).

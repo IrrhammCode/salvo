@@ -195,26 +195,18 @@ export function WeeklyPlanBoard({
             No weekly batch loaded yet
           </h2>
           <p className="mt-1 max-w-md text-xs leading-relaxed text-ink-muted">
-            Run a preset live as {profileName} and Salvo will organize the 10 accounts
-            into Today (Tuesday), Thursday Wave, and Skip Entirely — with no invented
-            history.
+            Fill the setup form with your offer and 10 domains, run the batch, and
+            Salvo will organize those accounts into Today (Tuesday), Thursday Wave,
+            and Skip Entirely — with no invented history.
           </p>
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
             <button
               type="button"
-              onClick={() => onRunPreset("founder-services")}
+              onClick={() => onRunPreset("")}
               className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-bold text-white transition hover:bg-accent-hover"
             >
               <Play className="h-3 w-3 fill-current" />
-              Run Services preset (~5s)
-            </button>
-            <button
-              type="button"
-              onClick={() => onRunPreset("founder-saas")}
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3.5 py-2 text-xs font-bold text-ink transition hover:border-ink"
-            >
-              <Play className="h-3 w-3 fill-current" />
-              Run SaaS preset (~5s)
+              Fill setup form (~5s)
             </button>
           </div>
         </div>

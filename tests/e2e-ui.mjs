@@ -503,17 +503,16 @@ async function main() {
         assert(info.ok, `overflow on / at ${vp.name}: ${info.sw} > ${info.cw}`);
         const links = await evalJs(`({
           how: !!document.querySelector('a[href="#how"]'),
-          demo: !!document.querySelector('a[href="#demo"]'),
+          faq: !!document.querySelector('a[href="#faq"]'),
           signIn: !!document.querySelector('a[href="/login"]'),
           openApp: !!document.querySelector('a[href="/app"]'),
-          liveRun: (Array.from(document.querySelectorAll("a")).find(a => a.innerText.includes("Run 10 Accounts Live")) || {}).getAttribute?.("href") ?? null,
+          setup: !!document.querySelector('a[href="/app?setup=1"]'),
           hasHero: document.body.innerText.includes("You don't need 500 leads"),
-          hasDemoCards: document.body.innerText.includes("Irham") && document.body.innerText.includes("Alex"),
+          noDemoProfiles: !document.body.innerText.includes("Irham") && !document.body.innerText.includes("Alex"),
         })`);
-        assert(links.how && links.demo && links.signIn && links.openApp, "landing nav links missing");
-        assertEq(links.liveRun, "/app?preset=founder-services&autorun=1", "live-run CTA href");
+        assert(links.how && links.faq && links.signIn && links.openApp && links.setup, "landing nav links missing");
         assert(links.hasHero, "hero headline missing");
-        assert(links.hasDemoCards, "demo access cards missing");
+        assert(links.noDemoProfiles, "demo profiles must not appear on landing");
       }
     });
 
@@ -566,7 +565,7 @@ async function main() {
     });
 
     // ===== 2. Login route =====
-    await test("login: 1-click profiles, preloads, active badge, overflow at 3 viewports", async () => {
+    await test("login: single workspace entry, no demo profiles, overflow at 3 viewports", async () => {
       await clearStorage();
       for (const vp of VIEWPORTS) {
         await setViewport(vp);
@@ -574,77 +573,83 @@ async function main() {
         const info = await overflowInfo();
         assert(info.ok, `overflow on /login at ${vp.name}: ${info.sw} > ${info.cw}`);
         const text = await evalJs(`document.body.innerText`);
-        assert(text.includes("Sign in to Salvo"), "login heading missing");
-        assert(text.includes("Irham") && text.includes("Alex"), "demo profiles missing");
-        assert(text.includes("Pre-loads on entry") || text.includes("PRE-LOADS ON ENTRY"), "preloads section missing");
+        assert(text.includes("Open your workspace"), "login heading missing");
         assert(text.includes("locally in your browser"), "honest local-storage footnote missing");
+        assert(!text.includes("Irham") && !text.includes("Alex"), "demo profiles must be gone from /login");
       }
     });
 
-    await test("login: 1-click Alex routes to /app with Alex badge & greeting; ?next= honored; unsafe next rejected", async () => {
+    await test("login: Open workspace routes to /app; ?next= honored; unsafe next rejected", async () => {
       await setViewport(VIEWPORTS[1]);
       await clearStorage();
       await seedWorkspace();
       await goto("/login");
-      const hasActive = await evalJs(`document.body.innerText.includes("Active now")`);
-      assert(hasActive, "active profile badge missing on /login");
-      await clickFirst('button[aria-label^="Continue as Alex"]');
+      await clickText("a", "Open workspace");
       await sleep(1100);
       await showSections();
-      const afterAlex = await evalJs(`({
+      const afterOpen = await evalJs(`({
         path: location.pathname + location.search,
-        badge: document.querySelector("header").innerText.includes("Alex · Demo"),
-        greeting: document.body.innerText.includes("Welcome back, Alex"),
-        saasOffer: document.body.innerText.includes("SaaS offer"),
+        greeting: document.body.innerText.includes("Your weekly 10 accounts"),
         stored: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.length,
       })`);
-      assertEq(afterAlex.path, "/app", "redirect path after login");
-      assert(afterAlex.badge, "Alex badge missing after switching");
-      assert(afterAlex.greeting, "Alex greeting missing after switching");
-      assert(afterAlex.saasOffer, "Alex's saved batch missing");
-      assertEq(afterAlex.stored, 2, "saved batch history must be preserved across switch");
+      assertEq(afterOpen.path, "/app", "redirect path after login");
+      assert(afterOpen.greeting, "workspace greeting missing after login");
+      assertEq(afterOpen.stored, 2, "saved batch history must be preserved");
 
-      await goto("/login?next=" + encodeURIComponent("/app?preset=founder-saas&autorun=0"));
-      await clickFirst('button[aria-label^="Continue as Irham"]');
+      await goto("/login?next=" + encodeURIComponent("/app?setup=1"));
+      await clickText("a", "Open workspace");
       await sleep(1400);
-      await showSections();
       const afterNext = await evalJs(`({
         path: location.pathname + location.search,
-        badgeAlex: document.querySelector ? document.querySelector("header").innerText.includes("Alex · Demo") : false,
-        workspace: !!document.querySelector("#flow") && !!document.querySelector("#results"),
+        dialog: !!document.querySelector('[role="dialog"]'),
       })`);
-      assertEq(afterNext.path, "/app", "?next= query stripped after AppShell handles preset");
-      assert(afterNext.badgeAlex, "preset=founder-saas switches to Alex profile");
-      assert(afterNext.workspace, "?next=/app?preset=... opens the single-page workspace");
+      assertEq(afterNext.path, "/app", "?next= query stripped after setup handled");
+      assert(afterNext.dialog, "?next=/app?setup=1 opens the setup form");
 
       await goto("/login?next=" + encodeURIComponent("https://evil.example/phish"));
-      await clickFirst('button[aria-label^="Continue as Irham"]');
+      await clickText("a", "Open workspace");
       await sleep(1100);
       assertEq(await evalJs(`location.pathname + location.search`), "/app", "unsafe ?next must fall back to /app");
     });
 
     // ===== 3. Cold-visit empty states =====
-    await test("/app cold visit: empty Dashboard quick-start, empty Weekly Plan, Researcher cold state, no overflow", async () => {
+    await test("/app cold visit: auto setup form, empty canvas Start node, quick-start, empty Weekly Plan, no overflow", async () => {
       await setViewport(VIEWPORTS[1]);
       await clearStorage();
       await goto("/app");
       const canvasIdle = await evalJs(`({
         canvas: !!document.querySelector('[aria-label="Full node canvas"]'),
         startNode: !!document.querySelector('[data-canvas-node="start"]'),
+        setupDialog: !!document.querySelector('[aria-label="Batch setup form"]'),
+        setupOffer: !!document.querySelector("#setup-offer"),
+        setupDomains: !!document.querySelector("#setup-domains"),
       })`);
       assert(canvasIdle.canvas && canvasIdle.startNode, "cold visit should show the node canvas start node");
+      assert(canvasIdle.setupDialog && canvasIdle.setupOffer && canvasIdle.setupDomains, "cold visit should auto-open the setup form");
+      await setInput("#setup-offer", "I rebuild local HVAC websites with instant booking and missed-call text-back.");
+      await setInput("#setup-persona", "Owner / General Manager");
+      await setInput("#setup-domains", "one.example.com\ntwo.example.com");
+      await sleep(300);
+      const setupReady = await evalJs(`({
+        btn: Array.from(document.querySelectorAll('[aria-label="Batch setup form"] button')).some((b) => b.innerText.includes("Research These 2 Live")),
+        count: document.body.innerText.includes("2 / 10"),
+      })`);
+      assert(setupReady.btn && setupReady.count, "setup form validation/count not working");
+      await evalJs(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await sleep(250);
       await showSections();
       const dash = await evalJs(`({
         guide: document.body.innerText.includes("Your first 10 accounts in about 5 seconds"),
         pipeline: document.body.innerText.includes("SIGNAL FLOW") && /no batch yet/i.test(document.body.innerText),
-        presets: document.body.innerText.includes("Founder selling services") && document.body.innerText.includes("Founder selling SaaS"),
         inputs: !!document.querySelector("#offer-input") && !!document.querySelector("#domains-input"),
+        noPresets: !document.body.innerText.includes("Founder selling services") && !document.body.innerText.includes("Founder selling SaaS"),
         noKpi: !document.body.innerText.includes("BATCHES RUN"),
-        welcome: document.body.innerText.includes("Welcome back, Irham"),
+        welcome: document.body.innerText.includes("Your weekly 10 accounts"),
         jump: ["#flow", "#this-week", "#settings"].every((h) => !!document.querySelector('a[href="' + h + '"]')),
       })`);
       assert(dash.welcome, "cold visit greeting missing");
-      assert(dash.guide && dash.pipeline && dash.presets && dash.inputs, "empty-state single-page workspace incomplete");
+      assert(dash.guide && dash.pipeline && dash.inputs, "empty-state single-page workspace incomplete");
+      assert(dash.noPresets, "demo presets must not appear on cold visit");
       assert(dash.jump, "section jump bar links missing");
       assert(dash.noKpi, "empty workspace must not show 0/0/0/0 KPI grid");
       let info = await overflowInfo();
@@ -653,20 +658,18 @@ async function main() {
       await openTab("weekly");
       const weekly = await evalJs(`({
         empty: document.body.innerText.includes("No weekly batch loaded yet"),
-        runServices: document.body.innerText.includes("Run Services preset"),
-        runSaas: document.body.innerText.includes("Run SaaS preset"),
+        setupCta: document.body.innerText.includes("Fill setup form"),
       })`);
-      assert(weekly.empty && weekly.runServices && weekly.runSaas, "Weekly Plan empty state incomplete");
+      assert(weekly.empty && weekly.setupCta, "Weekly Plan empty state incomplete");
       info = await overflowInfo();
       assert(info.ok, `empty weekly plan overflow: ${info.sw} > ${info.cw}`);
 
       await openTab("researcher");
       const researcher = await evalJs(`({
-        presets: document.body.innerText.includes("Founder selling services") && document.body.innerText.includes("Founder selling SaaS"),
         offerInput: !!document.querySelector("#offer-input"),
         domainsInput: !!document.querySelector("#domains-input"),
       })`);
-      assert(researcher.presets && researcher.offerInput && researcher.domainsInput, "Researcher cold state incomplete");
+      assert(researcher.offerInput && researcher.domainsInput, "Researcher cold state incomplete");
       info = await overflowInfo();
       assert(info.ok, `cold researcher overflow: ${info.sw} > ${info.cw}`);
 
@@ -772,23 +775,10 @@ async function main() {
     });
 
     // ===== 6. Demo Profile switching, save defaults, clear-all-data =====
-    await test("Demo Profile: switch profile preserves history, save defaults pre-fills Researcher", async () => {
+    await test("Workspace settings: save defaults persists locally and pre-fills the setup form", async () => {
       await setViewport(VIEWPORTS[1]);
       await seedWorkspace();
       await openTab("profile");
-      await evalJs(`Array.from(document.querySelectorAll("button")).find(b => b.innerText.includes("Alex") && b.innerText.includes("Solo SaaS Founder")).click()`);
-      await sleep(450);
-      const switched = await evalJs(`({
-        badge: document.querySelector("header").innerText.includes("Alex · Demo"),
-        active: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).activeProfileId,
-        stored: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.length,
-      })`);
-      assert(switched.badge, "top bar badge did not update to Alex");
-      assertEq(switched.active, "saas", "active profile persisted");
-      assertEq(switched.stored, 2, "switching profiles must not delete saved batches");
-
-      await evalJs(`Array.from(document.querySelectorAll("button")).find(b => b.innerText.includes("Irham") && b.innerText.includes("Solo Services Founder")).click()`);
-      await sleep(400);
       const newOffer = "E2E saved offer: instant booking + SMS missed-call text-back for HVAC owners.";
       const newPersona = "Owner / Operations Lead";
       await setInput("#profile-offer", newOffer);
@@ -796,24 +786,27 @@ async function main() {
       await clickText("button", "Save defaults");
       await sleep(400);
       const saved = await evalJs(`({
-        notice: document.body.innerText.includes("Saved locally for Irham"),
+        notice: document.body.innerText.includes("Saved locally in this browser."),
         defaults: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).profileDefaults.services,
       })`);
       assert(saved.notice, "save defaults confirmation missing");
       assertEq(saved.defaults.offer, newOffer, "saved offer");
       assertEq(saved.defaults.targetPersona, newPersona, "saved persona");
 
-      await openTab("researcher");
-      await sleep(500);
+      await showCanvas();
+      await clickText("button", "Edit inputs");
+      await sleep(400);
       const prefill = await evalJs(`({
-        offer: document.querySelector("#offer-input")?.value ?? null,
-        persona: document.querySelector("#persona-input")?.value ?? null,
+        offer: document.querySelector("#setup-offer")?.value ?? null,
+        persona: document.querySelector("#setup-persona")?.value ?? null,
+        dialog: !!document.querySelector('[aria-label="Batch setup form"]'),
       })`);
-      assertEq(prefill.offer, newOffer, "Researcher offer prefill");
-      assertEq(prefill.persona, newPersona, "Researcher persona prefill");
+      assert(prefill.dialog, "setup form did not open from Edit inputs");
+      assertEq(prefill.offer, newOffer, "setup form offer prefill");
+      assertEq(prefill.persona, newPersona, "setup form persona prefill");
     });
 
-    await test("Demo Profile: Clear All Local Data requires inline confirm and wipes batches + memory", async () => {
+    await test("Workspace settings: Clear All Local Data requires inline confirm and wipes batches + memory", async () => {
       await setViewport(VIEWPORTS[1]);
       await seedWorkspace();
       await openTab("profile");
@@ -841,12 +834,12 @@ async function main() {
         workspaceKey: localStorage.getItem("salvo_demo_workspace_v1"),
         memoryKey: localStorage.getItem("salvo_angle_memory_v1"),
         notice: document.body.innerText.includes("All local data cleared"),
-        badge: document.querySelector("header").innerText.includes("Irham · Demo"),
+        header: document.querySelector("header").innerText.includes("Workspace"),
       })`);
       assertEq(cleared.workspaceKey, null, "workspace storage cleared");
       assertEq(cleared.memoryKey, null, "angle memory storage cleared");
       assert(cleared.notice, "clear confirmation notice missing");
-      assert(cleared.badge, "workspace reset to default Irham profile");
+      assert(cleared.header, "header should show local workspace");
     });
 
     // ===== 6b. Corrupted storage self-heal (regression) =====
@@ -857,7 +850,7 @@ async function main() {
       await goto("/app");
       await showSections();
       const truncated = await evalJs(`({
-        welcome: document.body.innerText.includes("Welcome back, Irham"),
+        welcome: document.body.innerText.includes("Your weekly 10 accounts"),
         guide: document.body.innerText.includes("Your first 10 accounts"),
       })`);
       assert(truncated.welcome && truncated.guide, "truncated storage did not fall back to empty dashboard");
@@ -865,7 +858,7 @@ async function main() {
       await evalJs(`localStorage.setItem("salvo_demo_workspace_v1", JSON.stringify({ version: 1, activeProfileId: "services", savedBatches: [{ id: "b", savedAt: "2026-12-17T00:00:00.000Z", rows: [null, "x", { domain: "ok.com" }], verdict: { contactFirst: "nope" }, angleSnapshots: { default: { rowDrafts: "no" } } }] })); localStorage.setItem("salvo_angle_memory_v1", JSON.stringify({ runsCount: "x", outcomes: { "ok.com": null, "good.com": { domain: "good.com", status: "replied", angle: "nope" } } }));`);
       await goto("/app");
       await showSections();
-      assert(await evalJs(`document.body.innerText.includes("Welcome back, Irham") && document.body.innerText.includes("BATCHES RUN")`), "malformed storage crashed dashboard");
+      assert(await evalJs(`document.body.innerText.includes("Your weekly 10 accounts") && document.body.innerText.includes("BATCHES RUN")`), "malformed storage crashed dashboard");
       for (const tab of ["weekly", "profile", "researcher", "dashboard"]) {
         await openTab(tab);
         const ok = await evalJs(`document.body.innerText.length > 80`);
@@ -877,7 +870,7 @@ async function main() {
     await test("messy 14-line domain paste reports invalid/overflow counts and drops private hosts", async () => {
       await setViewport(VIEWPORTS[1]);
       await clearStorage();
-      await goto("/app?preset=founder-services&autorun=0");
+      await goto("/app");
       await showSections();
       await waitFor(`!!document.querySelector("#domains-input")`, 8000, "domains input");
       const messy = [
@@ -1091,16 +1084,23 @@ async function main() {
       assert(csv.downloaded && csv.downloaded.endsWith(".csv"), "canvas CSV export did not trigger");
       assert(csv.hasHeaders && csv.excludesSkip, "canvas CSV export content wrong");
 
-      // Edit inputs jumps to the sections form
+      // Edit inputs opens the setup drawer (single place to fill all fields)
       await clickText("button", "Edit inputs");
       await sleep(450);
       const editJump = await evalJs(`({
-        sectionsVisible: document.querySelector("#flow")?.offsetParent !== null,
-        domainsInput: !!document.querySelector("#domains-input"),
+        dialog: !!document.querySelector('[aria-label="Batch setup form"]'),
+        offer: !!document.querySelector("#setup-offer"),
+        persona: !!document.querySelector("#setup-persona"),
+        domains: !!document.querySelector("#setup-domains"),
+        angle: !!document.querySelector("#setup-angle"),
       })`);
-      assert(editJump.sectionsVisible && editJump.domainsInput, "Edit inputs should open the sections form");
+      assert(editJump.dialog && editJump.offer && editJump.persona && editJump.domains && editJump.angle, "Edit inputs should open the setup form with all four fields");
+      await evalJs(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await sleep(250);
 
-      // Toggle back to canvas and confirm it returns
+      // Toggle to sections and back to confirm both views work
+      await showSections();
+      assert(await evalJs(`document.querySelector("#flow")?.offsetParent !== null`), "sections view did not appear after toggle");
       await showCanvas();
       assert(await evalJs(`!!document.querySelector('[aria-label="Full node canvas"]')`), "canvas view did not return after toggle");
 

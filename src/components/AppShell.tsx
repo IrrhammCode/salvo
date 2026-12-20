@@ -17,7 +17,6 @@ import {
 import {
   SalvoWorkspace,
   type LoadedBatchRequest,
-  type PresetRunRequest,
   type WorkspaceApi,
 } from "@/components/SalvoWorkspace";
 import { WeeklyPlanBoard } from "@/components/WeeklyPlanBoard";
@@ -25,6 +24,7 @@ import { SalvoBrand } from "@/components/SalvoLogo";
 import { NodePipeline, EMPTY_WORKSPACE_PROGRESS, type WorkspaceProgress } from "@/components/NodePipeline";
 import { SectionJumpBar } from "@/components/SectionJumpBar";
 import { NodeCanvas } from "@/components/NodeCanvas";
+import { WorkspaceSetupDrawer } from "@/components/WorkspaceSetupDrawer";
 import {
   ANGLE_MEMORY_STORAGE_KEY,
   clearAngleMemory,
@@ -34,23 +34,19 @@ import {
   type AngleMemoryStore,
 } from "@/lib/angle-memory";
 import {
-  DEMO_PROFILES,
   DEMO_WORKSPACE_STORAGE_KEY,
   createDefaultDemoWorkspace,
   deleteSavedBatch,
   getDemoProfile,
   loadDemoWorkspace,
-  profileIdForPreset,
   resetDemoWorkspace,
-  switchDemoProfile,
   updateProfileDefaults,
-  type DemoProfileId,
   type DemoWorkspaceStore,
   type SavedWeeklyBatch,
 } from "@/lib/demo-workspace";
 import { assignWeeklySlots } from "@/lib/csv";
-import { FOUNDER_PRESETS } from "@/lib/presets";
 import type { BatchRowResult, FounderOutcomeStatus } from "@/lib/types";
+import type { SetupInputs } from "@/components/WorkspaceSetupDrawer";
 
 interface HealthState {
   ok: boolean;
@@ -91,7 +87,7 @@ export function AppShell() {
   const [viewMode, setViewMode] = useState<"canvas" | "sections">("canvas");
   const workspaceApiRef = useRef<WorkspaceApi | null>(null);
   const [activeBatch, setActiveBatch] = useState<SavedWeeklyBatch | null>(null);
-  const [presetRequest, setPresetRequest] = useState<PresetRunRequest | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [loadedBatchRequest, setLoadedBatchRequest] =
     useState<LoadedBatchRequest | null>(null);
   const [workspaceNonce, setWorkspaceNonce] = useState(0);
@@ -123,7 +119,7 @@ export function AppShell() {
     nonceRef.current += 1;
     return nonceRef.current;
   };
-  const presetParamHandledRef = useRef(false);
+  const setupParamHandledRef = useRef(false);
 
   const refreshMemory = useCallback(() => {
     setMemoryStore(loadAngleMemory());
@@ -263,7 +259,7 @@ export function AppShell() {
   // Hydrate local demo workspace (SSR-safe: defaults render on server, localStorage after mount)
   useEffect(() => {
     // One-time cleanup: wipe previously saved batches / outcome marks so the
-    // workspace starts from a clean slate (presets & demo profiles remain).
+    // workspace starts from a clean slate.
     try {
       const CLEANUP_FLAG = "salvo_storage_reset_v2";
       if (typeof window !== "undefined" && !window.localStorage.getItem(CLEANUP_FLAG)) {
@@ -277,56 +273,38 @@ export function AppShell() {
     const loaded = loadDemoWorkspace();
     setStore(loaded);
     setMemoryStore(loadAngleMemory());
-    const latest =
-      loaded.savedBatches.find((b) => b.profileId === loaded.activeProfileId) ?? null;
+    const latest = loaded.savedBatches[0] ?? null;
     setActiveBatch(latest);
     if (latest) {
       setLoadedBatchRequest({ batch: latest, nonce: nextNonce() });
+    } else if (loaded.savedBatches.length === 0 && window.location.search === "") {
+      // Clean first visit: open the setup form so the user can fill it right away.
+      setSetupOpen(true);
     }
     setHydrated(true);
     void fetchHealth();
   }, [fetchHealth]);
 
-  // ?preset=founder-services|founder-saas&autorun=1 — open Researcher and stream immediately
+  // ?setup=1 — open the setup form directly (from landing CTA)
   useEffect(() => {
-    if (presetParamHandledRef.current) return;
-    const presetId = searchParams.get("preset");
-    if (!presetId) return;
-    presetParamHandledRef.current = true;
-    const autorun = searchParams.get("autorun") === "1";
-
-    const matchedProfile = profileIdForPreset(presetId);
-    if (matchedProfile) {
-      const next = switchDemoProfile(matchedProfile);
-      setStore(next);
-      setActiveBatch(
-        next.savedBatches.find((b) => b.profileId === matchedProfile) ?? null,
-      );
-    }
-    setPresetRequest({ presetId, autoRun: autorun, nonce: nextNonce() });
+    if (setupParamHandledRef.current) return;
+    if (searchParams.get("setup") !== "1") return;
+    setupParamHandledRef.current = true;
+    setSetupOpen(true);
     router.replace("/app", { scroll: false });
-    setTimeout(() => scrollToSection("flow"), 80);
-  }, [router, searchParams, scrollToSection]);
+  }, [router, searchParams]);
 
-  const activeProfile = getDemoProfile(store.activeProfileId);
-  const profileDefaults = store.profileDefaults[activeProfile.id];
-  const profileBatches = useMemo(
-    () => store.savedBatches.filter((b) => b.profileId === activeProfile.id),
-    [store.savedBatches, activeProfile.id],
-  );
+  const workspaceDefaults = store.profileDefaults.services;
+  const profileBatches = store.savedBatches;
   const memorySummary = useMemo(
     () => summarizeAngleMemory(memoryStore),
     [memoryStore],
   );
 
-  const draftProfileRef = useRef<DemoProfileId | null>(null);
   useEffect(() => {
-    const profileChanged = draftProfileRef.current !== activeProfile.id;
-    draftProfileRef.current = activeProfile.id;
-    setOfferDraft(profileDefaults.offer);
-    setPersonaDraft(profileDefaults.targetPersona);
-    if (profileChanged) setDefaultsSaved(false);
-  }, [activeProfile.id, profileDefaults.offer, profileDefaults.targetPersona]);
+    setOfferDraft(workspaceDefaults.offer);
+    setPersonaDraft(workspaceDefaults.targetPersona);
+  }, [workspaceDefaults.offer, workspaceDefaults.targetPersona]);
 
   // Close the How-it-works dialog on Esc
   useEffect(() => {
@@ -363,13 +341,9 @@ export function AppShell() {
     [],
   );
 
-  const handleQuickLaunch = useCallback(
-    (presetId: string) => {
-      setPresetRequest({ presetId, autoRun: true, nonce: nextNonce() });
-      scrollToSection("flow");
-    },
-    [scrollToSection],
-  );
+  const handleOpenSetup = useCallback(() => {
+    setSetupOpen(true);
+  }, []);
 
   const handleOpenSavedBatch = useCallback(
     (batch: SavedWeeklyBatch) => {
@@ -396,7 +370,7 @@ export function AppShell() {
       setStore(next);
       setActiveBatch((prev) => {
         if (prev && prev.id === batchId) {
-          return next.savedBatches.find((b) => b.profileId === next.activeProfileId) ?? null;
+          return next.savedBatches[0] ?? null;
         }
         return prev;
       });
@@ -404,29 +378,14 @@ export function AppShell() {
     [],
   );
 
-  const handleSwitchProfile = useCallback((profileId: DemoProfileId) => {
-    const next = switchDemoProfile(profileId);
-    setStore(next);
-    const latest = next.savedBatches.find((b) => b.profileId === profileId) ?? null;
-    setActiveBatch(latest);
-    setPresetRequest(null);
-    setLoadedBatchRequest(latest ? { batch: latest, nonce: nextNonce() } : null);
-    setWorkspaceNonce((n) => n + 1);
-    setClearedNotice(false);
-    setConfirmClear(false);
-  }, []);
-
   const handleSaveDefaults = useCallback(() => {
-    const next = updateProfileDefaults(activeProfile.id, {
+    const next = updateProfileDefaults("services", {
       offer: offerDraft,
       targetPersona: personaDraft,
     });
     setStore(next);
     setDefaultsSaved(true);
-    setPresetRequest(null);
-    setLoadedBatchRequest(null);
-    setWorkspaceNonce((n) => n + 1);
-  }, [activeProfile.id, offerDraft, personaDraft]);
+  }, [offerDraft, personaDraft]);
 
   const handleClearAllLocalData = useCallback(() => {
     clearAngleMemory();
@@ -434,7 +393,6 @@ export function AppShell() {
     setStore(next);
     setMemoryStore(loadAngleMemory());
     setActiveBatch(null);
-    setPresetRequest(null);
     setLoadedBatchRequest(null);
     setWorkspaceNonce((n) => n + 1);
     setConfirmClear(false);
@@ -460,11 +418,6 @@ export function AppShell() {
       replied: memorySummary.totalReplied,
     };
   }, [profileBatches, memorySummary.totalContacted, memorySummary.totalReplied]);
-
-  const presetForProfile = FOUNDER_PRESETS.find(
-    (p) => p.id === activeProfile.presetId,
-  );
-  const initialDomains = presetForProfile ? presetForProfile.domains.join("\n") : "";
 
   const weeklyBatch = activeBatch ?? profileBatches[0] ?? null;
   const weeklySlotStats = useMemo(() => {
@@ -524,22 +477,7 @@ export function AppShell() {
             <SalvoBrand href="/" size="md" />
             <span className="hidden h-4 w-px bg-border sm:inline-block" />
             <span className="hidden font-mono text-[10px] text-ink-subtle md:inline">
-              Workspace · {activeProfile.name} · local demo
-            </span>
-            <span
-              title={`${activeProfile.email} · local demo session`}
-              className="hidden items-center gap-1.5 rounded-md border border-accent-border bg-accent-soft px-2 py-1 font-mono text-[11px] font-medium text-accent sm:inline-flex"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-              <span className="max-w-[92px] truncate sm:max-w-none">
-                {activeProfile.name} · Demo
-              </span>
-            </span>
-            <span
-              title={`${activeProfile.name} · Demo founder`}
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-accent-border bg-accent-soft font-mono text-[10px] font-bold text-accent sm:hidden"
-            >
-              {activeProfile.initials}
+              Workspace · local · no login
             </span>
           </div>
 
@@ -567,12 +505,6 @@ export function AppShell() {
               <CircleHelp className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">How it works</span>
             </button>
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-ink-muted transition hover:border-ink hover:text-ink"
-            >
-              Switch demo
-            </Link>
           </div>
         </div>
       </header>
@@ -637,13 +569,13 @@ export function AppShell() {
           <div className="flex min-h-0 w-full flex-1 flex-col">
             <NodeCanvas
               batch={weeklyBatch}
-              profileName={activeProfile.name}
-              profileRole={activeProfile.role}
+              profileName="Local workspace"
+              profileRole=""
               memoryStore={memoryStore}
               progress={workspaceProgress}
               nexusStatus={nexusStatus}
               onSetOutcome={handleSetOutcome}
-              onQuickLaunch={handleQuickLaunch}
+              onOpenSetup={handleOpenSetup}
               apiRef={workspaceApiRef}
               savedBatches={store.savedBatches}
               onOpenBatch={handleOpenSavedBatch}
@@ -662,22 +594,24 @@ export function AppShell() {
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <p className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-accent">
-                    {activeProfile.role} · {activeProfile.presetTag}
+                    Local workspace · no login · no database
                   </p>
                   <h1 className="mt-1.5 font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-ink">
-                    Welcome back, {activeProfile.name}
+                    Your weekly 10 accounts
                   </h1>
                   <p className="mt-1 max-w-2xl text-xs leading-relaxed text-ink-muted">
-                    {activeProfile.focus}. Everything on this dashboard is computed
-                    from real runs and outcome marks saved in this browser.
+                    Fill the setup form with what you sell, who you sell to, and your
+                    10 domains. Everything here is computed from real runs and outcome
+                    marks saved in this browser.
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => scrollToSection("flow")}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-ink px-3.5 py-2 text-xs font-bold text-canvas transition hover:bg-ink/90"
+                  onClick={handleOpenSetup}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-bold text-white transition hover:bg-accent-hover"
                 >
-                  Open workspace
+                  <Zap className="h-3.5 w-3.5 fill-current" />
+                  Fill setup form
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -920,14 +854,13 @@ export function AppShell() {
             />
           </div>
           <SalvoWorkspace
-            key={`${activeProfile.id}-${workspaceNonce}`}
+            key={`workspace-${workspaceNonce}`}
             embedded
             active
-            profileId={activeProfile.id}
-            initialOffer={profileDefaults.offer}
-            initialPersona={profileDefaults.targetPersona}
-            initialDomains={initialDomains}
-            presetRequest={presetRequest}
+            profileId="services"
+            initialOffer={workspaceDefaults.offer}
+            initialPersona={workspaceDefaults.targetPersona}
+            initialDomains=""
             loadedBatchRequest={loadedBatchRequest}
             onBatchSaved={handleBatchSaved}
             onActiveBatchChange={handleActiveBatchChange}
@@ -941,10 +874,10 @@ export function AppShell() {
         <div id="this-week" className="scroll-mt-28">
           <WeeklyPlanBoard
             batch={weeklyBatch}
-            profileName={activeProfile.name}
+            profileName="Local workspace"
             memoryStore={memoryStore}
             onSetOutcome={handleSetOutcome}
-            onRunPreset={handleQuickLaunch}
+            onRunPreset={() => handleOpenSetup()}
           />
         </div>
 
@@ -963,7 +896,7 @@ export function AppShell() {
                     </p>
                   </div>
                   <span className="rounded border border-border bg-canvas px-2 py-0.5 font-mono text-[10px] text-ink-muted">
-                    {profileBatches.length} saved · {activeProfile.name}
+                    {profileBatches.length} saved · local
                   </span>
                 </div>
 
@@ -974,7 +907,7 @@ export function AppShell() {
                 ) : profileBatches.length === 0 ? (
                   <div className="px-4 py-10 text-center">
                     <p className="text-xs font-medium text-ink">
-                      No weekly batches yet for {activeProfile.name}.
+                      No weekly batches yet.
                     </p>
                     <p className="mx-auto mt-1 max-w-md text-[11px] leading-relaxed text-ink-muted">
                       Run a preset above and the finished batch — verdicts, matrix,
@@ -1155,87 +1088,29 @@ export function AppShell() {
         <div id="settings" className="scroll-mt-28 mx-auto flex w-full max-w-[1340px] flex-col gap-5 px-4 py-5 sm:px-6">
               <div>
                 <h1 className="font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-ink">
-                  Demo Profile
+                  Workspace settings
                 </h1>
                 <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                  Switch the demo founder, customize default offer and target buyer,
-                  run a live Fireworks Nexus speed test, or clear everything local.
+                  Save your default offer and target buyer, run a live Fireworks Nexus
+                  speed test, or clear everything local.
                 </p>
               </div>
-
-              {/* Switch demo profile */}
-              <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
-                <h2 className="text-sm font-bold tracking-tight text-ink">
-                  Switch demo profile
-                </h2>
-                <p className="mt-0.5 text-[11px] text-ink-muted">
-                  Each founder keeps their own preset, default offer, and local batch
-                  history. No password, no database.
-                </p>
-                <div className="mt-3 grid gap-3 md:grid-cols-2">
-                  {DEMO_PROFILES.map((profile) => {
-                    const isActive = profile.id === activeProfile.id;
-                    return (
-                      <button
-                        key={profile.id}
-                        type="button"
-                        onClick={() => handleSwitchProfile(profile.id)}
-                        className={`card-lift flex cursor-pointer flex-col rounded-xl border p-4 text-left ${
-                          isActive
-                            ? "border-ink bg-canvas"
-                            : "border-border bg-canvas hover:border-border-strong"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-ink font-mono text-[11px] font-bold text-canvas">
-                              {profile.initials}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="text-sm font-bold text-ink">
-                                {profile.name}
-                              </div>
-                              <div className="text-[11px] text-ink-muted">
-                                {profile.role}
-                              </div>
-                            </div>
-                          </div>
-                          {isActive ? (
-                            <span className="inline-flex items-center gap-1 rounded border border-accent-border bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-accent">
-                              <Check className="h-2.5 w-2.5" />
-                              Active
-                            </span>
-                          ) : (
-                            <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
-                              Switch
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-2.5 text-xs text-ink">{profile.focus}</p>
-                        <p className="mt-1 font-mono text-[10px] text-ink-subtle">
-                          {profile.email} · {profile.presetId}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
 
               {/* Default offer & target buyer */}
               <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-bold tracking-tight text-ink">
-                      Default offer &amp; target buyer · {activeProfile.name}
+                      Workspace defaults · offer &amp; target buyer
                     </h2>
                     <p className="mt-0.5 text-[11px] text-ink-muted">
-                      Pre-fills the Researcher command bar for this demo profile.
+                      Pre-fills the setup form and command bar in this browser.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => {
-                      const defaults = getDemoProfile(activeProfile.id);
+                      const defaults = getDemoProfile("services");
                       setOfferDraft(defaults.defaultOffer);
                       setPersonaDraft(defaults.defaultTargetPersona);
                       setDefaultsSaved(false);
@@ -1300,7 +1175,7 @@ export function AppShell() {
                   </button>
                   {defaultsSaved && (
                     <span className="font-mono text-[11px] text-emerald-700">
-                      Saved locally for {activeProfile.name}.
+                      Saved locally in this browser.
                     </span>
                   )}
                 </div>
@@ -1476,7 +1351,7 @@ export function AppShell() {
                       Clear All Local Data
                     </h2>
                     <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
-                      Removes every saved weekly batch, resets demo profile defaults,
+                      Removes every saved weekly batch, resets workspace defaults,
                       and clears local Contacted / Replied outcome memory. Nothing
                       leaves this browser.
                     </p>
@@ -1528,14 +1403,35 @@ export function AppShell() {
                 )}
                 {clearedNotice && (
                   <p className="mt-2 font-mono text-[11px] text-emerald-700">
-                    All local data cleared — workspace reset to the default demo
-                    profile.
+                    All local data cleared — workspace reset.
                   </p>
                 )}
               </section>
         </div>
         </div>
       </div>
+
+      <WorkspaceSetupDrawer
+        open={setupOpen}
+        initial={{
+          offer: offerDraft || workspaceDefaults.offer,
+          targetPersona: personaDraft || workspaceDefaults.targetPersona,
+          domainsInput: "",
+          angle: "default",
+        }}
+        onClose={() => setSetupOpen(false)}
+        onRun={(inputs: SetupInputs) => {
+          const next = updateProfileDefaults("services", {
+            offer: inputs.offer,
+            targetPersona: inputs.targetPersona,
+          });
+          setStore(next);
+          setOfferDraft(inputs.offer);
+          setPersonaDraft(inputs.targetPersona);
+          setSetupOpen(false);
+          workspaceApiRef.current?.startBatch(inputs);
+        }}
+      />
 
       {/* How it works dialog */}
       {howOpen && (
@@ -1607,9 +1503,9 @@ export function AppShell() {
             </ol>
 
             <p className="mt-4 border-t border-border pt-3 text-[11px] leading-relaxed text-ink-muted">
-              No password, no database, no sending. Demo profiles, saved weekly
-              batches, and outcome memory live only in your browser. Salvo ends at
-              drafts, a Tuesday/Thursday weekly plan, and CSV export.
+              No password, no database, no sending. Saved weekly batches and
+              outcome memory live only in your browser. Salvo ends at drafts, a
+              Tuesday/Thursday weekly plan, and CSV export.
             </p>
           </div>
         </div>
