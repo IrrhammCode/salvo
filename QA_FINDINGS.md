@@ -396,3 +396,18 @@ Notes:
 - One earlier run failed at the crawl step (all 4 domains returned blocked in 3.0s, `model: null`) — a transient outbound-network/DNS failure on the sandbox; immediate re-run and `/api/row` diagnostic both crawled normally. No code change needed, but the batch route counts any crawl failure in `blockedRows`.
 - Nexus router model variance affects wall-clock times (`deepseek-v4p1-flash-1214-ultrafast` ≈4.2–4.6s vs `glm-5p3-flash` ≈7.7s; re-angle 1.2s vs 6.3s).
 - Branch `design/bold-landing-motion` left unmerged as requested.
+
+
+---
+
+## Pass #21 — Full Feature Audit (24/24) + bugs fixed
+
+Ran `scripts/feature-audit.mjs` (headless Chromium, seeded fixtures, 1280×800) covering every UI feature not already in the main E2E suite: **24/24 passed** after fixes.
+
+Coverage: canvas node drag, arrow-key pan + F refit, Copy Qualified (clean drafts), Reset data clears workspace+memory+offers+suppression, Undo reset restores all four, Clear memory, New week returns canvas to Start node while keeping saved batches, setup suppression + skip-known interaction, saved-offer picker, live precheck, section jump bar scroll, Compare batches selectors (>2 batches), weekly real dates + Day 7 overdue chip + Markdown export, Compare Angles + per-account delta table, CSV formats (HubSpot/Generic), JSON backup includes workspace+memory+offers+suppressed, backup import via file input restores everything, suppression remove in Settings, PWA manifest + SW registered, 0 console/page errors.
+
+### Bugs found & fixed
+- **Backup JSON omitted offers + suppression** (`buildWorkspaceBackup`) → Undo reset and backup import silently lost the saved-offer library and suppression list. Added `offers` + `suppressed` to the backup payload.
+- **New week didn't reset the canvas** — the workspace engine cleared rows but the canvas kept showing the previous batch (fallback to latest saved batch). Added `onNewWeek` callback + `batchHidden` flag so New week returns the canvas to the Start node while saved batches remain in Batches.
+
+Gate after fixes: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19, feature audit 24/24. Branch unmerged.

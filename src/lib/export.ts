@@ -129,6 +129,8 @@ export function buildWorkspaceBackup(): string {
       exportedAt: new Date().toISOString(),
       workspace: loadWorkspace(),
       memory: loadAngleMemory(),
+      offers: loadOffers(),
+      suppressed: loadSuppressed(),
     },
     null,
     2,

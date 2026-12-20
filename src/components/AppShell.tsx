@@ -130,6 +130,7 @@ export function AppShell() {
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwNotice, setPwNotice] = useState<string | null>(null);
   const [resetUndo, setResetUndo] = useState<string | null>(null);
+  const [batchHidden, setBatchHidden] = useState(false);
   const [compareA, setCompareA] = useState(0);
   const [compareB, setCompareB] = useState(1);
   const resetUndoTimerRef = useRef<number | null>(null);
@@ -473,6 +474,7 @@ export function AppShell() {
   const handleBatchSaved = useCallback((batch: SavedWeeklyBatch) => {
     setStore(loadWorkspace());
     setActiveBatch(batch);
+    setBatchHidden(false);
   }, []);
 
   const handleActiveBatchChange = useCallback((batch: SavedWeeklyBatch) => {
@@ -501,6 +503,7 @@ export function AppShell() {
     (batch: SavedWeeklyBatch) => {
       setLoadedBatchRequest({ batch, nonce: nextNonce() });
       setActiveBatch(batch);
+      setBatchHidden(false);
       refreshMemory();
       scrollToSection("flow");
     },
@@ -510,6 +513,7 @@ export function AppShell() {
   const handleOpenWeeklyPlan = useCallback(
     (batch: SavedWeeklyBatch) => {
       setActiveBatch(batch);
+      setBatchHidden(false);
       refreshMemory();
       scrollToSection("this-week");
     },
@@ -590,6 +594,7 @@ export function AppShell() {
     setSuppressed(loadSuppressed());
     const latest = ws.savedBatches[0] ?? null;
     setActiveBatch(latest);
+    setBatchHidden(false);
     setLoadedBatchRequest(latest ? { batch: latest, nonce: nextNonce() } : null);
     setWorkspaceNonce((n) => n + 1);
     setClearedNotice(false);
@@ -617,7 +622,7 @@ export function AppShell() {
     };
   }, [profileBatches, memorySummary.totalContacted, memorySummary.totalReplied]);
 
-  const weeklyBatch = activeBatch ?? profileBatches[0] ?? null;
+  const weeklyBatch = batchHidden ? null : (activeBatch ?? profileBatches[0] ?? null);
   const weeklySlotStats = useMemo(() => {
     if (!weeklyBatch) return { today: 0, thursday: 0, skip: 0 };
     const slots = assignWeeklySlots(weeklyBatch.rows);
@@ -1145,6 +1150,10 @@ export function AppShell() {
             apiRef={workspaceApiRef}
             suppressedDomains={suppressed.map((e) => e.domain)}
             onToggleSuppressed={handleToggleSuppress}
+            onNewWeek={() => {
+              setActiveBatch(null);
+              setBatchHidden(true);
+            }}
           />
         </div>
 

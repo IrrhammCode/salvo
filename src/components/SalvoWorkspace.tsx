@@ -137,6 +137,8 @@ export interface SalvoWorkspaceProps {
   apiRef?: React.MutableRefObject<WorkspaceApi | null>;
   suppressedDomains?: string[];
   onToggleSuppressed?: (domain: string, on: boolean, label?: string) => void;
+  /** Called when the user starts a fresh week (clears the active batch view). */
+  onNewWeek?: () => void;
 }
 
 function formatManualTimeLabel(rowCount: number): string {
@@ -260,6 +262,7 @@ export function SalvoWorkspace({
   apiRef,
   suppressedDomains = [],
   onToggleSuppressed,
+  onNewWeek,
 }: SalvoWorkspaceProps = {}) {
   const [health, setHealth] = useState<HealthState | null>(null);
   const [offer, setOffer] = useState(initialOffer ?? "");
@@ -1241,6 +1244,7 @@ export function SalvoWorkspace({
 
   // "New week": clear results and return to the cold-visit command bar (inputs kept for editing)
   const handleNewWeek = () => {
+    onNewWeek?.();
     activeBatchIdRef.current = null;
     runIdRef.current += 1;
     abortRef.current?.abort();
