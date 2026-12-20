@@ -54,10 +54,9 @@ export function SenderHealthCard() {
 
   return (
     <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
-      <div className="flex items-center gap-2">
-        <ShieldCheck className="h-4 w-4 text-ink" />
-        <h2 className="text-sm font-bold tracking-tight text-ink">Sender health (deliverability)</h2>
-      </div>
+      <h2 className="text-sm font-bold tracking-tight text-ink">
+        Sender health (deliverability)
+      </h2>
       <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
         Checks your sending domain&apos;s DNS — MX, SPF, DKIM, DMARC — via DNS-over-HTTPS. Gmail and
         Yahoo require authentication, and most cold email lands in spam because one of these four is
@@ -81,8 +80,8 @@ export function SenderHealthCard() {
           />
         </div>
         <div className="w-40">
-          <label htmlFor="sender-selector" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-            DKIM selector (optional)
+          <label htmlFor="sender-selector" className="mb-1 block whitespace-nowrap text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+            DKIM selector
           </label>
           <input
             id="sender-selector"
@@ -92,7 +91,7 @@ export function SenderHealthCard() {
             onKeyDown={(e) => {
               if (e.key === "Enter") void check();
             }}
-            placeholder="google / selector1"
+            placeholder="optional · google"
             className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 font-mono text-xs text-ink outline-none focus:border-ink"
           />
         </div>
@@ -109,7 +108,7 @@ export function SenderHealthCard() {
       {error && <p className="mt-2 text-[11px] font-semibold text-red-700">{error}</p>}
 
       {result && (
-        <div className="mt-3 rounded-lg border border-border bg-canvas p-3">
+        <div className="mt-3 rounded-lg border border-border bg-canvas p-3" aria-live="polite">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-xs font-bold text-ink">{result.domain}</span>
             <span
@@ -138,11 +137,25 @@ export function SenderHealthCard() {
             ))}
           </ul>
           {result.recommendations.length > 0 && (
-            <div className="mt-2.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2">
-              <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-900">
-                Fix next
+            <div
+              className={`mt-2.5 rounded-md border px-2.5 py-2 ${
+                result.verdict === "ready"
+                  ? "border-border bg-surface"
+                  : "border-amber-200 bg-amber-50"
+              }`}
+            >
+              <div
+                className={`font-mono text-[10px] font-bold uppercase tracking-wider ${
+                  result.verdict === "ready" ? "text-ink-subtle" : "text-amber-900"
+                }`}
+              >
+                {result.verdict === "ready" ? "Optional polish" : "Fix next"}
               </div>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px] leading-relaxed text-amber-950">
+              <ul
+                className={`mt-1 list-disc space-y-0.5 pl-4 text-[11px] leading-relaxed ${
+                  result.verdict === "ready" ? "text-ink-muted" : "text-amber-950"
+                }`}
+              >
                 {result.recommendations.map((r) => (
                   <li key={r}>{r}</li>
                 ))}

@@ -209,7 +209,7 @@ export function ReplyTriagePanel({
       </div>
 
       {result && (
-        <div className="mt-3 rounded-md border border-border bg-surface p-2.5">
+        <div className="mt-3 rounded-md border border-border bg-surface p-2.5" aria-live="polite">
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide ${BADGE_CLASS[result.classification]}`}

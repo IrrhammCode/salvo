@@ -25,22 +25,23 @@ export function ContactPersonCard({ domain, emailHints = [] }: ContactPersonCard
 
   return (
     <div className="rounded-lg border border-border bg-canvas p-3">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-          <UserRound className="h-3.5 w-3.5" />
-          Contact person (local)
-        </div>
-        {bestHint && !contact.email && (
-          <button
-            type="button"
-            onClick={() => set({ email: bestHint.email })}
-            title={bestHint.detail}
-            className="cursor-pointer rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[9px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
-          >
-            Use hint: {bestHint.email} · {bestHint.label}
-          </button>
-        )}
+      <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+        <UserRound className="h-3.5 w-3.5" />
+        Contact person (local)
       </div>
+      {bestHint && !contact.email && (
+        <button
+          type="button"
+          onClick={() => set({ email: bestHint.email })}
+          title={bestHint.detail}
+          className="mb-2 flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-border bg-surface px-2 py-1.5 text-left transition hover:border-ink"
+        >
+          <span className="truncate font-mono text-[10px] text-ink">{bestHint.email}</span>
+          <span className="shrink-0 font-mono text-[9px] font-bold uppercase tracking-wide text-ink-muted">
+            Use hint · {bestHint.label}
+          </span>
+        </button>
+      )}
       <div className="grid gap-2 sm:grid-cols-2">
         <input
           aria-label="Contact name"

@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, Link2, Loader2, Mail, Pencil, X } from "lucide-react";
+import { AlertTriangle, Check, Copy, ExternalLink, Link2, Loader2, Mail, Pencil, X } from "lucide-react";
 import {
   extractReferencedSignalIds,
   parseEmailEvidenceSegments,
   stripSignalMarkers,
 } from "@/lib/evidence-markup";
 import { appendComplianceFooter } from "@/lib/compliance";
+import { lintSubjectLine } from "@/lib/subject-lint";
 import type { CrawledPage, EvidenceSignal, RowRunStatus, RowVerdict } from "@/lib/types";
 
 type TouchTab = "day0" | "day3" | "day7";
@@ -303,11 +304,13 @@ export function EvidenceEmailPanel({
               onChange={(e) => setDraftSubject(e.target.value)}
               className="mt-1 w-full rounded-md border border-border bg-canvas px-2 py-1 text-xs font-bold text-ink outline-none focus:border-ink"
             />
+            <SubjectLintHint subject={draftSubject} />
           </div>
         ) : effectiveTab === "day0" && emailSubject ? (
           <div className="mb-2 border-b border-border pb-2 text-xs">
             <span className="font-mono text-ink-subtle">Subject: </span>
             <span className="font-bold text-ink">{emailSubject}</span>
+            <SubjectLintHint subject={emailSubject} />
           </div>
         ) : null}
 
@@ -478,6 +481,32 @@ export function EvidenceEmailPanel({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Live subject-line lint shown right under the subject field: character/word
+ * count against the 36–50 char mobile window plus any spam/cliché warnings.
+ */
+function SubjectLintHint({ subject }: { subject: string }) {
+  const lint = useMemo(() => lintSubjectLine(subject), [subject]);
+  if (!subject.trim()) return null;
+  const warns = lint.issues.filter((i) => i.severity === "warn");
+  if (warns.length === 0) {
+    return (
+      <div className="mt-1 font-mono text-[10px] text-emerald-700">
+        {lint.charCount} chars · {lint.wordCount} words — fits mobile, no spam triggers
+      </div>
+    );
+  }
+  return (
+    <div className="mt-1 flex items-start gap-1 font-mono text-[10px] leading-relaxed text-amber-800">
+      <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+      <span>
+        {lint.charCount} chars · {lint.wordCount} words — {warns[0].detail}
+        {warns.length > 1 ? ` (+${warns.length - 1} more)` : ""}
+      </span>
     </div>
   );
 }

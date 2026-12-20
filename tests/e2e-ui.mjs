@@ -1605,7 +1605,7 @@ async function main() {
 
       const drawerText = await evalJs(`document.querySelector('[role="dialog"]')?.innerText ?? ""`);
       assert(/Reply triage/i.test(drawerText), "drawer missing Reply triage panel");
-      assert(/Shared inbox|Named mailbox|Free-mail/.test(drawerText), "contact hint quality label missing");
+      assert(/shared inbox|named mailbox|free-mail/i.test(drawerText), "contact hint quality label missing");
       assert(/Send-Readiness Audit/i.test(drawerText), "send-readiness audit missing");
       assert(/Subject line deliverable/i.test(drawerText), "subject line check missing from honesty audit");
 

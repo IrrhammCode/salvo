@@ -515,3 +515,12 @@ Gate after fixes: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19, feat
 - **Prompt calibration:** row + re-angle prompts now cite the 2 strongest grounded signals when ≥2 exist (1 if only 1) and demand a specific 36–50 char subject. Scorecard live: cooper draft deep(2) cited, 71 words, 7/7 honesty checks, subject 43 chars clean; batch 3.1s, 0 ungrounded, 0 truncated quotes, 0 skip leaks → **VERDICT: CLEAN**.
 - **DKIM selectors:** added s1/s2/titan/resend/sendgrid to the common list.
 - Gate: typecheck/build clean, unit **76/76** (new `tests/p0-features.test.ts`), UI E2E **20/20** (new P0 flow: reply triage → apply Lost + suppress, DNS check → verdict badge), live E2E **17/17**, taste PASS.
+
+## Pass #31 — Design pass untuk fitur P0 (screenshot-driven)
+
+- **Sender health card:** header disamakan dengan kartu Settings lain (h2 polos, tanpa ikon), label "DKIM selector" tidak wrap lagi sehingga input domain/selector/button sejajar di desktop & mobile; kotak rekomendasi kini netral "Optional polish" saat verdict READY dan amber "Fix next" saat NEEDS WORK; `aria-live` pada hasil.
+- **EvidenceEmailPanel:** lint subject live tepat di bawah subject (view + edit mode) — hijau "26 chars · 4 words — fits mobile, no spam triggers" atau amber dengan detail masalah + jumlah warning lain.
+- **ContactPersonCard:** tombol "Use hint" yang wrap dua baris diganti baris penuh yang rapi (email di kiri, "USE HINT · SHARED INBOX" di kanan) — lebih terbaca di drawer sempit & mobile.
+- **ReplyTriagePanel:** `aria-live` pada kartu hasil; badge/next-step/draft/apply sudah sesuai sistem visual (hairline border, mono labels, ink/vermilion, tanpa slop).
+- Verifikasi visual: 12 screenshot (drawer triage empty/result/apply, subject hint, contact person, honesty audit, sender health ready/needs-work/open, mobile 375px) — 0 horizontal overflow di 375px.
+- Gate: unit 76/76, UI E2E 20/20, live E2E 17/17, typecheck/build clean, taste PASS.
