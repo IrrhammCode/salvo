@@ -30,6 +30,8 @@ import {
   Zap,
 } from "lucide-react";
 import { BatchReangleBar } from "@/components/BatchReangleBar";
+import { StatusChain } from "@/components/StatusChain";
+import type { WorkspaceProgress } from "@/components/NodePipeline";
 import { SalvoBrand } from "@/components/SalvoLogo";
 import { EvidenceEmailPanel } from "@/components/EvidenceEmailPanel";
 import { HonestyChecklist } from "@/components/HonestyChecklist";
@@ -107,6 +109,8 @@ export interface SalvoWorkspaceProps {
   onActiveBatchChange?: (batch: SavedWeeklyBatch) => void;
   /** Fired when local outcome marks change (Contacted / Replied / clear). */
   onMemoryChange?: () => void;
+  /** Live progress snapshot for the single-page Signal Flow pipeline. */
+  onProgressChange?: (progress: WorkspaceProgress) => void;
 }
 
 function formatManualTimeLabel(rowCount: number): string {
@@ -268,6 +272,7 @@ export function SalvoWorkspace({
   onBatchSaved,
   onActiveBatchChange,
   onMemoryChange,
+  onProgressChange,
 }: SalvoWorkspaceProps = {}) {
   const [health, setHealth] = useState<HealthState | null>(null);
   const [offer, setOffer] = useState(initialOffer ?? "");
@@ -276,6 +281,9 @@ export function SalvoWorkspace({
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [batchAngle, setBatchAngle] = useState<AngleId>("default");
   const [viewMode, setViewMode] = useState<"matrix" | "weekly">("matrix");
+  const [resultFilter, setResultFilter] = useState<
+    "all" | "contact" | "consider" | "skip" | "none" | "contacted" | "replied"
+  >("all");
   const [sortMode, setSortMode] = useState<"input" | "ranked">("input");
 
   const [rows, setRows] = useState<BatchRowResult[]>([]);
@@ -306,6 +314,10 @@ export function SalvoWorkspace({
     outcomes: {},
     runsCount: 0,
   });
+  const memoryStoreRef = useRef<AngleMemoryStore>(memoryStore);
+  useEffect(() => {
+    memoryStoreRef.current = memoryStore;
+  }, [memoryStore]);
   const [angleFromMemory, setAngleFromMemory] = useState(false);
 
   const [telemetry, setTelemetry] = useState<BatchTelemetry>({
@@ -393,15 +405,57 @@ export function SalvoWorkspace({
     return { today, thursday, skip };
   }, [rows, weeklySlots]);
 
+  const filteredRows = useMemo(() => {
+    if (resultFilter === "all") return rows;
+    return rows.filter((r) => {
+      const entry = memoryStore.outcomes[r.domain.toLowerCase()];
+      const outcome: FounderOutcomeStatus = entry ? entry.status : "none";
+      if (resultFilter === "contact" || resultFilter === "consider" || resultFilter === "skip") {
+        return r.status === "done" && r.verdict === resultFilter;
+      }
+      if (resultFilter === "none") {
+        return r.status === "done" && r.verdict !== "skip" && outcome === "none";
+      }
+      return outcome === resultFilter;
+    });
+  }, [rows, resultFilter, memoryStore.outcomes]);
+
   const displayedRows = useMemo(() => {
-    if (sortMode === "input" || telemetry.running) return rows;
-    return [...rows].sort((a, b) => {
+    if (sortMode === "input" || telemetry.running) return filteredRows;
+    return [...filteredRows].sort((a, b) => {
       const aDone = a.status === "done" ? 1 : 0;
       const bDone = b.status === "done" ? 1 : 0;
       if (bDone !== aDone) return bDone - aDone;
       return b.icpScore - a.icpScore;
     });
-  }, [rows, sortMode, telemetry.running]);
+  }, [filteredRows, sortMode, telemetry.running]);
+
+  // Report coarse live progress to the single-page Signal Flow pipeline.
+  const lastProgressKeyRef = useRef("");
+  useEffect(() => {
+    const snapshot: WorkspaceProgress = {
+      running: telemetry.running,
+      totalRows: telemetry.totalRows || rows.length,
+      crawled: rows.filter(
+        (r) =>
+          r.status === "done" ||
+          r.status === "streaming" ||
+          r.status === "blocked" ||
+          r.status === "error" ||
+          r.crawlStatus === "ok",
+      ).length,
+      judged: rows.filter(
+        (r) => r.status === "done" || r.status === "blocked" || r.status === "error",
+      ).length,
+      completedRows: telemetry.completedRows,
+      blockedRows: telemetry.blockedRows,
+      elapsedMs: Math.floor(telemetry.elapsedMs / 1000) * 1000,
+    };
+    const key = JSON.stringify(snapshot);
+    if (key === lastProgressKeyRef.current) return;
+    lastProgressKeyRef.current = key;
+    onProgressChange?.(snapshot);
+  }, [onProgressChange, telemetry, rows]);
 
   const stopTimer = useCallback(() => {
     if (rafRef.current) {
@@ -428,21 +482,25 @@ export function SalvoWorkspace({
 
   const handleSetOutcome = useCallback(
     (row: BatchRowResult, status: FounderOutcomeStatus) => {
-      setMemoryStore((prev) =>
-        setDomainOutcome(prev, {
-          domain: row.domain,
-          companyName: row.companyName,
-          angle: row.angle,
-          status,
-        }),
-      );
+      // Persist synchronously first so parent listeners (pipeline, KPIs) read
+      // the fresh store immediately instead of one update behind.
+      const next = setDomainOutcome(memoryStoreRef.current, {
+        domain: row.domain,
+        companyName: row.companyName,
+        angle: row.angle,
+        status,
+      });
+      memoryStoreRef.current = next;
+      setMemoryStore(next);
       onMemoryChange?.();
     },
     [onMemoryChange],
   );
 
   const handleClearMemory = useCallback(() => {
-    setMemoryStore(clearAngleMemory());
+    const cleared = clearAngleMemory();
+    memoryStoreRef.current = cleared;
+    setMemoryStore(cleared);
     setAngleFromMemory(false);
     onMemoryChange?.();
   }, [onMemoryChange]);
@@ -1599,6 +1657,19 @@ export function SalvoWorkspace({
     () => doneRows.filter((r) => r.verdict === "consider").length,
     [doneRows],
   );
+  const filterCounts = useMemo(() => {
+    let none = 0;
+    let contacted = 0;
+    let replied = 0;
+    for (const r of doneRows) {
+      if (r.verdict === "skip") continue;
+      const outcome = memoryStore.outcomes[r.domain.toLowerCase()]?.status ?? "none";
+      if (outcome === "replied") replied += 1;
+      else if (outcome === "contacted") contacted += 1;
+      else none += 1;
+    }
+    return { none, contacted, replied };
+  }, [doneRows, memoryStore.outcomes]);
 
   const handleSelectDomainFromVerdict = useCallback((domain: string) => {
     const found = rowsRef.current.find(
@@ -2204,7 +2275,7 @@ export function SalvoWorkspace({
 
         {/* Main Split Workspace: Matrix OR Weekly Rhythm + Account Inspector */}
         {rows.length > 0 && (
-          <section className="grid gap-5 lg:grid-cols-12">
+          <section id="results" className="grid scroll-mt-28 gap-5 lg:grid-cols-12">
             {/* Left: Matrix / Weekly Rhythm Switcher */}
             <div className="flex min-w-0 flex-col gap-3 lg:col-span-7">
               {/* View Mode + Sort + Export Bar */}
@@ -2316,6 +2387,50 @@ export function SalvoWorkspace({
                 )}
               </div>
 
+              {doneRows.length > 0 && (
+                <div
+                  role="group"
+                  aria-label="Filter accounts"
+                  className="flex flex-wrap items-center gap-1.5"
+                >
+                  {(
+                    [
+                      { id: "all", label: "All", count: rows.length },
+                      { id: "contact", label: "Worth Tue", count: contactCount },
+                      { id: "consider", label: "Consider", count: considerCount },
+                      { id: "skip", label: "Skip", count: skipCount },
+                      { id: "none", label: "Not contacted", count: filterCounts.none },
+                      { id: "contacted", label: "Contacted", count: filterCounts.contacted },
+                      { id: "replied", label: "Replied", count: filterCounts.replied },
+                    ] as const
+                  ).map((chip) => {
+                    const active = resultFilter === chip.id;
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setResultFilter(chip.id)}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] font-bold transition-colors ${
+                          active
+                            ? "border-ink bg-ink text-canvas"
+                            : "border-border bg-surface text-ink-muted hover:border-ink hover:text-ink"
+                        }`}
+                      >
+                        {chip.label}
+                        <span
+                          className={`tabular-nums ${
+                            active ? "text-canvas/70" : "text-ink-subtle"
+                          }`}
+                        >
+                          {chip.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {viewMode === "weekly" ? (
                 <WeeklyRhythmPanel
                   rows={rows}
@@ -2325,8 +2440,22 @@ export function SalvoWorkspace({
                   onSetOutcome={handleSetOutcome}
                 />
               ) : (
-                <div className="overflow-hidden rounded-xl border border-border bg-surface">
-                  <div className="divide-y divide-border">
+                <div>
+                  {displayedRows.length === 0 && (
+                    <div className="rounded-xl border border-dashed border-border-strong bg-surface px-4 py-8 text-center">
+                      <p className="text-xs font-bold text-ink">
+                        No accounts match this filter.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setResultFilter("all")}
+                        className="mt-2 inline-flex cursor-pointer items-center rounded-md border border-border bg-canvas px-2.5 py-1 text-[11px] font-bold text-ink transition hover:border-ink"
+                      >
+                        Reset filter
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex flex-col gap-2.5">
                     {displayedRows.map((row) => {
                       const isSelected = selectedRow?.id === row.id;
                       const topSignal = row.signals[0];
@@ -2340,11 +2469,22 @@ export function SalvoWorkspace({
                       return (
                         <div
                           key={row.id}
+                          data-account-node={row.domain}
                           onClick={() => setSelectedRowId(row.id)}
-                          className={`cursor-pointer px-4 py-3.5 transition ${
-                            isSelected ? "bg-accent-soft/40" : "hover:bg-canvas/80"
+                          className={`group relative cursor-pointer rounded-xl border bg-surface px-4 py-3.5 pl-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(17,17,16,0.06)] ${
+                            isSelected
+                              ? "border-accent bg-accent-soft/30"
+                              : "border-border hover:border-ink"
                           }`}
                         >
+                          <span
+                            aria-hidden="true"
+                            className={`absolute left-[-5px] top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full border-2 bg-surface transition-colors ${
+                              isSelected
+                                ? "border-accent"
+                                : "border-border-strong group-hover:border-ink"
+                            }`}
+                          />
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
@@ -2387,16 +2527,6 @@ export function SalvoWorkspace({
                                     )}
                                   </>
                                 )}
-                                {outcome === "replied" && (
-                                  <span className="rounded bg-emerald-700 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white">
-                                    Replied
-                                  </span>
-                                )}
-                                {outcome === "contacted" && (
-                                  <span className="rounded bg-ink px-1.5 py-0.5 font-mono text-[10px] font-medium text-canvas">
-                                    Contacted
-                                  </span>
-                                )}
                                 {row.status === "blocked" && (
                                   <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-800">
                                     <ShieldAlert className="h-3 w-3" />
@@ -2426,6 +2556,24 @@ export function SalvoWorkspace({
                                         &ldquo;{topSignal.quote}&rdquo;
                                       </span>
                                     </div>
+                                  )}
+                                </div>
+                              )}
+
+                              {row.status === "done" && (
+                                <div className="mt-2">
+                                  {row.verdict !== "skip" ? (
+                                    <StatusChain
+                                      compact
+                                      subject={row.companyName}
+                                      status={outcome}
+                                      onChange={(next) => handleSetOutcome(row, next)}
+                                      stopPropagation
+                                    />
+                                  ) : (
+                                    <span className="font-mono text-[10px] text-ink-subtle">
+                                      Skip — no outreach, no follow-ups drafted
+                                    </span>
                                   )}
                                 </div>
                               )}

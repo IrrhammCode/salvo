@@ -28,7 +28,7 @@ No real auth, no database, no sending email. Salvo ends at drafts, a Tuesday/Thu
 |---|---|
 | **`/`** | Bold editorial landing page — two-column hero with an animated Crawl → Judge → Draft static preview, honest proof strip, Before/After band, "Who it's for" scope band, interactive Product Anatomy stepper, 1-click Judge Demo Access, FAQ accordion, closing CTA band, and a vermilion scroll-progress line. |
 | **`/login`** | 1-click demo account chooser — **Irham · Services Founder** and **Alex · SaaS Founder**, with what each pre-loads, `Active now` badge, and sanitized `?next=/app...` support. Zero passwords. |
-| **`/app`** | SaaS workspace shell — 236px sidebar / mobile 4-tab bar, top bar with section title + Nexus status pill. Four tabs: **Dashboard** (empty Quick-Start vs populated KPIs, Continue banner, Local Angle Performance, Recent Batches), **Researcher** (`SalvoWorkspace` engine), **Weekly Plan** (Tuesday/Thursday/Skip board, execution progress, Copy Qualified, Export CSV, inspector drawer), **Demo Profile** (profile switch, offer defaults, live Nexus ping, inline-confirmed Clear All Local Data). |
+| **`/app`** | Single-page **Signal Flow** workspace (no tabs/sidebar): sticky top bar + section jump bar, hero KPIs, animated 5-node pipeline (Input → Crawl → Judge → Outreach → This week), live Researcher engine with auto-loaded latest batch, account node cards with inline `Not contacted → Contacted → Replied` status chains + filters, Weekly Plan board, Recent Batches, and Settings (profile switch, Nexus ping, clear data). |
 
 ---
 
@@ -37,7 +37,7 @@ No real auth, no database, no sending email. Salvo ends at drafts, a Tuesday/Thu
 - **Typography:** `Archivo` (weights 400–900, variable) for both display headlines (extrabold, tight tracking) and UI copy, paired with `JetBrains Mono` for domains, scores, timers, tok/s, and source pills. All numerals use `tabular-nums`.
 - **Logo:** custom Salvo mark (`src/components/SalvoLogo.tsx`) — three ascending volley strokes on an ink tile with the leading stroke in Signal Vermilion — plus the extrabold `Salvo.` wordmark. The same mark drives the favicon (`src/app/icon.tsx`) and Open Graph image (`src/app/opengraph-image.tsx`).
 - **Palette:** warm alabaster canvas `#FAFAF8`, white surfaces, ink `#111110`, muted `#5C5B57`, subtle `#75736D`, hairline `#E6E4DE`, and a single Signal Vermilion accent `#E54D1F`. No gradients, no glassmorphism, no emoji.
-- **Motion:** staggered hero fade-up, scroll reveals (`Reveal`), route transitions (`src/app/template.tsx`), tab/drawer/modal transitions, card hover lift, animated score bars, and the auto-cycling landing demos — all disabled under `prefers-reduced-motion`, with pause controls on the hero preview.
+- **Motion:** staggered hero fade-up, scroll reveals (`Reveal`), route transitions (`src/app/template.tsx`), drawer/modal transitions, card hover lift, animated pipeline connectors and score bars, and the auto-cycling landing demos — all disabled under `prefers-reduced-motion`, with pause controls on the hero preview.
 - **Accessibility:** skip-to-content link, `:focus-visible` rings in Signal Vermilion, `aria-current` on active nav, `aria-expanded` FAQ, `aria-pressed` steppers, WCAG-AA contrast for subtle text.
 
 ---

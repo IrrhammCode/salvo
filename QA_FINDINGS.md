@@ -109,3 +109,21 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 - Visual QA captured at 1440×900, 1280×800, 375×812 across landing, login, populated Dashboard, Researcher results, Weekly Plan, inspector drawer, Demo Profile, and How-it-works modal — zero overflow, zero console errors.
 - Performance (headless Chromium, 1280×800, local prod build): `/` LCP 732ms · CLS 0 · 15 resources · 249KB transfer · 2 font files; `/login` LCP 684ms · CLS 0; `/app` LCP 400ms · CLS 0.0002.
 - Live Fireworks re-check on port 3000: `/api/health` `fireworksConfigured: true`; `/api/stream-test` 0.91s TTFT 900ms (routed `deepseek-v4p1-flash-1214-ultrafast`); 10-domain services batch 5.87s — 9 rows done, 1 blocked (SSRF/crawl guard), 6,776 tokens, Nexus router reported `glm-5p3-flash`.
+
+
+---
+
+## Pass #4 — Single-Page Signal Flow Workspace (Node Theme)
+
+### Changes shipped
+
+- **One page instead of four tabs:** removed the 236px sidebar, mobile 4-tab bar and `NAV_ITEMS`; `/app` is now one scrollable page with a slim top bar and a sticky `SectionJumpBar` (`Flow · Results · This week · Batches · Settings`).
+- **Node theme:** new `NodePipeline` (5 connected nodes on an SVG dot-grid canvas, port dots, idle/running/done states, live step counts, dash-flow connectors) + `StatusChain` (`Not contacted → Contacted → Replied` on every qualified account node) + node-style account rows with port dots and filter chips with counts.
+- **Results are immediate:** the latest saved batch auto-loads into the workspace on hydrate and profile switch; status changes persist synchronously before notifying parents so the pipeline, KPIs and filters update in the same tick.
+- **Shared progress contract:** `SalvoWorkspace` gained `onProgressChange` (coarse snapshot: running, crawled, judged, completed, blocked) feeding the pipeline without re-rendering per token.
+- **Docs & tests:** E2E migrated from tab navigation to section scrolling + new Signal Flow test (pipeline metrics, status chain persistence, aria-pressed, filters) — 16/16. AGENTS, taste-and-design, architecture and README updated.
+
+### Verification
+
+- `pnpm typecheck && pnpm build` clean; taste grep gate PASS; `pnpm test` 21/21; `pnpm test:e2e` 16/16.
+- Visual QA at 1280×800 and 375×812: cold + populated top, flow, results, weekly plan, settings — zero horizontal overflow (`scrollWidth === clientWidth`).

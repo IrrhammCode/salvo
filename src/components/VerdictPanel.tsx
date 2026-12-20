@@ -29,7 +29,7 @@ export function VerdictPanel({
   const angleLabel = verdict ? getAngleOption(verdict.angle).label : "";
 
   return (
-    <section className="animate-fade-up overflow-hidden rounded-xl border border-ink/20 bg-surface shadow-[0_1px_3px_rgba(17,17,16,0.06)]">
+    <section id="verdict" className="animate-fade-up scroll-mt-28 overflow-hidden rounded-xl border border-ink/20 bg-surface shadow-[0_1px_3px_rgba(17,17,16,0.06)]">
       {/* Top Editorial Masthead */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-ink px-5 py-3 text-canvas">
         <div className="flex items-center gap-2.5">

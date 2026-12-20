@@ -124,6 +124,12 @@ h2 {
   }
 }
 
+@keyframes salvo-dash {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
+
 @keyframes salvo-bar-grow {
   from {
     transform: scaleX(0);
@@ -159,6 +165,10 @@ h2 {
 
 .animate-pulse-dot {
   animation: salvo-pulse-dot 2s ease-in-out infinite;
+}
+
+.flow-dash {
+  animation: salvo-dash 0.7s linear infinite;
 }
 
 .stagger-1 {

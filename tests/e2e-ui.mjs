@@ -281,20 +281,17 @@ async function main() {
     })`);
   }
 
+  // Single-page workspace: sections are always rendered; "opening a tab"
+  // now means scrolling its section into view.
   async function openTab(tabId) {
-    const labels = {
-      dashboard: { desktop: "Dashboard", mobile: "Home" },
-      researcher: { desktop: "Researcher", mobile: "Research" },
-      weekly: { desktop: "Weekly Plan", mobile: "Plan" },
-      profile: { desktop: "Demo Profile", mobile: "Profile" },
-    }[tabId];
-    if (viewport.width < 1024) {
-      const ok = await clickText('nav[aria-label="Workspace tabs"] button', labels.mobile, true);
-      if (!ok) throw new Error(`mobile tab not found: ${labels.mobile}`);
-    } else {
-      const ok = await clickText("aside nav button", labels.desktop);
-      if (!ok) throw new Error(`sidebar tab not found: ${labels.desktop}`);
-    }
+    const targets = {
+      dashboard: "flow",
+      researcher: "flow",
+      weekly: "this-week",
+      profile: "settings",
+    };
+    const id = targets[tabId] ?? tabId;
+    await evalJs(`document.getElementById(${JSON.stringify(id)})?.scrollIntoView({ block: "start" })`);
     await sleep(350);
   }
 
@@ -612,11 +609,11 @@ async function main() {
       const afterNext = await evalJs(`({
         path: location.pathname + location.search,
         badgeAlex: document.querySelector ? document.querySelector("header").innerText.includes("Alex · Demo") : false,
-        researcher: document.querySelector("header").innerText.includes("Researcher"),
+        workspace: !!document.querySelector("#flow") && !!document.querySelector("#results"),
       })`);
       assertEq(afterNext.path, "/app", "?next= query stripped after AppShell handles preset");
       assert(afterNext.badgeAlex, "preset=founder-saas switches to Alex profile");
-      assert(afterNext.researcher, "?next=/app?preset=... opens Researcher");
+      assert(afterNext.workspace, "?next=/app?preset=... opens the single-page workspace");
 
       await goto("/login?next=" + encodeURIComponent("https://evil.example/phish"));
       await clickFirst('button[aria-label^="Continue as Irham"]');
@@ -631,15 +628,17 @@ async function main() {
       await goto("/app");
       const dash = await evalJs(`({
         guide: document.body.innerText.includes("Your first 10 accounts in about 5 seconds"),
-        launchServices: document.body.innerText.includes("Launch Services Batch"),
-        launchSaas: document.body.innerText.includes("Launch SaaS Batch"),
-        pasteOwn: document.body.innerText.includes("Or paste your own 10 domains"),
+        pipeline: document.body.innerText.includes("SIGNAL FLOW") && document.body.innerText.includes("No batch yet"),
+        presets: document.body.innerText.includes("Founder selling services") && document.body.innerText.includes("Founder selling SaaS"),
+        inputs: !!document.querySelector("#offer-input") && !!document.querySelector("#domains-input"),
         noKpi: !document.body.innerText.includes("BATCHES RUN"),
         welcome: document.body.innerText.includes("Welcome back, Irham"),
+        jump: ["#flow", "#this-week", "#settings"].every((h) => !!document.querySelector('a[href="' + h + '"]')),
       })`);
       assert(dash.welcome, "cold visit greeting missing");
-      assert(dash.guide && dash.launchServices && dash.launchSaas && dash.pasteOwn, "empty-state quick start incomplete");
-      assert(dash.noKpi, "empty dashboard must not show 0/0/0/0 KPI grid");
+      assert(dash.guide && dash.pipeline && dash.presets && dash.inputs, "empty-state single-page workspace incomplete");
+      assert(dash.jump, "section jump bar links missing");
+      assert(dash.noKpi, "empty workspace must not show 0/0/0/0 KPI grid");
       let info = await overflowInfo();
       assert(info.ok, `empty dashboard overflow: ${info.sw} > ${info.cw}`);
 
@@ -692,13 +691,15 @@ async function main() {
       await sleep(500);
 
       const loaded = await evalJs(`({
-        header: document.querySelector("header").innerText.includes("Researcher"),
+        results: !!document.querySelector("#results"),
         rows: document.body.innerText.includes("applewoodfixit.com") && document.body.innerText.includes("roto-rooter.com"),
         hasSigButton: !!document.querySelector('button[title*="click to pin"]'),
+        autoLoaded: document.querySelectorAll("[data-account-node]").length,
       })`);
-      assert(loaded.header, "Researcher tab not active after reopening batch");
+      assert(loaded.results, "results section missing after reopening batch");
       assert(loaded.rows, "saved batch rows not rendered");
       assert(loaded.hasSigButton, "interactive [[sig:N]] highlight button missing");
+      assertEq(loaded.autoLoaded, 5, "saved batch should auto-load into the single-page workspace");
 
       await clickFirst('button[title*="click to pin"]');
       await sleep(250);
@@ -730,7 +731,13 @@ async function main() {
       assert(before.columns, "weekly board columns missing");
       assert(before.copy && before.csv, "weekly header actions missing");
 
-      await clickText("button", "Cooper Climate Control");
+      const openedCard = await evalJs(`(() => {
+        const el = Array.from(document.querySelectorAll('#this-week button')).find((b) => b.innerText.includes("Cooper Climate Control"));
+        if (!el) return false;
+        el.click();
+        return true;
+      })()`);
+      assert(openedCard, "weekly board card button missing");
       await sleep(400);
       const drawerOpen = await evalJs(`!!document.querySelector('[role="dialog"]')`);
       assert(drawerOpen, "Weekly Plan inspector drawer did not open");
@@ -834,7 +841,7 @@ async function main() {
     });
 
     // ===== 6b. Corrupted storage self-heal (regression) =====
-    await test("corrupted / malformed localStorage self-heals cleanly across all /app tabs", async () => {
+    await test("corrupted / malformed localStorage self-heals cleanly across all /app sections", async () => {
       await setViewport(VIEWPORTS[1]);
       await goto("/", 600);
       await evalJs(`localStorage.setItem("salvo_demo_workspace_v1", '{"version":1,"savedBatches":[{"id":"x"'); localStorage.setItem("salvo_angle_memory_v1", '{"outcomes":{"a.com":{"status":"contacted"');`);
@@ -958,6 +965,73 @@ async function main() {
       assertEq(csv.lines, 5, "CSV line count (header + 4 qualified rows)");
     });
 
+    // ===== 6e. Signal Flow: node pipeline, status chain, filters =====
+    await test("single-page Signal Flow: pipeline reflects status changes, status chain persists, filters narrow account nodes", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await seedWorkspace();
+      await openTab("results");
+      await sleep(400);
+
+      const initial = await evalJs(`({
+        nodes: document.querySelectorAll("#flow ol li").length,
+        cards: document.querySelectorAll("[data-account-node]").length,
+        outreach: document.body.innerText.includes("2 contacted · 1 replied"),
+      })`);
+      assertEq(initial.nodes, 5, "pipeline should render 5 nodes");
+      assertEq(initial.cards, 5, "account nodes should render for the saved batch");
+      assert(initial.outreach, "pipeline outreach metric missing initial counts");
+
+      // Mark Cooper Climate Control (currently not contacted) as contacted via the inline status chain
+      const clickedContacted = await evalJs(`(() => {
+        const btn = document.querySelector('button[aria-label="Mark Cooper Climate Control as contacted"]');
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`);
+      assert(clickedContacted, "status chain Contacted button missing on account node");
+      await sleep(350);
+      const afterContacted = await evalJs(`({
+        stored: JSON.parse(localStorage.getItem("salvo_angle_memory_v1")).outcomes["cooperclimatecontrol.com"]?.status ?? null,
+        pressed: document.querySelector('button[aria-label="Mark Cooper Climate Control as contacted"]')?.getAttribute("aria-pressed"),
+        pipeline: document.body.innerText.includes("3 contacted · 1 replied"),
+      })`);
+      assertEq(afterContacted.stored, "contacted", "status chain did not persist contacted");
+      assertEq(afterContacted.pressed, "true", "status chain aria-pressed not updated");
+      assert(afterContacted.pipeline, "pipeline outreach metric did not update");
+
+      // Replied step
+      await evalJs(`document.querySelector('button[aria-label="Mark Cooper Climate Control as replied"]')?.click()`);
+      await sleep(350);
+      const afterReplied = await evalJs(`({
+        stored: JSON.parse(localStorage.getItem("salvo_angle_memory_v1")).outcomes["cooperclimatecontrol.com"]?.status ?? null,
+        pipeline: document.body.innerText.includes("3 contacted · 2 replied"),
+      })`);
+      assertEq(afterReplied.stored, "replied", "status chain did not persist replied");
+      assert(afterReplied.pipeline, "pipeline replied metric did not update");
+
+      // Filter chips narrow account nodes
+      const filterResult = await evalJs(`(() => {
+        const chip = Array.from(document.querySelectorAll('#results [aria-label="Filter accounts"] button')).find((b) => b.innerText.startsWith("Replied"));
+        if (!chip) return null;
+        chip.click();
+        return true;
+      })()`);
+      assert(filterResult, "status filter chip missing");
+      await sleep(350);
+      const filtered = await evalJs(`({
+        cards: Array.from(document.querySelectorAll("[data-account-node]")).map((n) => n.getAttribute("data-account-node")),
+        pressed: Array.from(document.querySelectorAll('#results [aria-label="Filter accounts"] button')).find((b) => b.innerText.startsWith("Replied"))?.getAttribute("aria-pressed"),
+      })`);
+      assertEq(filtered.cards.length, 2, "Replied filter should show 2 accounts");
+      assert(filtered.cards.includes("applewoodfixit.com") && filtered.cards.includes("cooperclimatecontrol.com"), "Replied filter returned wrong accounts");
+      assertEq(filtered.pressed, "true", "filter chip aria-pressed not set");
+
+      // Reset to all via chip
+      await evalJs(`Array.from(document.querySelectorAll('#results [aria-label="Filter accounts"] button')).find((b) => b.innerText.startsWith("All"))?.click()`);
+      await sleep(300);
+      assertEq(await evalJs(`document.querySelectorAll("[data-account-node]").length`), 5, "All filter should restore 5 account nodes");
+    });
+
     // ===== 7. Keyboard: Esc closes How-it-works modal =====
     await test("keyboard: Esc closes How it works modal; no focus trap", async () => {
       await setViewport(VIEWPORTS[1]);
@@ -971,7 +1045,7 @@ async function main() {
     });
 
     // ===== 8. Overflow matrix: every route + every tab at 3 viewports =====
-    await test("zero horizontal overflow at 1440×900, 1280×800, 375×812 across /, /login and all 4 /app tabs", async () => {
+    await test("zero horizontal overflow at 1440×900, 1280×800, 375×812 across /, /login and all /app sections", async () => {
       for (const vp of VIEWPORTS) {
         await setViewport(vp);
         await goto("/");

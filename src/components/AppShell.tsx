@@ -5,18 +5,12 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
-  ArrowUpRight,
-  CalendarDays,
   Check,
   CircleHelp,
-  LayoutDashboard,
   Loader2,
-  Play,
   RefreshCw,
-  Search,
   ShieldCheck,
   Trash2,
-  UserRound,
   X,
   Zap,
 } from "lucide-react";
@@ -27,6 +21,8 @@ import {
 } from "@/components/SalvoWorkspace";
 import { WeeklyPlanBoard } from "@/components/WeeklyPlanBoard";
 import { SalvoBrand } from "@/components/SalvoLogo";
+import { NodePipeline, EMPTY_WORKSPACE_PROGRESS, type WorkspaceProgress } from "@/components/NodePipeline";
+import { SectionJumpBar } from "@/components/SectionJumpBar";
 import {
   clearAngleMemory,
   loadAngleMemory,
@@ -52,8 +48,6 @@ import { assignWeeklySlots } from "@/lib/csv";
 import { FOUNDER_PRESETS } from "@/lib/presets";
 import type { BatchRowResult, FounderOutcomeStatus } from "@/lib/types";
 
-type AppTab = "dashboard" | "researcher" | "weekly" | "profile";
-
 interface HealthState {
   ok: boolean;
   fireworksConfigured: boolean;
@@ -61,18 +55,6 @@ interface HealthState {
   defaultModelShort: string;
   timestamp?: string;
 }
-
-const NAV_ITEMS: Array<{
-  id: AppTab;
-  label: string;
-  shortLabel: string;
-  icon: typeof LayoutDashboard;
-}> = [
-  { id: "dashboard", label: "Dashboard", shortLabel: "Home", icon: LayoutDashboard },
-  { id: "researcher", label: "Researcher", shortLabel: "Research", icon: Search },
-  { id: "weekly", label: "Weekly Plan", shortLabel: "Plan", icon: CalendarDays },
-  { id: "profile", label: "Demo Profile", shortLabel: "Profile", icon: UserRound },
-];
 
 function formatSavedAt(iso: string): string {
   const d = new Date(iso);
@@ -99,7 +81,9 @@ export function AppShell() {
     createDefaultDemoWorkspace(),
   );
   const [hydrated, setHydrated] = useState(false);
-  const [tab, setTab] = useState<AppTab>("dashboard");
+  const [workspaceProgress, setWorkspaceProgress] = useState<WorkspaceProgress>(
+    EMPTY_WORKSPACE_PROGRESS,
+  );
   const [activeBatch, setActiveBatch] = useState<SavedWeeklyBatch | null>(null);
   const [presetRequest, setPresetRequest] = useState<PresetRunRequest | null>(null);
   const [loadedBatchRequest, setLoadedBatchRequest] =
@@ -137,6 +121,12 @@ export function AppShell() {
 
   const refreshMemory = useCallback(() => {
     setMemoryStore(loadAngleMemory());
+  }, []);
+
+  const scrollToSection = useCallback((id: string) => {
+    if (typeof window !== "undefined") {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }, []);
 
   const fetchHealth = useCallback(async () => {
@@ -272,6 +262,9 @@ export function AppShell() {
     const latest =
       loaded.savedBatches.find((b) => b.profileId === loaded.activeProfileId) ?? null;
     setActiveBatch(latest);
+    if (latest) {
+      setLoadedBatchRequest({ batch: latest, nonce: nextNonce() });
+    }
     setHydrated(true);
     void fetchHealth();
   }, [fetchHealth]);
@@ -292,10 +285,10 @@ export function AppShell() {
         next.savedBatches.find((b) => b.profileId === matchedProfile) ?? null,
       );
     }
-    setTab("researcher");
     setPresetRequest({ presetId, autoRun: autorun, nonce: nextNonce() });
     router.replace("/app", { scroll: false });
-  }, [router, searchParams]);
+    setTimeout(() => scrollToSection("flow"), 80);
+  }, [router, searchParams, scrollToSection]);
 
   const activeProfile = getDemoProfile(store.activeProfileId);
   const profileDefaults = store.profileDefaults[activeProfile.id];
@@ -327,14 +320,7 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [howOpen]);
 
-  const selectTab = useCallback(
-    (next: AppTab) => {
-      setTab(next);
-      if (next !== "researcher") refreshMemory();
-      if (typeof window !== "undefined") window.scrollTo({ top: 0 });
-    },
-    [refreshMemory],
-  );
+
 
   const handleBatchSaved = useCallback((batch: SavedWeeklyBatch) => {
     setStore(loadDemoWorkspace());
@@ -359,24 +345,32 @@ export function AppShell() {
     [],
   );
 
-  const handleQuickLaunch = useCallback((presetId: string) => {
-    setPresetRequest({ presetId, autoRun: true, nonce: nextNonce() });
-    setTab("researcher");
-  }, []);
+  const handleQuickLaunch = useCallback(
+    (presetId: string) => {
+      setPresetRequest({ presetId, autoRun: true, nonce: nextNonce() });
+      scrollToSection("flow");
+    },
+    [scrollToSection],
+  );
 
-  const handleOpenSavedBatch = useCallback((batch: SavedWeeklyBatch) => {
-    setLoadedBatchRequest({ batch, nonce: nextNonce() });
-    setActiveBatch(batch);
-    setTab("researcher");
-    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
-  }, []);
+  const handleOpenSavedBatch = useCallback(
+    (batch: SavedWeeklyBatch) => {
+      setLoadedBatchRequest({ batch, nonce: nextNonce() });
+      setActiveBatch(batch);
+      refreshMemory();
+      scrollToSection("flow");
+    },
+    [scrollToSection, refreshMemory],
+  );
 
-  const handleOpenWeeklyPlan = useCallback((batch: SavedWeeklyBatch) => {
-    setActiveBatch(batch);
-    refreshMemory();
-    setTab("weekly");
-    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
-  }, [refreshMemory]);
+  const handleOpenWeeklyPlan = useCallback(
+    (batch: SavedWeeklyBatch) => {
+      setActiveBatch(batch);
+      refreshMemory();
+      scrollToSection("this-week");
+    },
+    [refreshMemory, scrollToSection],
+  );
 
   const handleDeleteSavedBatch = useCallback(
     (batchId: string) => {
@@ -395,11 +389,10 @@ export function AppShell() {
   const handleSwitchProfile = useCallback((profileId: DemoProfileId) => {
     const next = switchDemoProfile(profileId);
     setStore(next);
-    setActiveBatch(
-      next.savedBatches.find((b) => b.profileId === profileId) ?? null,
-    );
+    const latest = next.savedBatches.find((b) => b.profileId === profileId) ?? null;
+    setActiveBatch(latest);
     setPresetRequest(null);
-    setLoadedBatchRequest(null);
+    setLoadedBatchRequest(latest ? { batch: latest, nonce: nextNonce() } : null);
     setWorkspaceNonce((n) => n + 1);
     setClearedNotice(false);
     setConfirmClear(false);
@@ -456,7 +449,6 @@ export function AppShell() {
   const initialDomains = presetForProfile ? presetForProfile.domains.join("\n") : "";
 
   const weeklyBatch = activeBatch ?? profileBatches[0] ?? null;
-  const currentNav = NAV_ITEMS.find((item) => item.id === tab) ?? NAV_ITEMS[0];
   const weeklySlotStats = useMemo(() => {
     if (!weeklyBatch) return { today: 0, thursday: 0, skip: 0 };
     const slots = assignWeeklySlots(weeklyBatch.rows);
@@ -472,7 +464,20 @@ export function AppShell() {
     return { today, thursday, skip };
   }, [weeklyBatch]);
   const weeklyTueCount = weeklySlotStats.today;
-  const recentSidebarBatches = profileBatches.slice(0, 3);
+  const jumpItems = useMemo(() => {
+    const items: Array<{ id: string; label: string; badge?: string }> = [
+      { id: "flow", label: "Flow" },
+    ];
+    if (weeklyBatch) items.push({ id: "results", label: "Results" });
+    items.push({
+      id: "this-week",
+      label: "This week",
+      badge: weeklyTueCount > 0 ? `${weeklyTueCount} Tue` : undefined,
+    });
+    items.push({ id: "batches", label: "Batches" });
+    items.push({ id: "settings", label: "Settings" });
+    return items;
+  }, [weeklyBatch, weeklyTueCount]);
   const nexusStatus = health
     ? health.fireworksConfigured
       ? "ready"
@@ -492,22 +497,10 @@ export function AppShell() {
       <header className="sticky top-0 z-30 border-b border-border bg-canvas">
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
-            <Link
-              href="/"
-              className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:hidden"
-            >
-              <SalvoBrand size="sm" />
-            </Link>
-            <span className="truncate text-[13px] font-bold tracking-tight text-ink sm:text-sm lg:hidden">
-              {currentNav.label}
-            </span>
-            <span className="hidden items-center gap-2 lg:flex">
-              <span className="text-sm font-bold tracking-tight text-ink">
-                {currentNav.label}
-              </span>
-              <span className="font-mono text-[10px] text-ink-subtle">
-                / {activeProfile.name} · local demo
-              </span>
+            <SalvoBrand href="/" size="md" />
+            <span className="hidden h-4 w-px bg-border sm:inline-block" />
+            <span className="hidden font-mono text-[10px] text-ink-subtle md:inline">
+              Workspace · {activeProfile.name} · local demo
             </span>
             <span
               title={`${activeProfile.email} · local demo session`}
@@ -529,11 +522,11 @@ export function AppShell() {
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
-              onClick={() => selectTab("profile")}
+              onClick={() => scrollToSection("settings")}
               title={`Fireworks Nexus: ${nexusStatus}${
                 health ? ` · model ${health.defaultModel}` : ""
               }`}
-              aria-label={`Fireworks Nexus status: ${nexusStatus}. Open Demo Profile`}
+              aria-label={`Fireworks Nexus status: ${nexusStatus}. Open profile settings`}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-1.5 py-1.5 font-mono text-[11px] font-medium text-ink-muted transition hover:border-ink hover:text-ink sm:px-2 sm:py-1"
             >
               <span className={`h-1.5 w-1.5 rounded-full ${nexusDotClass}`} />
@@ -560,177 +553,11 @@ export function AppShell() {
         </div>
       </header>
 
-      {/* Mobile compact tab bar (375px) */}
-      <nav
-        aria-label="Workspace tabs"
-        className="grid grid-cols-4 border-b border-border bg-surface lg:hidden"
-      >
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => selectTab(item.id)}
-              aria-current={active ? "page" : undefined}
-              className={`flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 border-b-2 px-1 py-2 text-[11px] font-medium transition ${
-                active
-                  ? "border-accent text-ink"
-                  : "border-transparent text-ink-muted hover:text-ink"
-              }`}
-            >
-              <span className="relative">
-                <Icon className={`h-4 w-4 ${active ? "text-accent" : ""}`} />
-                {item.id === "weekly" && weeklyTueCount > 0 && (
-                  <span className="absolute -right-1 -top-0.5 h-1.5 w-1.5 rounded-full bg-accent" />
-                )}
-              </span>
-              <span className="truncate">{item.shortLabel}</span>
-            </button>
-          );
-        })}
-      </nav>
+      <SectionJumpBar items={jumpItems} />
 
-      <div className="flex min-w-0 flex-1">
-        {/* Slim persistent left sidebar (desktop) */}
-        <aside className="hidden w-[236px] shrink-0 border-r border-border bg-canvas lg:sticky lg:top-14 lg:flex lg:h-[calc(100vh-3.5rem)] lg:flex-col lg:overflow-y-auto">
-          <div className="flex h-12 shrink-0 items-center border-b border-border/70 px-4">
-            <SalvoBrand href="/" size="md" />
-          </div>
-
-          <nav
-            aria-label="Workspace navigation"
-            className="flex shrink-0 flex-col gap-0.5 p-3"
-          >
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => selectTab(item.id)}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition-all duration-200 ${
-                    active
-                      ? "bg-ink text-canvas"
-                      : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
-                  }`}
-                >
-                  <Icon
-                    className={`h-4 w-4 shrink-0 ${active ? "text-accent" : ""}`}
-                  />
-                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                  {item.id === "weekly" && weeklyTueCount > 0 && (
-                    <span
-                      title={`${weeklyTueCount} Tuesday shots in the active batch`}
-                      className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums ${
-                        active
-                          ? "bg-canvas/15 text-canvas"
-                          : "border border-accent-border bg-accent-soft text-accent"
-                      }`}
-                    >
-                      {weeklyTueCount} Tue
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Recent saved batches — last 3, 1-click jump */}
-          <div className="shrink-0 border-t border-border px-3 py-3">
-            <div className="flex items-center justify-between px-1.5">
-              <span className="font-mono text-[10px] font-medium uppercase tracking-wider text-ink-subtle">
-                Recent batches
-              </span>
-              {profileBatches.length > 0 && (
-                <span className="font-mono text-[10px] tabular-nums text-ink-subtle">
-                  {profileBatches.length}
-                </span>
-              )}
-            </div>
-            {recentSidebarBatches.length === 0 ? (
-              <p className="mt-1.5 px-1.5 text-[11px] leading-relaxed text-ink-subtle">
-                Completed runs appear here for 1-click reopening.
-              </p>
-            ) : (
-              <div className="mt-1.5 flex flex-col gap-0.5">
-                {recentSidebarBatches.map((batch) => {
-                  const worth = batch.rows.filter(
-                    (r) => r.status === "done" && r.verdict === "contact",
-                  ).length;
-                  const isCurrent = activeBatch?.id === batch.id;
-                  return (
-                    <button
-                      key={batch.id}
-                      type="button"
-                      onClick={() => handleOpenSavedBatch(batch)}
-                      title={`Open saved batch · ${batch.offer}`}
-                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-1.5 py-1.5 text-left transition ${
-                        isCurrent
-                          ? "bg-surface-subtle text-ink"
-                          : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
-                      }`}
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-[11px] font-medium">
-                          {batchShortLabel(batch)}
-                        </span>
-                        <span className="block truncate font-mono text-[10px] text-ink-subtle">
-                          {formatSavedAt(batch.savedAt)}
-                        </span>
-                      </span>
-                      <span className="shrink-0 font-mono text-[10px] tabular-nums text-emerald-700">
-                        {worth} Tue
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Active demo founder profile pill */}
-          <div className="mt-auto shrink-0 border-t border-border p-3">
-            <button
-              type="button"
-              onClick={() => selectTab("profile")}
-              title={`${activeProfile.email} · manage demo profile`}
-              className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-surface p-2.5 text-left transition hover:border-ink"
-            >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-ink font-mono text-[10px] font-bold text-canvas">
-                {activeProfile.initials}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5">
-                  <span className="truncate text-xs font-bold text-ink">
-                    {activeProfile.name}
-                  </span>
-                  <span className="shrink-0 rounded border border-accent-border bg-accent-soft px-1 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wide text-accent">
-                    Demo
-                  </span>
-                </span>
-                <span
-                  title={activeProfile.role}
-                  className="block truncate font-mono text-[10px] text-ink-subtle"
-                >
-                  {activeProfile.role.replace(/^Solo\s+/, "")}
-                </span>
-              </span>
-              <ArrowRight className="h-3 w-3 shrink-0 text-ink-subtle" />
-            </button>
-            <p className="mt-2 px-1 font-mono text-[10px] leading-relaxed text-ink-subtle">
-              Local-only demo · no database · drafts end at export.
-            </p>
-          </div>
-        </aside>
-
-        {/* Tab content */}
-        <div id="main-content" tabIndex={-1} className="min-w-0 flex-1 outline-none">
-          {tab === "dashboard" && (
-            <div className="animate-tab-in mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-5 sm:px-6">
+      <div id="main-content" tabIndex={-1} className="min-w-0 flex-1 outline-none">
+        {/* Hero: greeting + honest KPIs + quick-start */}
+        <div className="mx-auto flex w-full max-w-[1340px] flex-col gap-5 px-4 py-5 sm:px-6">
               {/* Greeting */}
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
@@ -747,20 +574,21 @@ export function AppShell() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => selectTab("researcher")}
+                  onClick={() => scrollToSection("flow")}
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-ink px-3.5 py-2 text-xs font-bold text-canvas transition hover:bg-ink/90"
                 >
-                  Open Researcher
+                  Open workspace
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
 
-              {!hydrated ? (
-                <div className="rounded-xl border border-border bg-surface px-4 py-10 text-center text-xs text-ink-subtle">
-                  Loading local workspace…
-                </div>
-              ) : profileBatches.length === 0 ? (
-                <div className="flex flex-col gap-5">
+
+          {!hydrated ? (
+            <div className="rounded-xl border border-border bg-surface px-4 py-10 text-center text-xs text-ink-subtle">
+              Loading local workspace…
+            </div>
+          ) : profileBatches.length === 0 ? (
+            <div className="flex flex-col gap-5">
                   {/* Founder Quick-Start Guide */}
                   <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
                     <div className="flex flex-wrap items-end justify-between gap-2">
@@ -811,86 +639,9 @@ export function AppShell() {
                     </ol>
                   </section>
 
-                  {/* Prominent 1-click launch cards */}
-                  <section>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="text-sm font-bold tracking-tight text-ink">
-                        Launch your first weekly batch
-                      </h2>
-                      <span className="font-mono text-[11px] text-ink-subtle">
-                        1 click · streams 10 live accounts (~5s)
-                      </span>
-                    </div>
-                    <div className="mt-3 grid gap-3 md:grid-cols-2">
-                      {FOUNDER_PRESETS.map((preset) => {
-                        const isServices = preset.id === "founder-services";
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            onClick={() => handleQuickLaunch(preset.id)}
-                            className="card-lift group flex cursor-pointer flex-col items-start rounded-xl border border-border bg-surface p-5 text-left hover:border-ink"
-                          >
-                            <span className="flex w-full items-center justify-between gap-2">
-                              <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-accent">
-                                {preset.tag}
-                              </span>
-                              <span className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
-                                {preset.domains.length} domains
-                              </span>
-                            </span>
-                            <span className="mt-2 block text-base font-bold tracking-tight text-ink">
-                              {isServices
-                                ? "Launch Services Batch"
-                                : "Launch SaaS Batch"}
-                            </span>
-                            <span className="mt-0.5 block text-xs font-medium text-ink-muted">
-                              {isServices
-                                ? "10 HVAC & plumbing sites · 2 natural skips"
-                                : "10 dev-tool sites · 2 natural skips"}
-                            </span>
-                            <span className="mt-2 block text-xs leading-relaxed text-ink-muted">
-                              {preset.situation}
-                            </span>
-                            <span className="mb-4 mt-3 flex flex-wrap gap-1.5">
-                              {preset.domains.slice(0, 4).map((d) => (
-                                <span
-                                  key={d}
-                                  className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-muted"
-                                >
-                                  {d}
-                                </span>
-                              ))}
-                              <span className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-subtle">
-                                +{preset.domains.length - 4} more
-                              </span>
-                            </span>
-                            <span className="mt-auto inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-bold text-white transition group-hover:bg-accent-hover">
-                              <Play className="h-2.5 w-2.5 fill-current" />
-                              Launch 10 Accounts Live (~5s)
-                              <ArrowRight className="h-3.5 w-3.5" />
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-border-strong bg-surface px-4 py-3">
-                      <p className="text-xs text-ink-muted">
-                        Already have a list of 10 accounts you want researched?
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => selectTab("researcher")}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink"
-                      >
-                        Or paste your own 10 domains
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </section>
-                </div>
-              ) : (
-                <>
+            </div>
+          ) : (
+            <>
               {/* 4 honest local KPI cards */}
               <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div className="animate-fade-up stagger-1 rounded-xl border border-border bg-surface px-4 py-3.5 transition-colors hover:border-border-strong">
@@ -1055,58 +806,49 @@ export function AppShell() {
                 </section>
               )}
 
-              {/* Quick-Launch Presets */}
-              <section>
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-bold tracking-tight text-ink">
-                    Quick-launch a weekly batch
-                  </h2>
-                  <span className="font-mono text-[11px] text-ink-subtle">
-                    1 click · jumps to Researcher &amp; runs live (~5s)
-                  </span>
-                </div>
-                <div className="mt-3 grid gap-3 md:grid-cols-2">
-                  {FOUNDER_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => handleQuickLaunch(preset.id)}
-                      className="card-lift group flex cursor-pointer flex-col items-start rounded-xl border border-border bg-surface p-4 text-left hover:border-ink"
-                    >
-                      <div className="flex w-full items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-accent">
-                          {preset.tag}
-                        </span>
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-muted group-hover:text-ink">
-                          <Play className="h-2.5 w-2.5 fill-current" />
-                          Run 10 live
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </span>
-                      </div>
-                      <div className="mt-1.5 text-sm font-bold text-ink">
-                        {preset.name}
-                      </div>
-                      <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
-                        {preset.situation}
-                      </p>
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        {preset.domains.slice(0, 4).map((d) => (
-                          <span
-                            key={d}
-                            className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-muted"
-                          >
-                            {d}
-                          </span>
-                        ))}
-                        <span className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-subtle">
-                          +{preset.domains.length - 4} more
-                        </span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </section>
+            </>
+          )}
+        </div>
 
+        {/* Flow: node pipeline + live researcher engine */}
+        <div id="flow" className="scroll-mt-28 flex flex-col gap-5">
+          <div className="mx-auto w-full max-w-[1340px] px-4 sm:px-6">
+            <NodePipeline
+              batch={weeklyBatch}
+              memoryStore={memoryStore}
+              progress={workspaceProgress}
+            />
+          </div>
+          <SalvoWorkspace
+            key={`${activeProfile.id}-${workspaceNonce}`}
+            embedded
+            active
+            profileId={activeProfile.id}
+            initialOffer={profileDefaults.offer}
+            initialPersona={profileDefaults.targetPersona}
+            initialDomains={initialDomains}
+            presetRequest={presetRequest}
+            loadedBatchRequest={loadedBatchRequest}
+            onBatchSaved={handleBatchSaved}
+            onActiveBatchChange={handleActiveBatchChange}
+            onMemoryChange={refreshMemory}
+            onProgressChange={setWorkspaceProgress}
+          />
+        </div>
+
+        {/* This week: Tuesday / Thursday / Skip board */}
+        <div id="this-week" className="scroll-mt-28">
+          <WeeklyPlanBoard
+            batch={weeklyBatch}
+            profileName={activeProfile.name}
+            memoryStore={memoryStore}
+            onSetOutcome={handleSetOutcome}
+            onRunPreset={handleQuickLaunch}
+          />
+        </div>
+
+        {/* Recent saved batches */}
+        <div id="batches" className="scroll-mt-28 mx-auto flex w-full max-w-[1340px] flex-col gap-5 px-4 py-5 sm:px-6">
               {/* Recent Weekly Batches */}
               <section className="overflow-hidden rounded-xl border border-border bg-surface">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
@@ -1306,43 +1048,10 @@ export function AppShell() {
                   </>
                 )}
               </section>
-                </>
-              )}
-            </div>
-          )}
+        </div>
 
-          {/* Researcher — always mounted so a live run survives tab switches */}
-          <div className={tab === "researcher" ? "animate-tab-in block" : "hidden"}>
-            <SalvoWorkspace
-              key={`${activeProfile.id}-${workspaceNonce}`}
-              embedded
-              active={tab === "researcher"}
-              profileId={activeProfile.id}
-              initialOffer={profileDefaults.offer}
-              initialPersona={profileDefaults.targetPersona}
-              initialDomains={initialDomains}
-              presetRequest={presetRequest}
-              loadedBatchRequest={loadedBatchRequest}
-              onBatchSaved={handleBatchSaved}
-              onActiveBatchChange={handleActiveBatchChange}
-              onMemoryChange={refreshMemory}
-            />
-          </div>
-
-          {tab === "weekly" && (
-            <div className="animate-tab-in">
-            <WeeklyPlanBoard
-              batch={weeklyBatch}
-              profileName={activeProfile.name}
-              memoryStore={memoryStore}
-              onSetOutcome={handleSetOutcome}
-              onRunPreset={handleQuickLaunch}
-            />
-            </div>
-          )}
-
-          {tab === "profile" && (
-            <div className="animate-tab-in mx-auto flex w-full max-w-[960px] flex-col gap-5 px-4 py-5 sm:px-6">
+        {/* Profile & settings */}
+        <div id="settings" className="scroll-mt-28 mx-auto flex w-full max-w-[1340px] flex-col gap-5 px-4 py-5 sm:px-6">
               <div>
                 <h1 className="font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-ink">
                   Demo Profile
@@ -1723,8 +1432,6 @@ export function AppShell() {
                   </p>
                 )}
               </section>
-            </div>
-          )}
         </div>
       </div>
 
