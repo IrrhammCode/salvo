@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { EvidenceEmailPanel } from "@/components/EvidenceEmailPanel";
 import { DomainIcon } from "@/components/DomainIcon";
+import { formatShortDate, followupDue, nextWeekday } from "@/lib/dates";
+import { buildWeeklyMarkdown, triggerDownload } from "@/lib/export";
 import { HonestyChecklist } from "@/components/HonestyChecklist";
 import { ScoreBreakdownPanel } from "@/components/ScoreBreakdownPanel";
 import type { AngleMemoryStore } from "@/lib/angle-memory";
@@ -216,7 +218,8 @@ export function WeeklyPlanBoard({
   }
 
   const renderCard = (row: BatchRowResult) => {
-    const outcome = memoryStore.outcomes[row.domain.toLowerCase()]?.status ?? "none";
+    const outcomeEntry = memoryStore.outcomes[row.domain.toLowerCase()];
+    const outcome: FounderOutcomeStatus = outcomeEntry ? outcomeEntry.status : "none";
     const topSignal = row.signals[0];
     return (
       <button
@@ -254,6 +257,17 @@ export function WeeklyPlanBoard({
               Contacted
             </span>
           )}
+          {(() => {
+            if (outcome === "none") return null;
+            const entry = memoryStore.outcomes[row.domain.toLowerCase()];
+            const due = followupDue(entry?.updatedAt).label;
+            if (!due) return null;
+            return (
+              <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-800">
+                {due}
+              </span>
+            );
+          })()}
         </div>
 
         <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-ink-muted">
@@ -274,6 +288,9 @@ export function WeeklyPlanBoard({
     );
   };
 
+  const tuesdayDate = nextWeekday(2);
+  const thursdayDate = nextWeekday(4);
+
   const columns: Array<{
     key: WeeklySlot;
     title: string;
@@ -284,7 +301,7 @@ export function WeeklyPlanBoard({
   }> = [
     {
       key: "today",
-      title: "Today (Tuesday)",
+      title: `Today (Tuesday, ${formatShortDate(tuesdayDate)})`,
       helper: "Top 3 worth your first shot",
       items: grouped.today,
       icon: <CalendarDays className="h-3.5 w-3.5 text-accent" />,
@@ -292,7 +309,7 @@ export function WeeklyPlanBoard({
     },
     {
       key: "thursday",
-      title: "Thursday Wave",
+      title: `Thursday Wave (${formatShortDate(thursdayDate)})`,
       helper: "Qualified follow-on wave",
       items: grouped.thursday,
       icon: <Clock className="h-3.5 w-3.5 text-ink-muted" />,
@@ -341,6 +358,22 @@ export function WeeklyPlanBoard({
                 Copy Qualified
               </>
             )}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              batch &&
+              triggerDownload(
+                buildWeeklyMarkdown(batch),
+                `salvo-weekly-plan-${batch.savedAt.slice(0, 10)}.md`,
+                "text/markdown",
+              )
+            }
+            disabled={qualifiedRows.length === 0}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1.5 text-[11px] font-bold text-ink transition hover:border-ink disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="h-3 w-3" />
+            Export Markdown
           </button>
           <button
             type="button"
@@ -555,6 +588,7 @@ export function WeeklyPlanBoard({
                       followupDay3={selectedRow.followupDay3}
                       followupDay7={selectedRow.followupDay7}
                       signals={selectedRow.signals}
+                      crawledPages={selectedRow.crawledPages}
                       copiedKey={copiedKey}
                       onCopyText={(key, clean) => void copyText(key, clean)}
                     />

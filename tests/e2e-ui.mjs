@@ -361,7 +361,16 @@ async function main() {
       followupDay7: isSkip ? "" : "Day 7: low-pressure close if the timing is off.",
       linkedinDm: isSkip ? "" : `Quick note for ${name} about missed-call text-back.`,
       angle,
-      crawledPages: [],
+      crawledPages: [
+        {
+          url: `https://${domain}`,
+          source: "homepage",
+          title: `${name} homepage`,
+          excerpt: "Same-day service across the metro area",
+          charCount: 120,
+        },
+      ],
+      crawledContextText: `Same-day service across the metro area. Contact us at hello@${domain} for estimates.`,
       crawlStatus: "ok",
       crawlMs: 400,
       inferenceMs: 900,
@@ -738,13 +747,15 @@ async function main() {
       const before = await evalJs(`({
         progress: (document.body.innerText.match(/\\d+ of \\d+ Tuesday shots[^\\n]*/) || [""])[0],
         pct: (document.body.innerText.match(/\\d+%/) || [""])[0],
-        columns: ["Today (Tuesday)", "Thursday Wave", "Skip Entirely"].every(t => document.body.innerText.includes(t)),
+        columns: ["Today (Tuesday", "Thursday Wave", "Skip Entirely"].every(t => document.body.innerText.includes(t)),
+        dates: document.body.innerText.includes("Today (Tuesday, ") && document.body.innerText.includes("Thursday Wave ("),
         copy: document.body.innerText.includes("Copy Qualified"),
         csv: document.body.innerText.includes("Export CSV (No Skips)"),
       })`);
       assertEq(before.progress, "2 of 3 Tuesday shots marked contacted", "initial Tuesday progress");
       assertEq(before.pct, "67%", "initial progress pct");
       assert(before.columns, "weekly board columns missing");
+      assert(before.dates, "weekly board should show real upcoming Tue/Thu dates");
       assert(before.copy && before.csv, "weekly header actions missing");
 
       const openedCard = await evalJs(`(() => {
@@ -1033,9 +1044,13 @@ async function main() {
         dialog: !!document.querySelector('[role="dialog"]'),
         name: document.body.innerText.includes("Applewood Fix It"),
         emailPanel: document.body.innerText.includes("3-TOUCH OUTREACH"),
+        liveLink: !!document.querySelector('[role="dialog"] a[href="https://applewoodfixit.com"]') && document.body.innerText.includes("Open live page"),
+        contactHints: document.body.innerText.includes("hello@applewoodfixit.com"),
       })`);
       assert(drawer.dialog && drawer.name, "account node did not open the inspector drawer");
       assert(drawer.emailPanel, "drawer missing 3-touch outreach panel");
+      assert(drawer.liveLink, "evidence card should link to the live crawled page");
+      assert(drawer.contactHints, "drawer should list contact hints found on crawled pages");
       await evalJs(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
       await sleep(250);
       assert(!(await evalJs(`!!document.querySelector('[role="dialog"]')`)), "Esc must close the canvas drawer");
@@ -1083,6 +1098,14 @@ async function main() {
       assertEq(dimmed.dimmed, 4, "replied filter should dim 4 non-replied account nodes");
       assertEq(dimmed.pressed, "true", "canvas filter chip aria-pressed not set");
       await evalJs(`document.querySelector('[data-canvas-filter="all"]')?.click()`);
+      await sleep(250);
+
+      // Search dims non-matching account nodes
+      await setInput('input[aria-label="Search accounts"]', "roto");
+      await sleep(300);
+      const searched = await evalJs(`document.querySelectorAll('[data-canvas-node="account"].opacity-20').length`);
+      assertEq(searched, 4, "search should dim 4 non-matching account nodes");
+      await setInput('input[aria-label="Search accounts"]', "");
       await sleep(250);
 
       // Export CSV from the canvas toolbar
@@ -1236,6 +1259,120 @@ async function main() {
       await evalJs(`Array.from(document.querySelectorAll('#results [aria-label="Filter accounts"] button')).find((b) => b.innerText.startsWith("All"))?.click()`);
       await sleep(300);
       assertEq(await evalJs(`document.querySelectorAll("[data-account-node]").length`), 5, "All filter should restore 5 account nodes");
+    });
+
+    // ===== 6f. Export / backup / ICS / Markdown + funnel + undo delete =====
+    await test("export & backup: JSON backup, ICS calendar, Markdown plan, funnel card, undo delete", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await seedWorkspace();
+      await openTab("profile");
+      await sleep(300);
+      const cards = await evalJs(`({
+        backup: document.body.innerText.includes("Export backup (JSON)"),
+        restore: document.body.innerText.includes("Import backup"),
+        markdown: document.body.innerText.includes("Export plan (Markdown)"),
+        ics: document.body.innerText.includes("Export follow-ups (ICS)"),
+        print: document.body.innerText.includes("Print"),
+        offers: document.body.innerText.includes("Saved offers"),
+      })`);
+      assert(cards.backup && cards.restore && cards.markdown && cards.ics && cards.print && cards.offers, "export & backup cards incomplete");
+
+      await evalJs(`(() => {
+        window.__blobs = [];
+        URL.createObjectURL = (blob) => { window.__blobs.push(blob); return "blob:test"; };
+        URL.revokeObjectURL = () => {};
+        HTMLAnchorElement.prototype.click = function () {};
+      })()`);
+      await clickText("button", "Export backup (JSON)");
+      await sleep(250);
+      await clickText("button", "Export follow-ups (ICS)");
+      await sleep(250);
+      await clickText("button", "Export plan (Markdown)");
+      await sleep(300);
+      const blobs = await evalJs(`(async () => {
+        const out = [];
+        for (const b of window.__blobs) out.push(await b.text());
+        return out;
+      })()`);
+      assert(blobs.some((t) => t.includes('"workspace"') && t.includes('"memory"')), "JSON backup content missing");
+      assert(blobs.some((t) => t.includes("BEGIN:VCALENDAR") && t.includes("Day 3 follow-up")), "ICS follow-up calendar missing events");
+      assert(blobs.some((t) => t.startsWith("# Weekly plan") && t.includes("**Subject:**")), "Markdown weekly plan content missing");
+
+      // Funnel card on the sections page
+      await openTab("dashboard");
+      const funnel = await evalJs(`(() => { const t = document.body.innerText.toLowerCase(); return t.includes("batch funnel") && t.includes("worth tuesday") && t.includes("researched"); })()`);
+      assert(funnel, "batch funnel card missing");
+
+      // Undo delete saved batch
+      await openTab("dashboard");
+      await evalJs(`document.querySelector('button[aria-label="Delete saved batch"]')?.click()`);
+      await sleep(350);
+      const afterDelete = await evalJs(`({
+        toast: document.body.innerText.includes("Batch deleted."),
+        count: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.length,
+      })`);
+      assert(afterDelete.toast, "delete toast with Undo missing");
+      assertEq(afterDelete.count, 1, "delete should remove one batch");
+      await clickText("button", "Undo");
+      await sleep(400);
+      const afterUndo = await evalJs(`JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.length`);
+      assertEq(afterUndo, 2, "Undo should restore the deleted batch");
+    });
+
+    // ===== 6g. Setup form dedupe + saved offers + CSV import =====
+    await test("setup form: known-domain warnings, skip toggle, saved offers, CSV import", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await seedWorkspace();
+      await sleep(400);
+      await clickText("button", "Edit inputs");
+      await sleep(450);
+      const dedupe = await evalJs(`({
+        warn: document.body.innerText.includes("Already in your local memory"),
+        toggle: !!document.querySelector("#setup-skip-known"),
+        btn: Array.from(document.querySelectorAll('[aria-label="Batch setup form"] button')).map((b) => b.innerText).join(" | "),
+      })`);
+      assert(dedupe.warn && dedupe.toggle, "known-domain warning/skip toggle missing");
+      assert(dedupe.btn.includes("Research These 3 Live"), `skip toggle should reduce 5 domains to 3 (got: ${dedupe.btn})`);
+      await evalJs(`document.querySelector("#setup-skip-known")?.click()`);
+      await sleep(300);
+      const afterUnskip = await evalJs(`Array.from(document.querySelectorAll('[aria-label="Batch setup form"] button')).map((b) => b.innerText).join(" | ")`);
+      assert(afterUnskip.includes("Research These 5 Live"), "unchecking skip should restore all 5 domains");
+
+      // Saved offers library
+      await evalJs(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await sleep(250);
+      await openTab("profile");
+      await evalJs(`Array.from(document.querySelectorAll("button")).find((b) => b.innerText.includes("Save current defaults to library"))?.click()`);
+      await sleep(300);
+      const library = await evalJs(`({
+        listed: document.body.innerText.includes("Saved offers") && document.body.innerText.includes("Use"),
+        stored: JSON.parse(localStorage.getItem("salvo_offer_library_v1") || "[]").length,
+      })`);
+      assert(library.stored >= 1 && library.listed, "saved offer library not populated");
+
+      await showCanvas();
+      await clickText("button", "Edit inputs");
+      await sleep(400);
+      const offerSelect = await evalJs(`!!document.querySelector("#setup-offers")`);
+      assert(offerSelect, "setup form should show saved offers selector");
+
+      // CSV import via the hidden file input (DataTransfer not needed: set files through CDP is unavailable, so test paste merge path instead)
+      const imported = await evalJs(`(() => {
+        const ta = document.querySelector("#setup-domains");
+        if (!ta) return false;
+        const ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, "clipboardData", { value: { getData: () => ["domain,company", "new-one.com,One", "new-two.com,Two"].join(String.fromCharCode(10)) } });
+        ta.dispatchEvent(ev);
+        return true;
+      })()`);
+      assert(imported, "could not simulate CSV paste");
+      await sleep(300);
+      const pasteResult = await evalJs(`({
+        value: document.querySelector("#setup-domains")?.value ?? "",
+        note: document.body.innerText.includes("Imported 2 new domains"),
+      })`);
+      assert(pasteResult.value.includes("new-one.com") && pasteResult.value.includes("new-two.com"), "CSV paste should extract the domain column");
+      assert(pasteResult.note, "CSV import note missing");
     });
 
     // ===== 7. Keyboard: Esc closes How-it-works modal =====

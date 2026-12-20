@@ -16,6 +16,7 @@ import { HonestyChecklist } from "@/components/HonestyChecklist";
 import { ScoreBreakdownPanel } from "@/components/ScoreBreakdownPanel";
 import { ScoreRing } from "@/components/ScoreRing";
 import { DomainIcon } from "@/components/DomainIcon";
+import { extractContactHints } from "@/lib/contact-extract";
 import { StatusChain } from "@/components/StatusChain";
 import { ANGLE_OPTIONS, type AngleId, type BatchRowResult, type FounderOutcomeStatus } from "@/lib/types";
 
@@ -216,6 +217,29 @@ export function AccountNodeDrawer({
             </div>
           )}
 
+          {row.status === "done" &&
+            (() => {
+              const hints = extractContactHints(row);
+              if (hints.length === 0) return null;
+              return (
+                <div className="rounded-lg border border-border bg-canvas p-3">
+                  <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+                    Contact hints found on crawled pages · not verified
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {hints.map((email) => (
+                      <span
+                        key={email}
+                        className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink"
+                      >
+                        {email}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
           {row.status === "done" && row.verdict !== "skip" && (
             <div className="rounded-lg border border-border bg-canvas p-3">
               <div className="mb-2 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
@@ -249,6 +273,7 @@ export function AccountNodeDrawer({
                 followupDay3={row.followupDay3}
                 followupDay7={row.followupDay7}
                 signals={row.signals}
+                crawledPages={row.crawledPages}
                 copiedKey={copiedKey}
                 onCopyText={(key, clean) => void copy(key, clean)}
               />

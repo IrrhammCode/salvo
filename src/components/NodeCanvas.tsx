@@ -31,6 +31,7 @@ import type { WorkspaceProgress } from "@/components/NodePipeline";
 import { assignWeeklySlots, buildOutboundCsv, triggerCsvDownload } from "@/lib/csv";
 import { stripSignalMarkers } from "@/lib/evidence-markup";
 import { ANGLE_OPTIONS } from "@/lib/types";
+import { formatShortDate, followupDue, nextWeekday } from "@/lib/dates";
 import type { AngleId } from "@/lib/types";
 import type { WorkspaceApi } from "@/components/SalvoWorkspace";
 import type { AngleMemoryStore } from "@/lib/angle-memory";
@@ -124,6 +125,7 @@ function buildLayout(
   progress: WorkspaceProgress,
   compact: boolean,
   savedBatches: SavedWeeklyBatch[],
+  sortMode: "input" | "ranked",
 ): { nodes: CanvasNode[]; edges: CanvasEdge[]; worldW: number; worldH: number } {
   const rows = batch?.rows ?? [];
   const hasBatch = rows.length > 0;
@@ -383,6 +385,7 @@ function buildLayout(
   let globalRow = 0;
   for (const verdict of verdictOrder) {
     const groupRows = rows.filter((r) => r.verdict === verdict && r.status === "done");
+    if (sortMode === "ranked") groupRows.sort((a, b) => b.icpScore - a.icpScore);
     if (groupRows.length === 0) continue;
     groupRows.forEach((row, idx) => {
       const col = idx % 3;
@@ -436,7 +439,12 @@ function buildLayout(
       h: 104,
       title: lane.title,
       stat: `${lane.count}`,
-      caption: lane.slot === "today" ? "contact first" : lane.slot === "thursday" ? "second wave" : "no follow-ups",
+      caption:
+        lane.slot === "today"
+          ? `contact first · ${formatShortDate(nextWeekday(2))}`
+          : lane.slot === "thursday"
+            ? `second wave · ${formatShortDate(nextWeekday(4))}`
+            : "no follow-ups",
       slot: lane.slot,
       sectionId: "this-week",
     });
@@ -542,6 +550,8 @@ export function NodeCanvas({
   const [canvasFilter, setCanvasFilter] = useState<
     "all" | "contact" | "consider" | "skip" | "none" | "contacted" | "replied"
   >("all");
+  const [search, setSearch] = useState("");
+  const [sortMode, setSortMode] = useState<"input" | "ranked">("input");
   const [copiedQualified, setCopiedQualified] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -555,14 +565,22 @@ export function NodeCanvas({
     moved: boolean;
   } | null>(null);
   const suppressClickRef = useRef(false);
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{
+    dist: number;
+    scale: number;
+    vp: { x: number; y: number; scale: number };
+    cx: number;
+    cy: number;
+  } | null>(null);
 
   useEffect(() => {
     vpRef.current = vp;
   }, [vp]);
 
   const layout = useMemo(
-    () => buildLayout(batch, memoryStore, progress, compact, savedBatches),
-    [batch, memoryStore, progress, compact, savedBatches],
+    () => buildLayout(batch, memoryStore, progress, compact, savedBatches, sortMode),
+    [batch, memoryStore, progress, compact, savedBatches, sortMode],
   );
   const { nodes, edges, worldW, worldH } = layout;
 
@@ -642,6 +660,36 @@ export function NodeCanvas({
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
+  // Keyboard shortcuts: F = fit, +/- = zoom (ignored while typing or when a dialog is open).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.tagName === "SELECT" ||
+          t.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        fit();
+      } else if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        zoomBy(1.18);
+      } else if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        zoomBy(0.85);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fit]);
+
   const handleNodeActivate = useCallback(
     (node: CanvasNode) => {
       if (node.kind === "account" && node.row) {
@@ -668,6 +716,19 @@ export function NodeCanvas({
   // Pointer handlers for panning + node dragging.
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
+      if (pointersRef.current.has(e.pointerId)) {
+        pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+      if (pointersRef.current.size === 2 && pinchRef.current) {
+        const pts = [...pointersRef.current.values()];
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const p = pinchRef.current;
+        const nextScale = clamp(p.scale * (dist / Math.max(1, p.dist)), 0.3, 1.8);
+        const worldX = (p.cx - p.vp.x) / p.vp.scale;
+        const worldY = (p.cy - p.vp.y) / p.vp.scale;
+        setVp({ scale: nextScale, x: p.cx - worldX * nextScale, y: p.cy - worldY * nextScale });
+        return;
+      }
       const d = dragRef.current;
       if (!d) return;
       const dx = e.clientX - d.startX;
@@ -683,7 +744,9 @@ export function NodeCanvas({
         }));
       }
     };
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
+      pointersRef.current.delete(e.pointerId);
+      if (pointersRef.current.size < 2) pinchRef.current = null;
       if (dragRef.current?.moved) suppressClickRef.current = true;
       dragRef.current = null;
       setDragging(false);
@@ -772,6 +835,10 @@ export function NodeCanvas({
 
   const matchesFilter = useCallback(
     (row: BatchRowResult) => {
+      const q = search.trim().toLowerCase();
+      if (q && !row.companyName.toLowerCase().includes(q) && !row.domain.toLowerCase().includes(q)) {
+        return false;
+      }
       if (canvasFilter === "all") return true;
       const entry = memoryStore.outcomes[row.domain.toLowerCase()];
       const st: FounderOutcomeStatus = entry ? entry.status : "none";
@@ -781,7 +848,7 @@ export function NodeCanvas({
       if (canvasFilter === "none") return row.verdict !== "skip" && st === "none";
       return st === canvasFilter;
     },
-    [canvasFilter, memoryStore.outcomes],
+    [canvasFilter, search, memoryStore.outcomes],
   );
 
   const handleCopyQualified = useCallback(() => {
@@ -959,6 +1026,23 @@ export function NodeCanvas({
             );
           })}
           <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+          <input
+            type="search"
+            aria-label="Search accounts"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search accounts…"
+            className="w-36 shrink-0 rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-ink outline-none transition placeholder:text-ink-subtle focus:border-ink"
+          />
+          <button
+            type="button"
+            onClick={() => setSortMode((m) => (m === "ranked" ? "input" : "ranked"))}
+            aria-pressed={sortMode === "ranked"}
+            className="inline-flex shrink-0 cursor-pointer items-center rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
+          >
+            {sortMode === "ranked" ? "By Fit" : "Input order"}
+          </button>
+          <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
           {Object.keys(memoryStore.outcomes).length > 0 && (
             <button
               type="button"
@@ -983,6 +1067,21 @@ export function NodeCanvas({
       <div
         ref={containerRef}
         onPointerDown={(e) => {
+          pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (pointersRef.current.size === 2) {
+            const pts = [...pointersRef.current.values()];
+            const rect = e.currentTarget.getBoundingClientRect();
+            pinchRef.current = {
+              dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
+              scale: vpRef.current.scale,
+              vp: { ...vpRef.current },
+              cx: (pts[0].x + pts[1].x) / 2 - rect.left,
+              cy: (pts[0].y + pts[1].y) / 2 - rect.top,
+            };
+            dragRef.current = null;
+            setDragging(false);
+            return;
+          }
           const target = e.target as HTMLElement;
           if (target !== e.currentTarget && !target.dataset.canvasBg) return;
           startPan(e);
@@ -1119,6 +1218,17 @@ export function NodeCanvas({
                           <span className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-ink-muted">
                             {node.slot === "today" ? "Tue" : node.slot === "thursday" ? "Thu" : "Skip"}
                           </span>
+                          {(() => {
+                            const entry = memoryStore.outcomes[row.domain.toLowerCase()];
+                            if (!entry) return null;
+                            const due = followupDue(entry.updatedAt).label;
+                            if (!due) return null;
+                            return (
+                              <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-amber-800">
+                                {due}
+                              </span>
+                            );
+                          })()}
                         </span>
                       </span>
                       <ScoreRing score={row.icpScore} verdict={row.verdict} size={42} />
@@ -1347,7 +1457,7 @@ export function NodeCanvas({
         </div>
 
         <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 hidden -translate-x-1/2 rounded-md border border-border bg-surface/95 px-2.5 py-1 font-mono text-[10px] text-ink-subtle shadow-[0_2px_8px_rgba(17,17,16,0.05)] md:block">
-          Drag canvas to pan · Scroll to zoom · Drag nodes to arrange
+          Drag canvas to pan · Scroll to zoom · Drag nodes · F fit · +/− zoom
         </div>
 
         {/* Minimap */}

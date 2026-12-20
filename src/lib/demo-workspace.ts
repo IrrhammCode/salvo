@@ -556,6 +556,19 @@ export function updateSavedBatch(batch: SavedWeeklyBatch): DemoWorkspaceStore {
   return writeStore(next);
 }
 
+/** Put a previously deleted batch back at the top of history (undo). */
+export function restoreSavedBatch(batch: SavedWeeklyBatch): DemoWorkspaceStore {
+  const store = loadDemoWorkspace();
+  if (store.savedBatches.some((b) => b.id === batch.id)) return store;
+  const next: DemoWorkspaceStore = {
+    ...store,
+    savedBatches: [batch, ...store.savedBatches]
+      .sort((a, b) => (a.savedAt < b.savedAt ? 1 : -1))
+      .slice(0, MAX_SAVED_BATCHES),
+  };
+  return writeStore(next);
+}
+
 export function deleteSavedBatch(batchId: string): DemoWorkspaceStore {
   const store = loadDemoWorkspace();
   const next: DemoWorkspaceStore = {

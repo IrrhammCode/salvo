@@ -1,9 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Play, X } from "lucide-react";
-import { parseDomainListWithMeta } from "@/lib/domains";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Play, Upload, X } from "lucide-react";
+import {
+  extractDomainsFromTabular,
+  normalizeDomainInput,
+  parseDomainListWithMeta,
+} from "@/lib/domains";
+import type { SavedOffer } from "@/lib/offer-library";
 import { ANGLE_OPTIONS, type AngleId } from "@/lib/types";
+
+export type KnownDomainMap = Record<
+  string,
+  { label: string; kind: "contacted" | "replied" | "seen" }
+>;
 
 export interface SetupInputs {
   offer: string;
@@ -15,6 +25,8 @@ export interface SetupInputs {
 interface WorkspaceSetupDrawerProps {
   open: boolean;
   initial: SetupInputs;
+  knownDomains?: KnownDomainMap;
+  offers?: SavedOffer[];
   onClose: () => void;
   onRun: (inputs: SetupInputs) => void;
 }
@@ -26,6 +38,8 @@ interface WorkspaceSetupDrawerProps {
 export function WorkspaceSetupDrawer({
   open,
   initial,
+  knownDomains = {},
+  offers = [],
   onClose,
   onRun,
 }: WorkspaceSetupDrawerProps) {
@@ -33,6 +47,9 @@ export function WorkspaceSetupDrawer({
   const [targetPersona, setTargetPersona] = useState(initial.targetPersona);
   const [domainsInput, setDomainsInput] = useState(initial.domainsInput);
   const [angle, setAngle] = useState<AngleId>(initial.angle);
+  const [skipKnown, setSkipKnown] = useState(true);
+  const [importNote, setImportNote] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -40,6 +57,7 @@ export function WorkspaceSetupDrawer({
     setTargetPersona(initial.targetPersona);
     setDomainsInput(initial.domainsInput);
     setAngle(initial.angle);
+    setImportNote(null);
   }, [open, initial.offer, initial.targetPersona, initial.domainsInput, initial.angle]);
 
   useEffect(() => {
@@ -54,7 +72,79 @@ export function WorkspaceSetupDrawer({
   const meta = useMemo(() => parseDomainListWithMeta(domainsInput, 10), [domainsInput]);
   const validDomains = meta.domains.length;
   const offerOk = offer.trim().length >= 10;
-  const canRun = offerOk && validDomains > 0;
+
+  const knownHits = useMemo(
+    () =>
+      meta.domains
+        .map((d) => ({ domain: d, info: knownDomains[d.toLowerCase()] }))
+        .filter((x): x is { domain: string; info: { label: string; kind: "contacted" | "replied" | "seen" } } => Boolean(x.info)),
+    [meta.domains, knownDomains],
+  );
+  const suppressedDomains = useMemo(
+    () =>
+      new Set(
+        knownHits
+          .filter((h) => h.info.kind === "contacted" || h.info.kind === "replied")
+          .map((h) => h.domain.toLowerCase()),
+      ),
+    [knownHits],
+  );
+  const effectiveDomainsText = useMemo(() => {
+    if (!skipKnown || suppressedDomains.size === 0) return domainsInput;
+    return domainsInput
+      .split(/\r?\n/)
+      .filter((line) => {
+        const norm = normalizeDomainInput(line);
+        return !norm || !suppressedDomains.has(norm);
+      })
+      .join("\n");
+  }, [domainsInput, skipKnown, suppressedDomains]);
+  const effectiveCount = useMemo(
+    () => parseDomainListWithMeta(effectiveDomainsText, 10).domains.length,
+    [effectiveDomainsText],
+  );
+  const canRun = offerOk && effectiveCount > 0;
+
+  const mergeDomains = (incoming: string) => {
+    const cleaned = extractDomainsFromTabular(incoming);
+    if (!cleaned) return;
+    const existing = domainsInput
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const merged = [...existing];
+    let added = 0;
+    for (const line of cleaned.split(/\r?\n/)) {
+      const norm = normalizeDomainInput(line);
+      const key = norm ?? line.trim().toLowerCase();
+      if (!key) continue;
+      if (merged.some((m) => (normalizeDomainInput(m) ?? m.trim().toLowerCase()) === key)) continue;
+      merged.push(line.trim());
+      added += 1;
+    }
+    setDomainsInput(merged.join("\n"));
+    setImportNote(`Imported ${added} new domain${added === 1 ? "" : "s"} — ${merged.length} total lines.`);
+  };
+
+  const handleFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      mergeDomains(text);
+    } catch {
+      setImportNote("Could not read that file — paste the domains instead.");
+    }
+  };
+
+  const submit = () => {
+    if (!canRun) return;
+    onRun({
+      offer: offer.trim(),
+      targetPersona: targetPersona.trim(),
+      domainsInput: effectiveDomainsText,
+      angle,
+    });
+  };
 
   if (!open) return null;
 
@@ -72,12 +162,7 @@ export function WorkspaceSetupDrawer({
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canRun) {
             e.preventDefault();
-            onRun({
-              offer: offer.trim(),
-              targetPersona: targetPersona.trim(),
-              domainsInput,
-              angle,
-            });
+            submit();
           }
         }}
         className="animate-slide-in-right flex h-full w-full max-w-md flex-col border-l border-border bg-surface shadow-[-8px_0_24px_rgba(17,17,16,0.10)]"
@@ -104,6 +189,34 @@ export function WorkspaceSetupDrawer({
         </div>
 
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+          {offers.length > 0 && (
+            <div>
+              <label
+                htmlFor="setup-offers"
+                className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-ink-muted"
+              >
+                Use a saved offer
+              </label>
+              <select
+                id="setup-offers"
+                value=""
+                onChange={(e) => {
+                  const picked = offers.find((o) => o.id === e.target.value);
+                  if (!picked) return;
+                  setOffer(picked.offer);
+                  setTargetPersona(picked.targetPersona);
+                }}
+                className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink outline-none focus:border-ink"
+              >
+                <option value="">— pick one —</option>
+                {offers.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label
               htmlFor="setup-offer"
@@ -144,18 +257,46 @@ export function WorkspaceSetupDrawer({
           </div>
 
           <div>
-            <label
-              htmlFor="setup-domains"
-              className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-ink-muted"
-            >
-              3 · This week&apos;s 10 accounts (one domain per line)
-            </label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label
+                htmlFor="setup-domains"
+                className="block text-xs font-bold uppercase tracking-wider text-ink-muted"
+              >
+                3 · This week&apos;s 10 accounts
+              </label>
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[10px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
+              >
+                <Upload className="h-3 w-3" />
+                Import CSV / TXT
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".csv,.tsv,.txt,text/csv,text/plain"
+                aria-label="Import domains from CSV or TXT file"
+                className="hidden"
+                onChange={(e) => {
+                  void handleFile(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </div>
             <textarea
               id="setup-domains"
               rows={6}
               value={domainsInput}
               onChange={(e) => setDomainsInput(e.target.value)}
-              placeholder={"company-one.com\ncompany-two.com\ncompany-three.com"}
+              onPaste={(e) => {
+                const text = e.clipboardData.getData("text/plain");
+                if (text.includes(",") || text.includes("\t")) {
+                  e.preventDefault();
+                  mergeDomains(text);
+                }
+              }}
+              placeholder={"company-one.com\ncompany-two.com\ncompany-three.com\n— paste one per line, or paste a spreadsheet column"}
               className="w-full resize-none rounded-lg border border-border bg-canvas px-3 py-2 font-mono text-xs leading-relaxed text-ink outline-none transition placeholder:text-ink-subtle focus:border-ink"
             />
             <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-subtle">
@@ -170,6 +311,36 @@ export function WorkspaceSetupDrawer({
               )}
               <span>· private hosts &amp; raw IPs are skipped</span>
             </div>
+            {importNote && (
+              <p className="mt-1 font-mono text-[10px] text-emerald-700">{importNote}</p>
+            )}
+            {knownHits.length > 0 && (
+              <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-950">
+                <div className="font-bold">
+                  Already in your local memory ({knownHits.length})
+                </div>
+                <ul className="mt-1 space-y-0.5">
+                  {knownHits.map((hit) => (
+                    <li key={hit.domain} className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                      <span className="truncate">{hit.domain}</span>
+                      <span className="shrink-0 font-bold uppercase">
+                        {hit.info.kind} · {hit.info.label}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px] font-semibold">
+                  <input
+                    id="setup-skip-known"
+                    type="checkbox"
+                    checked={skipKnown}
+                    onChange={(e) => setSkipKnown(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-ink"
+                  />
+                  Skip domains already contacted or replied
+                </label>
+              </div>
+            )}
           </div>
 
           <div>
@@ -198,19 +369,12 @@ export function WorkspaceSetupDrawer({
           <button
             type="button"
             disabled={!canRun}
-            onClick={() =>
-              onRun({
-                offer: offer.trim(),
-                targetPersona: targetPersona.trim(),
-                domainsInput,
-                angle,
-              })
-            }
+            onClick={submit}
             className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Play className="h-3.5 w-3.5 fill-current" />
-            {validDomains > 0
-              ? `Research These ${validDomains} Live (~5s)`
+            {effectiveCount > 0
+              ? `Research These ${effectiveCount} Live (~5s)`
               : "Research These Accounts Live (~5s)"}
           </button>
           <p className="mt-2 text-center font-mono text-[10px] text-ink-subtle">

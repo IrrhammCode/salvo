@@ -25,6 +25,7 @@ import { NodePipeline, EMPTY_WORKSPACE_PROGRESS, type WorkspaceProgress } from "
 import { SectionJumpBar } from "@/components/SectionJumpBar";
 import { NodeCanvas } from "@/components/NodeCanvas";
 import { WorkspaceSetupDrawer } from "@/components/WorkspaceSetupDrawer";
+import type { KnownDomainMap } from "@/components/WorkspaceSetupDrawer";
 import {
   ANGLE_MEMORY_STORAGE_KEY,
   clearAngleMemory,
@@ -40,6 +41,7 @@ import {
   getDemoProfile,
   loadDemoWorkspace,
   resetDemoWorkspace,
+  restoreSavedBatch,
   updateProfileDefaults,
   type DemoWorkspaceStore,
   type SavedWeeklyBatch,
@@ -47,6 +49,19 @@ import {
 import { assignWeeklySlots } from "@/lib/csv";
 import type { BatchRowResult, FounderOutcomeStatus } from "@/lib/types";
 import type { SetupInputs } from "@/components/WorkspaceSetupDrawer";
+import {
+  deleteOffer,
+  loadOffers,
+  saveOffer,
+  type SavedOffer,
+} from "@/lib/offer-library";
+import {
+  buildFollowupIcs,
+  buildWeeklyMarkdown,
+  buildWorkspaceBackup,
+  restoreWorkspaceBackup,
+  triggerDownload,
+} from "@/lib/export";
 
 interface HealthState {
   ok: boolean;
@@ -88,6 +103,12 @@ export function AppShell() {
   const workspaceApiRef = useRef<WorkspaceApi | null>(null);
   const [activeBatch, setActiveBatch] = useState<SavedWeeklyBatch | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [offers, setOffers] = useState<SavedOffer[]>([]);
+  const [deletedBatch, setDeletedBatch] = useState<SavedWeeklyBatch | null>(null);
+  const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
   const [loadedBatchRequest, setLoadedBatchRequest] =
     useState<LoadedBatchRequest | null>(null);
   const [workspaceNonce, setWorkspaceNonce] = useState(0);
@@ -281,6 +302,7 @@ export function AppShell() {
       // Clean first visit: open the setup form so the user can fill it right away.
       setSetupOpen(true);
     }
+    setOffers(loadOffers());
     setHydrated(true);
     void fetchHealth();
   }, [fetchHealth]);
@@ -307,6 +329,25 @@ export function AppShell() {
     () => summarizeAngleMemory(memoryStore),
     [memoryStore],
   );
+  const knownDomains = useMemo<KnownDomainMap>(() => {
+    const map: KnownDomainMap = {};
+    for (const b of store.savedBatches) {
+      for (const r of b.rows) {
+        if (r.status !== "done") continue;
+        map[r.domain.toLowerCase()] = {
+          label: formatSavedAt(b.savedAt),
+          kind: r.verdict === "skip" ? "seen" : "seen",
+        };
+      }
+    }
+    for (const [domain, entry] of Object.entries(memoryStore.outcomes)) {
+      map[domain.toLowerCase()] = {
+        label: formatSavedAt(entry.updatedAt),
+        kind: entry.status,
+      };
+    }
+    return map;
+  }, [store.savedBatches, memoryStore.outcomes]);
 
   useEffect(() => {
     setOfferDraft(savedOffer);
@@ -373,6 +414,12 @@ export function AppShell() {
 
   const handleDeleteSavedBatch = useCallback(
     (batchId: string) => {
+      const victim = store.savedBatches.find((b) => b.id === batchId) ?? null;
+      if (victim) {
+        setDeletedBatch(victim);
+        if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+        undoTimerRef.current = window.setTimeout(() => setDeletedBatch(null), 7000);
+      }
       const next = deleteSavedBatch(batchId);
       setStore(next);
       setActiveBatch((prev) => {
@@ -382,8 +429,17 @@ export function AppShell() {
         return prev;
       });
     },
-    [],
+    [store.savedBatches],
   );
+
+  const handleUndoDelete = useCallback(() => {
+    if (!deletedBatch) return;
+    const next = restoreSavedBatch(deletedBatch);
+    setStore(next);
+    setActiveBatch(deletedBatch);
+    setDeletedBatch(null);
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+  }, [deletedBatch]);
 
   const handleSaveDefaults = useCallback(() => {
     const next = updateProfileDefaults("services", {
@@ -847,6 +903,57 @@ export function AppShell() {
                 </section>
               )}
 
+              {/* Batch funnel — real counts from this batch + local marks */}
+              {weeklyBatch && (() => {
+                const done = weeklyBatch.rows.filter((r) => r.status === "done");
+                const worth = done.filter((r) => r.verdict === "contact").length;
+                const domains = new Set(done.map((r) => r.domain.toLowerCase()));
+                let reached = 0;
+                let replied = 0;
+                for (const entry of Object.values(memoryStore.outcomes)) {
+                  if (!domains.has(entry.domain.toLowerCase())) continue;
+                  if (entry.status === "replied") { reached += 1; replied += 1; }
+                  else if (entry.status === "contacted") reached += 1;
+                }
+                const stages = [
+                  { label: "Researched", value: done.length, color: "bg-ink" },
+                  { label: "Worth Tuesday", value: worth, color: "bg-emerald-600" },
+                  { label: "Contacted", value: reached, color: "bg-accent" },
+                  { label: "Replied", value: replied, color: "bg-emerald-700" },
+                ];
+                const max = Math.max(1, done.length);
+                return (
+                  <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-sm font-bold tracking-tight text-ink">
+                        Batch funnel
+                      </h2>
+                      <span className="font-mono text-[10px] text-ink-subtle">
+                        this batch + your local Contacted / Replied marks
+                      </span>
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      {stages.map((st) => (
+                        <div key={st.label} className="rounded-lg border border-border bg-canvas p-3">
+                          <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+                            {st.label}
+                          </div>
+                          <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-ink">
+                            {st.value}
+                          </div>
+                          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
+                            <div
+                              className={`bar-grow h-full rounded-full ${st.color}`}
+                              style={{ width: `${Math.round((st.value / max) * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                );
+              })()}
+
             </>
           )}
         </div>
@@ -1187,6 +1294,181 @@ export function AppShell() {
                 </div>
               </section>
 
+              {/* Export, backup & restore */}
+              <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                <h2 className="text-sm font-bold tracking-tight text-ink">
+                  Export &amp; backup
+                </h2>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
+                  Everything lives in this browser. Back it up as JSON, restore it on
+                  another browser, or export the weekly plan as Markdown / calendar.
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      triggerDownload(
+                        buildWorkspaceBackup(),
+                        `salvo-backup-${new Date().toISOString().slice(0, 10)}.json`,
+                        "application/json",
+                      )
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-canvas transition hover:bg-ink/90"
+                  >
+                    Export backup (JSON)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => backupInputRef.current?.click()}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink"
+                  >
+                    Import backup
+                  </button>
+                  <input
+                    ref={backupInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    aria-label="Import workspace backup"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      setBackupError(null);
+                      setBackupNotice(null);
+                      const text = await file.text();
+                      const res = restoreWorkspaceBackup(text);
+                      if (!res.ok) {
+                        setBackupError(res.error ?? "Could not restore backup.");
+                        return;
+                      }
+                      const ws = loadDemoWorkspace();
+                      setStore(ws);
+                      setMemoryStore(loadAngleMemory());
+                      const latest = ws.savedBatches[0] ?? null;
+                      setActiveBatch(latest);
+                      setLoadedBatchRequest(latest ? { batch: latest, nonce: nextNonce() } : null);
+                      setWorkspaceNonce((n) => n + 1);
+                      setBackupNotice("Backup restored — batches, defaults, and outcome marks reloaded.");
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={!weeklyBatch}
+                    onClick={() =>
+                      weeklyBatch &&
+                      triggerDownload(
+                        buildWeeklyMarkdown(weeklyBatch),
+                        `salvo-weekly-plan-${weeklyBatch.savedAt.slice(0, 10)}.md`,
+                        "text/markdown",
+                      )
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Export plan (Markdown)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!weeklyBatch}
+                    onClick={() =>
+                      weeklyBatch &&
+                      triggerDownload(
+                        buildFollowupIcs(weeklyBatch),
+                        `salvo-followups-${weeklyBatch.savedAt.slice(0, 10)}.ics`,
+                        "text/calendar",
+                      )
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Export follow-ups (ICS)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink"
+                  >
+                    Print
+                  </button>
+                </div>
+                {backupNotice && (
+                  <p className="mt-2 font-mono text-[11px] text-emerald-700">{backupNotice}</p>
+                )}
+                {backupError && (
+                  <p className="mt-2 font-mono text-[11px] text-red-700">{backupError}</p>
+                )}
+              </section>
+
+              {/* Saved offers library */}
+              <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold tracking-tight text-ink">
+                      Saved offers
+                    </h2>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      Keep a small library of offers — pick one in the setup form.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={offerDraft.trim().length < 10}
+                    onClick={() => {
+                      setOffers(
+                        saveOffer({
+                          label: offerDraft.trim().slice(0, 48),
+                          offer: offerDraft,
+                          targetPersona: personaDraft,
+                        }),
+                      );
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2.5 py-1.5 text-[11px] font-bold text-ink-muted transition hover:border-ink hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Save current defaults to library
+                  </button>
+                </div>
+                {offers.length === 0 ? (
+                  <p className="mt-2 font-mono text-[10px] text-ink-subtle">
+                    No saved offers yet.
+                  </p>
+                ) : (
+                  <ul className="mt-3 divide-y divide-border rounded-lg border border-border">
+                    {offers.map((o) => (
+                      <li key={o.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-bold text-ink">
+                            {o.label}
+                          </span>
+                          <span className="block truncate font-mono text-[10px] text-ink-subtle">
+                            {o.targetPersona || "no target buyer"}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOfferDraft(o.offer);
+                              setPersonaDraft(o.targetPersona);
+                              setDefaultsSaved(false);
+                            }}
+                            className="cursor-pointer rounded-md border border-border bg-canvas px-2 py-1 text-[11px] font-bold text-ink transition hover:border-ink"
+                          >
+                            Use
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete saved offer ${o.label}`}
+                            onClick={() => setOffers(deleteOffer(o.id))}
+                            className="cursor-pointer rounded-md border border-border bg-canvas px-2 py-1 text-[11px] font-bold text-ink-muted transition hover:border-red-300 hover:text-red-700"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
               {/* Fireworks Nexus status & speed test */}
               <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1417,6 +1699,22 @@ export function AppShell() {
         </div>
       </div>
 
+      {deletedBatch && (
+        <div
+          role="status"
+          className="animate-fade-up fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-ink bg-ink px-4 py-2.5 text-xs font-bold text-canvas shadow-[0_8px_24px_rgba(17,17,16,0.2)]"
+        >
+          Batch deleted.
+          <button
+            type="button"
+            onClick={handleUndoDelete}
+            className="cursor-pointer rounded-md bg-accent px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-accent-hover"
+          >
+            Undo
+          </button>
+        </div>
+      )}
+
       <WorkspaceSetupDrawer
         open={setupOpen}
         initial={
@@ -1434,6 +1732,8 @@ export function AppShell() {
                 angle: "default",
               }
         }
+        knownDomains={knownDomains}
+        offers={offers}
         onClose={() => setSetupOpen(false)}
         onRun={(inputs: SetupInputs) => {
           const next = updateProfileDefaults("services", {

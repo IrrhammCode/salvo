@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Check, Copy, Link2, Loader2, Mail } from "lucide-react";
+import { Check, Copy, ExternalLink, Link2, Loader2, Mail } from "lucide-react";
 import {
   extractReferencedSignalIds,
   parseEmailEvidenceSegments,
   stripSignalMarkers,
 } from "@/lib/evidence-markup";
-import type { EvidenceSignal, RowRunStatus, RowVerdict } from "@/lib/types";
+import type { CrawledPage, EvidenceSignal, RowRunStatus, RowVerdict } from "@/lib/types";
 
 type TouchTab = "day0" | "day3" | "day7";
 
@@ -20,6 +20,7 @@ interface EvidenceEmailPanelProps {
   followupDay3: string;
   followupDay7: string;
   signals: EvidenceSignal[];
+  crawledPages?: CrawledPage[];
   copiedKey: string | null;
   onCopyText: (key: string, cleanText: string) => void;
 }
@@ -33,6 +34,7 @@ export function EvidenceEmailPanel({
   followupDay3,
   followupDay7,
   signals,
+  crawledPages = [],
   copiedKey,
   onCopyText,
 }: EvidenceEmailPanelProps) {
@@ -110,6 +112,12 @@ export function EvidenceEmailPanel({
   };
 
   const activeCopyKey = `email-${rowId}-${effectiveTab}`;
+  const pageUrlBySource: Record<string, string> = {};
+  for (const page of crawledPages) {
+    if (page.url && !pageUrlBySource[page.source]) {
+      pageUrlBySource[page.source] = page.url;
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -337,15 +345,29 @@ export function EvidenceEmailPanel({
                       </span>
                     </div>
 
-                    {isReferenced && (
-                      <span
-                        className={`font-mono text-[10px] font-medium ${
-                          isHighlighted ? "text-accent" : "text-emerald-700"
-                        }`}
-                      >
-                        {isHighlighted ? "Active in draft" : "Cited in sequence"}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {pageUrlBySource[sig.source] && (
+                        <a
+                          href={pageUrlBySource[sig.source]}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[9px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
+                        >
+                          Open live page
+                          <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
+                      )}
+                      {isReferenced && (
+                        <span
+                          className={`font-mono text-[10px] font-medium ${
+                            isHighlighted ? "text-accent" : "text-emerald-700"
+                          }`}
+                        >
+                          {isHighlighted ? "Active in draft" : "Cited in sequence"}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <p className="mt-1.5 font-medium leading-snug text-ink">

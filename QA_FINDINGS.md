@@ -242,3 +242,20 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 - **Removed dead preset code** from `SalvoWorkspace` (`presetRequest`, `applyPreset`, `activePresetId`, `FOUNDER_PRESETS` usage) and saved batches now record `presetId/presetTag = null`.
 - **Useful finishing touches:** `Edit inputs` now prefills the setup form from the active batch (offer, buyer, domains, angle); the setup form supports **Cmd/Ctrl + Enter** to run; clean workspaces still start from blank fields + saved defaults.
 - E2E updated (18/18) with real-screenshot, favicon-image, prefill and no-slop assertions; taste gate PASS; docs aligned.
+
+
+---
+
+## Pass #12 — P0 + P1 Feature Completion (deep-research roadmap)
+
+- **Import CSV/TXT + spreadsheet paste:** `extractDomainsFromTabular` detects tab/comma delimiters and the domain/website/url column; setup form has an **Import CSV / TXT** file button, paste interception for multi-column clipboard data, and deduped merge.
+- **Suppression & cross-batch dedupe:** setup form lists domains already in local memory / saved batches (contacted / replied / seen) with dates, and a default-on **"Skip domains already contacted or replied"** toggle adjusts the run count.
+- **Backup / restore / export:** Settings "Export & backup" card — JSON backup (workspace + memory), import/restore with reload, weekly plan **Markdown**, **ICS** calendar for Day-3/Day-7 follow-ups, and Print. Weekly Plan header also has Export Markdown.
+- **Evidence links:** evidence cards show **Open live page ↗** linking to the exact crawled page URL (homepage/pricing/…), passed through all inspectors.
+- **Canvas search / sort / shortcuts / pinch:** account search box (dims non-matches), By Fit / Input order sort, F = fit, +/− zoom, Esc handling; two-finger pinch-to-zoom on touch.
+- **Undo delete batch:** deleting a saved batch shows a 7s "Batch deleted — Undo" toast (`restoreSavedBatch`).
+- **Real dates & overdue follow-ups:** Weekly Plan shows the upcoming Tuesday/Thursday dates; account nodes and weekly cards show **Day 3 due / Day 7 due** from the real Contacted/Replied timestamp.
+- **Batch funnel:** Sections hero shows Researched → Worth Tuesday → Contacted → Replied computed strictly from this batch + local marks.
+- **Contact hints:** public emails literally found on crawled pages are listed in the inspector/drawer labeled "not verified".
+- **Saved offers library:** save multiple offers in Settings; pick one in the setup form.
+- Tests: unit 28/28 (new `tests/features.test.ts`), E2E 20/20 (new export/backup/ICS/funnel/undo and setup dedupe/offers/CSV-paste tests).

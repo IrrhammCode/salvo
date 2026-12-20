@@ -33,6 +33,7 @@ import { BatchReangleBar } from "@/components/BatchReangleBar";
 import { StatusChain } from "@/components/StatusChain";
 import { ScoreRing } from "@/components/ScoreRing";
 import { DomainIcon } from "@/components/DomainIcon";
+import { extractContactHints } from "@/lib/contact-extract";
 import type { WorkspaceProgress } from "@/components/NodePipeline";
 import { SalvoBrand } from "@/components/SalvoLogo";
 import { EvidenceEmailPanel } from "@/components/EvidenceEmailPanel";
@@ -2587,6 +2588,29 @@ export function SalvoWorkspace({
                       </p>
                     )}
 
+                    {selectedRow.status === "done" &&
+                      (() => {
+                        const hints = extractContactHints(selectedRow);
+                        if (hints.length === 0) return null;
+                        return (
+                          <div className="mt-2 rounded-md border border-border bg-canvas px-2.5 py-2">
+                            <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+                              Contact hints found on crawled pages · not verified
+                            </div>
+                            <div className="mt-1 flex flex-wrap gap-1.5">
+                              {hints.map((email) => (
+                                <span
+                                  key={email}
+                                  className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink"
+                                >
+                                  {email}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
                     {/* Local-First Founder Outcome Tracking */}
                     {selectedRow.status === "done" && selectedRow.verdict !== "skip" && (
                       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -2764,6 +2788,7 @@ export function SalvoWorkspace({
                         followupDay3={selectedRow.followupDay3}
                         followupDay7={selectedRow.followupDay7}
                         signals={selectedRow.signals}
+                        crawledPages={selectedRow.crawledPages}
                         copiedKey={copiedKey}
                         onCopyText={(key, clean) => void copyText(key, clean)}
                       />

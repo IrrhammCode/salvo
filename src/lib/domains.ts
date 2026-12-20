@@ -117,3 +117,44 @@ export function parseDomainListWithMeta(
 export function parseDomainList(input: string, maxDomains = 10): string[] {
   return parseDomainListWithMeta(input, maxDomains).domains;
 }
+
+/**
+ * Extract a clean one-domain-per-line list from pasted spreadsheet data or an
+ * uploaded CSV/TXT file. Detects tab/comma delimiters, skips a header row, and
+ * prefers a "domain / website / url" column when present.
+ */
+export function extractDomainsFromTabular(raw: string): string {
+  const lines = raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return "";
+
+  const hasTab = lines.some((line) => line.includes("\t"));
+  const hasComma = lines.some((line) => line.includes(","));
+  const delimiter = hasTab ? "\t" : hasComma ? "," : null;
+  if (!delimiter) return lines.join("\n");
+
+  const strip = (cell: string) => cell.trim().replace(/^["'`]+|["'`]+$/g, "").trim();
+  let start = 0;
+  let column = -1;
+  const headerCells = lines[0].split(delimiter).map((c) => strip(c).toLowerCase());
+  if (headerCells.some((c) => /(domain|website|url|site|company)/.test(c))) {
+    column = headerCells.findIndex((c) => /(domain|website|url|site)/.test(c));
+    if (column === -1) column = headerCells.findIndex((c) => c.includes("company"));
+    start = 1;
+  }
+
+  const out: string[] = [];
+  for (const line of lines.slice(start)) {
+    const cells = line.split(delimiter).map(strip).filter(Boolean);
+    if (cells.length === 0) continue;
+    if (column >= 0 && cells[column]) {
+      out.push(cells[column]);
+      continue;
+    }
+    const found = cells.find((cell) => normalizeDomainInput(cell) !== null);
+    out.push(found ?? cells[0]);
+  }
+  return out.join("\n");
+}
