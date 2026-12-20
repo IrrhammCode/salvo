@@ -494,7 +494,13 @@ export function AppShell() {
     : "bg-stone-400";
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-ink">
+    <div
+      className={`flex flex-col bg-canvas text-ink ${
+        viewMode === "canvas"
+          ? "h-[100dvh] overflow-hidden"
+          : "min-h-screen"
+      }`}
+    >
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-border bg-canvas">
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
@@ -604,9 +610,15 @@ export function AppShell() {
         </div>
       </div>
 
-      <div id="main-content" tabIndex={-1} className="min-w-0 flex-1 outline-none">
+      <div
+        id="main-content"
+        tabIndex={-1}
+        className={`min-w-0 flex-1 outline-none ${
+          viewMode === "canvas" ? "flex min-h-0 flex-col overflow-hidden" : ""
+        }`}
+      >
         {viewMode === "canvas" && (
-          <div className="mx-auto w-full max-w-[1340px] px-4 py-4 sm:px-6">
+          <div className="mx-auto flex min-h-0 w-full max-w-[1340px] flex-1 flex-col px-3 py-3 sm:px-6">
             <NodeCanvas
               batch={weeklyBatch}
               profileName={activeProfile.name}

@@ -532,7 +532,7 @@ export function NodeCanvas({
       setVp({ x: (cw - worldW * scale) / 2, y: 10, scale });
       return;
     }
-    const scale = clamp(Math.min(cw / worldW, ch / worldH) * 0.97, 0.3, 1.1);
+    const scale = clamp(Math.min(cw / worldW, ch / worldH) * 0.985, 0.3, 1.15);
     setVp({
       x: (cw - worldW * scale) / 2,
       y: (ch - worldH * scale) / 2,
@@ -685,7 +685,7 @@ export function NodeCanvas({
   return (
     <section
       aria-label="Full node canvas"
-      className="relative overflow-hidden rounded-xl border border-border bg-surface shadow-[0_1px_2px_rgba(17,17,16,0.04)]"
+      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-[0_1px_2px_rgba(17,17,16,0.04)]"
     >
       <div
         ref={containerRef}
@@ -694,7 +694,7 @@ export function NodeCanvas({
           if (target !== e.currentTarget && !target.dataset.canvasBg) return;
           startPan(e);
         }}
-        className={`relative h-[calc(100dvh-9.5rem)] min-h-[540px] w-full touch-none select-none overflow-hidden ${
+        className={`relative min-h-0 w-full flex-1 touch-none select-none overflow-hidden ${
           dragging ? "cursor-grabbing" : "cursor-grab"
         }`}
       >
