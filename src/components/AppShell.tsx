@@ -1419,12 +1419,21 @@ export function AppShell() {
 
       <WorkspaceSetupDrawer
         open={setupOpen}
-        initial={{
-          offer: offerDraft || savedOffer,
-          targetPersona: personaDraft || savedPersona,
-          domainsInput: "",
-          angle: "default",
-        }}
+        initial={
+          weeklyBatch
+            ? {
+                offer: weeklyBatch.offer,
+                targetPersona: weeklyBatch.targetPersona,
+                domainsInput: weeklyBatch.domainsInput,
+                angle: weeklyBatch.angle,
+              }
+            : {
+                offer: offerDraft || savedOffer,
+                targetPersona: personaDraft || savedPersona,
+                domainsInput: "",
+                angle: "default",
+              }
+        }
         onClose={() => setSetupOpen(false)}
         onRun={(inputs: SetupInputs) => {
           const next = updateProfileDefaults("services", {

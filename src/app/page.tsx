@@ -8,7 +8,7 @@ import { SalvoBrand } from "@/components/SalvoLogo";
 const BEFORE_AFTER_ROWS = [
   {
     label: "Research",
-    before: "15 tabs open. 2.5 hours of notes for 10 accounts.",
+    before: "15 tabs open. Notes scattered across spreadsheets.",
     after: "~5s live crawl of 10 sites — parallel, 3s cap per domain.",
   },
   {
@@ -28,7 +28,7 @@ const BEFORE_AFTER_ROWS = [
   },
   {
     label: "New angle",
-    before: "Rewrite all 10 emails by hand — 45 minutes.",
+    before: "Rewrite all 10 emails by hand.",
     after: "~2s whole-batch re-angle. Zero re-crawl.",
   },
 ];
@@ -101,7 +101,7 @@ export default function LandingPage() {
                 href="/app"
                 className="group inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-accent-hover"
               >
-                Open Demo Workspace
+                Open Workspace
                 <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
               </Link>
               <Link
@@ -169,7 +169,7 @@ export default function LandingPage() {
                       </h3>
                     </div>
                     <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-subtle">
-                      2.5 hrs · 15 tabs
+                      Manual research
                     </span>
                   </div>
                   <ul className="mt-1 divide-y divide-border">
@@ -333,6 +333,22 @@ export default function LandingPage() {
               </div>
             </Reveal>
 
+            <Reveal delay={140}>
+              <figure className="mt-4 overflow-hidden rounded-xl border border-border bg-surface shadow-[0_8px_24px_rgba(17,17,16,0.06)]">
+                <img
+                  src="/workspace-setup.png"
+                  alt="Salvo workspace: the full node canvas with the empty batch setup form open"
+                  width={1280}
+                  height={800}
+                  loading="lazy"
+                  className="h-auto w-full"
+                />
+                <figcaption className="border-t border-border px-4 py-2 font-mono text-[10px] text-ink-subtle">
+                  Real screenshot of the workspace — clean canvas, setup form open, no sample data.
+                </figcaption>
+              </figure>
+            </Reveal>
+
             <Reveal delay={160}>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
                 <span>
@@ -396,7 +412,7 @@ export default function LandingPage() {
                 href="/app"
                 className="group inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-accent-hover"
               >
-                Open Demo Workspace
+                Open Workspace
                 <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
               </Link>
               <Link

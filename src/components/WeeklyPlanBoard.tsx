@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { EvidenceEmailPanel } from "@/components/EvidenceEmailPanel";
+import { DomainIcon } from "@/components/DomainIcon";
 import { HonestyChecklist } from "@/components/HonestyChecklist";
 import { ScoreBreakdownPanel } from "@/components/ScoreBreakdownPanel";
 import type { AngleMemoryStore } from "@/lib/angle-memory";
@@ -225,12 +226,15 @@ export function WeeklyPlanBoard({
         className="flex w-full cursor-pointer flex-col rounded-lg border border-border bg-surface p-3 text-left transition hover:border-ink"
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-start gap-2">
+            <DomainIcon domain={row.domain} size={24} className="mt-0.5" />
+            <div className="min-w-0">
             <div className="truncate text-sm font-bold text-ink">
               {row.companyName}
             </div>
             <div className="truncate font-mono text-[11px] text-ink-subtle">
               {row.domain}
+            </div>
             </div>
           </div>
           <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-ink">

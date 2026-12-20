@@ -230,3 +230,15 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 ### Verification
 
 - `pnpm typecheck && pnpm build` clean; taste gate PASS; `pnpm test` 21/21; `pnpm test:e2e` 18/18 (cold auto setup form + validation/count, login entry + `?next=`, workspace defaults prefill, clear data, canvas features, reset flow, 0 overflow, 0 console errors).
+
+
+---
+
+## Pass #11 — Remove AI-Slop Copy, Real Favicons, Real Screenshot, Useful Finishing Touches
+
+- **Real domain icons:** new `DomainIcon` renders each account's real favicon (proxied via `/api/favicon?domain=…` with SSRF validation, 2.5s timeout, transparent-PNG 200 fallback and letter-monogram fallback) in canvas account nodes, sections matrix rows, Weekly Plan cards, account drawer and inspector — no more generic colored dots.
+- **Real product image on landing:** captured a real screenshot of the empty workspace (canvas + setup form, no sample data) to `public/workspace-setup.png` and embedded it in the landing workspace band with an honest caption.
+- **Removed AI-slop / invented numbers:** replaced the "Research Compression 2.5 hrs → 4.8s vs ~15 min…" tile with the real **Routed Model**; canvas toolbar "Compression" pill → **Judged x/y**; HUD subtext no longer says "Judgment over volume"; landing Before/After dropped "2.5 hrs", "45 minutes" and "15 tabs open. 2.5 hours of notes" claims.
+- **Removed dead preset code** from `SalvoWorkspace` (`presetRequest`, `applyPreset`, `activePresetId`, `FOUNDER_PRESETS` usage) and saved batches now record `presetId/presetTag = null`.
+- **Useful finishing touches:** `Edit inputs` now prefills the setup form from the active batch (offer, buyer, domains, angle); the setup form supports **Cmd/Ctrl + Enter** to run; clean workspaces still start from blank fields + saved defaults.
+- E2E updated (18/18) with real-screenshot, favicon-image, prefill and no-slop assertions; taste gate PASS; docs aligned.

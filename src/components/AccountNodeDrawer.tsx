@@ -15,6 +15,7 @@ import { EvidenceEmailPanel } from "@/components/EvidenceEmailPanel";
 import { HonestyChecklist } from "@/components/HonestyChecklist";
 import { ScoreBreakdownPanel } from "@/components/ScoreBreakdownPanel";
 import { ScoreRing } from "@/components/ScoreRing";
+import { DomainIcon } from "@/components/DomainIcon";
 import { StatusChain } from "@/components/StatusChain";
 import { ANGLE_OPTIONS, type AngleId, type BatchRowResult, type FounderOutcomeStatus } from "@/lib/types";
 
@@ -87,6 +88,7 @@ export function AccountNodeDrawer({
         <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
+              <DomainIcon domain={row.domain} size={26} />
               <h2 className="truncate text-base font-bold text-ink">
                 {row.companyName}
               </h2>

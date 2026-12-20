@@ -69,6 +69,17 @@ export function WorkspaceSetupDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Batch setup form"
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canRun) {
+            e.preventDefault();
+            onRun({
+              offer: offer.trim(),
+              targetPersona: targetPersona.trim(),
+              domainsInput,
+              angle,
+            });
+          }
+        }}
         className="animate-slide-in-right flex h-full w-full max-w-md flex-col border-l border-border bg-surface shadow-[-8px_0_24px_rgba(17,17,16,0.10)]"
       >
         <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5">
@@ -203,7 +214,7 @@ export function WorkspaceSetupDrawer({
               : "Research These Accounts Live (~5s)"}
           </button>
           <p className="mt-2 text-center font-mono text-[10px] text-ink-subtle">
-            No login · no database · drafts stay in this browser
+            Cmd/Ctrl + Enter to run · no login · drafts stay in this browser
           </p>
         </div>
       </aside>

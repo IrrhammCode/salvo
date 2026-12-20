@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { AccountNodeDrawer } from "@/components/AccountNodeDrawer";
 import { ScoreRing } from "@/components/ScoreRing";
+import { DomainIcon } from "@/components/DomainIcon";
 import { StatusChain } from "@/components/StatusChain";
 import type { WorkspaceProgress } from "@/components/NodePipeline";
 import { assignWeeklySlots, buildOutboundCsv, triggerCsvDownload } from "@/lib/csv";
@@ -763,15 +764,6 @@ export function NodeCanvas({
     return { none, contacted, replied };
   }, [doneRows, memoryStore.outcomes]);
 
-  const manualHours = (() => {
-    const mins = rows.length * 15;
-    if (mins >= 60) {
-      const hrs = mins / 60;
-      return `${hrs % 1 === 0 ? hrs.toFixed(0) : hrs.toFixed(1)} hrs`;
-    }
-    return `${mins} min`;
-  })();
-
   const elapsedDisplay = progress.running
     ? progress.elapsedMs / 1000
     : batch
@@ -858,10 +850,7 @@ export function NodeCanvas({
             Tokens <b className="text-ink">{(batch?.totalTokens ?? 0).toLocaleString()}</b>
           </span>
           <span className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] tabular-nums text-ink-muted">
-            Compression{" "}
-            <b className="text-ink">
-              {rows.length ? `${manualHours} → ${elapsedDisplay.toFixed(1)}s` : "—"}
-            </b>
+            Judged <b className="text-ink">{doneRows.length}/{rows.length}</b>
           </span>
           <span className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] tabular-nums text-ink-muted">
             Cut <b className="text-emerald-700">{contactCount}</b>·
@@ -1107,15 +1096,7 @@ export function NodeCanvas({
                     >
                       <span className="min-w-0">
                         <span className="flex items-center gap-1.5">
-                          <span
-                            className={`h-2 w-2 shrink-0 rounded-full ${
-                              node.verdict === "contact"
-                                ? "bg-emerald-600"
-                                : node.verdict === "consider"
-                                  ? "bg-amber-500"
-                                  : "bg-stone-400"
-                            }`}
-                          />
+                          <DomainIcon domain={row.domain} size={18} />
                           <span className="truncate text-[13px] font-bold text-ink">
                             {row.companyName}
                           </span>

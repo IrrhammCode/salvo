@@ -32,6 +32,7 @@ import {
 import { BatchReangleBar } from "@/components/BatchReangleBar";
 import { StatusChain } from "@/components/StatusChain";
 import { ScoreRing } from "@/components/ScoreRing";
+import { DomainIcon } from "@/components/DomainIcon";
 import type { WorkspaceProgress } from "@/components/NodePipeline";
 import { SalvoBrand } from "@/components/SalvoLogo";
 import { EvidenceEmailPanel } from "@/components/EvidenceEmailPanel";
@@ -60,7 +61,6 @@ import {
   computeDeterministicHookQuality,
   stripSignalMarkers,
 } from "@/lib/evidence-markup";
-import { FOUNDER_PRESETS } from "@/lib/presets";
 import { buildFallbackVerdict, getAngleOption } from "@/lib/prompts";
 import { extractPartialRowFields } from "@/lib/stream-preview";
 import {
@@ -72,7 +72,6 @@ import {
   type BatchVerdict,
   type CrawledPage,
   type FounderOutcomeStatus,
-  type PresetBatch,
 } from "@/lib/types";
 
 interface HealthState {
@@ -80,12 +79,6 @@ interface HealthState {
   fireworksConfigured: boolean;
   defaultModel: string;
   defaultModelShort: string;
-}
-
-export interface PresetRunRequest {
-  presetId: string;
-  autoRun: boolean;
-  nonce: number;
 }
 
 export interface LoadedBatchRequest {
@@ -121,7 +114,6 @@ export interface SalvoWorkspaceProps {
   initialOffer?: string;
   initialPersona?: string;
   initialDomains?: string;
-  presetRequest?: PresetRunRequest | null;
   loadedBatchRequest?: LoadedBatchRequest | null;
   /** Fired after a completed live batch is persisted to local weekly history. */
   onBatchSaved?: (batch: SavedWeeklyBatch) => void;
@@ -289,7 +281,6 @@ export function SalvoWorkspace({
   initialOffer,
   initialPersona,
   initialDomains,
-  presetRequest = null,
   loadedBatchRequest = null,
   onBatchSaved,
   onActiveBatchChange,
@@ -301,7 +292,6 @@ export function SalvoWorkspace({
   const [offer, setOffer] = useState(initialOffer ?? "");
   const [targetPersona, setTargetPersona] = useState(initialPersona ?? "");
   const [domainsInput, setDomainsInput] = useState(initialDomains ?? "");
-  const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [batchAngle, setBatchAngle] = useState<AngleId>("default");
   const [viewMode, setViewMode] = useState<"matrix" | "weekly">("matrix");
   const [resultFilter, setResultFilter] = useState<
@@ -366,9 +356,7 @@ export function SalvoWorkspace({
   const reangleStartedAtRef = useRef<number>(0);
   const rowsRef = useRef<BatchRowResult[]>([]);
   const activeBatchIdRef = useRef<string | null>(null);
-  const lastPresetNonceRef = useRef<number>(0);
   const lastLoadedNonceRef = useRef<number>(0);
-  const applyPresetRef = useRef<(preset: PresetBatch, autoRun: boolean) => void>(() => {});
 
   useEffect(() => {
     rowsRef.current = rows;
@@ -590,10 +578,6 @@ export function SalvoWorkspace({
       const effectivePersona = (overrides?.personaText ?? targetPersona).trim();
       const effectiveDomainsText = overrides?.domainsText ?? domainsInput;
       const effectiveAngle = overrides?.angleOverride ?? batchAngle;
-      const effectivePresetId =
-        overrides?.presetId !== undefined ? overrides.presetId : activePresetId;
-      const effectivePreset =
-        FOUNDER_PRESETS.find((p) => p.id === effectivePresetId) ?? null;
       const { domains: domainList } = parseDomainListWithMeta(effectiveDomainsText, 10);
 
       if (domainList.length === 0) {
@@ -912,8 +896,8 @@ export function SalvoWorkspace({
                 );
                 const savedStore = saveBatchToHistory({
                   profileId,
-                  presetId: effectivePresetId,
-                  presetTag: effectivePreset?.tag ?? null,
+                  presetId: null,
+                  presetTag: null,
                   offer: effectiveOffer,
                   targetPersona: effectivePersona,
                   angle: effectiveAngle,
@@ -952,7 +936,6 @@ export function SalvoWorkspace({
       }
     },
     [
-      activePresetId,
       batchAngle,
       domainsInput,
       memorySummary.verdictMemoryNote,
@@ -1168,13 +1151,12 @@ export function SalvoWorkspace({
                   currentRunId,
                 );
                 if (runIdRef.current !== currentRunId) return;
-                const preset = FOUNDER_PRESETS.find((p) => p.id === activePresetId);
                 const updatedBatch: SavedWeeklyBatch = {
                   id: activeBatchIdRef.current ?? "active-live",
                   savedAt: new Date().toISOString(),
                   profileId,
-                  presetId: activePresetId,
-                  presetTag: preset?.tag ?? null,
+                  presetId: null,
+                  presetTag: null,
                   offer,
                   targetPersona,
                   angle: targetAngle,
@@ -1224,7 +1206,6 @@ export function SalvoWorkspace({
       }
     },
     [
-      activePresetId,
       angleSnapshots,
       batchReangling,
       domainsInput,
@@ -1294,7 +1275,6 @@ export function SalvoWorkspace({
     setSortMode("input");
     setViewMode("matrix");
     setInputsOpen(false);
-    setActivePresetId(null);
     setTelemetry({
       running: false,
       startedAt: null,
@@ -1319,35 +1299,6 @@ export function SalvoWorkspace({
     return () => window.removeEventListener("keydown", onKey);
   }, [howOpen]);
 
-  const applyPreset = (preset: PresetBatch, autoRun: boolean) => {
-    const domainsText = preset.domains.join("\n");
-    activeBatchIdRef.current = null;
-    setActivePresetId(preset.id);
-    setOffer(preset.offer);
-    setTargetPersona(preset.targetPersona);
-    setDomainsInput(domainsText);
-    setGlobalError(null);
-    if (autoRun) {
-      void runBatch({
-        domainsText,
-        offerText: preset.offer,
-        personaText: preset.targetPersona,
-        angleOverride: batchAngle,
-        presetId: preset.id,
-      });
-    }
-  };
-  applyPresetRef.current = applyPreset;
-
-  // External preset trigger (Dashboard Quick-Launch, ?preset=&autorun=1 from `/`)
-  useEffect(() => {
-    if (!presetRequest || presetRequest.nonce === lastPresetNonceRef.current) return;
-    lastPresetNonceRef.current = presetRequest.nonce;
-    const preset = FOUNDER_PRESETS.find((p) => p.id === presetRequest.presetId);
-    if (!preset) return;
-    applyPresetRef.current(preset, presetRequest.autoRun);
-  }, [presetRequest]);
-
   // Load a saved weekly batch from local history (0ms reopen)
   useEffect(() => {
     if (!loadedBatchRequest || loadedBatchRequest.nonce === lastLoadedNonceRef.current) return;
@@ -1367,7 +1318,6 @@ export function SalvoWorkspace({
     setOffer(batch.offer);
     setTargetPersona(batch.targetPersona);
     setDomainsInput(batch.domainsInput || loadedRows.map((r) => r.domain).join("\n"));
-    setActivePresetId(batch.presetId);
     setBatchAngle(batch.angle);
     setAngleFromMemory(false);
     setAngleSnapshots(batch.angleSnapshots ?? {});
@@ -1738,7 +1688,6 @@ export function SalvoWorkspace({
     ? memoryStore.outcomes[selectedRow.domain.toLowerCase()]?.status ?? "none"
     : "none";
 
-  const activePreset = FOUNDER_PRESETS.find((p) => p.id === activePresetId) ?? null;
   const showCollapsedBar = rows.length > 0 && !inputsOpen;
 
   useEffect(() => {
@@ -1873,7 +1822,7 @@ export function SalvoWorkspace({
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
                 <span className="shrink-0 rounded border border-accent-border bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-accent">
-                  {activePreset ? activePreset.tag : "Custom batch"}
+                  Weekly batch
                 </span>
                 <span
                   className="hidden min-w-0 truncate text-xs text-ink-muted sm:inline"
@@ -2129,18 +2078,15 @@ export function SalvoWorkspace({
               </div>
             </div>
 
-            <div className="rounded-xl border border-accent-border bg-accent-soft/60 px-4 py-3">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-accent">
-                Research Compression
+            <div className="rounded-xl border border-border bg-surface px-4 py-3">
+              <div className="text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
+                Routed Model
               </div>
-              <div className="mt-1 font-mono text-lg font-bold tabular-nums text-ink sm:whitespace-nowrap sm:text-xl">
-                {formatManualTimeLabel(telemetry.totalRows)} →{" "}
-                <span className="text-accent">
-                  {(telemetry.elapsedMs / 1000).toFixed(1)}s
-                </span>
+              <div className="mt-1 truncate font-mono text-sm font-bold text-ink">
+                {activeModelDisplay}
               </div>
               <div className="mt-0.5 text-[11px] text-ink-muted">
-                vs. ~15 min of tabs &amp; notes per account
+                Fireworks Nexus Ultra-fast
               </div>
             </div>
 
@@ -2171,9 +2117,7 @@ export function SalvoWorkspace({
                 )}
               </div>
               <div className="mt-0.5 text-[11px] text-ink-subtle">
-                {considerCount > 0
-                  ? "Judgment over volume — contact first, consider later, skip the rest"
-                  : "Judgment over volume"}
+                Contact first, consider later, skip the rest
               </div>
             </div>
           </section>
@@ -2432,6 +2376,7 @@ export function SalvoWorkspace({
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
+                                <DomainIcon domain={row.domain} size={22} />
                                 <span className="truncate text-sm font-bold text-ink">
                                   {row.companyName}
                                 </span>
@@ -2591,6 +2536,7 @@ export function SalvoWorkspace({
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
+                          <DomainIcon domain={selectedRow.domain} size={28} />
                           <h2 className="truncate text-base font-bold text-ink">
                             {selectedRow.companyName}
                           </h2>

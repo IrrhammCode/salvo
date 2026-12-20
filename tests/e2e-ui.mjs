@@ -530,8 +530,12 @@ async function main() {
         staticPreview: document.body.innerText.toLowerCase().includes("static preview"),
         anatomy: document.body.innerText.toLowerCase().includes("product anatomy"),
         mockCompany: document.body.innerText.includes("Applewood Fix-It") || document.body.innerText.includes("Baker Brothers Plumbing"),
+        slopTime: document.body.innerText.includes("2.5 hrs") || document.body.innerText.includes("45 minutes"),
+        realShot: !!document.querySelector('img[src="/workspace-setup.png"]'),
       })`);
       assert(!noMocks.staticPreview && !noMocks.anatomy && !noMocks.mockCompany, "mock/static preview content still on landing page");
+      assert(!noMocks.slopTime, "invented time-savings numbers still on landing page");
+      assert(noMocks.realShot, "real workspace screenshot missing on landing page");
 
       // FAQ accordion toggles with aria-expanded
       const faqClicked = await clickText("button", "Does Salvo send emails");
@@ -793,17 +797,34 @@ async function main() {
       assertEq(saved.defaults.offer, newOffer, "saved offer");
       assertEq(saved.defaults.targetPersona, newPersona, "saved persona");
 
-      await showCanvas();
-      await clickText("button", "Edit inputs");
-      await sleep(400);
+      // Fresh workspace (no saved batches) should open the setup form prefilled with saved defaults
+      await evalJs(`(() => {
+        const store = JSON.parse(localStorage.getItem("salvo_demo_workspace_v1"));
+        store.savedBatches = [];
+        localStorage.setItem("salvo_demo_workspace_v1", JSON.stringify(store));
+      })()`);
+      await goto("/app");
+      await sleep(500);
       const prefill = await evalJs(`({
         offer: document.querySelector("#setup-offer")?.value ?? null,
         persona: document.querySelector("#setup-persona")?.value ?? null,
         dialog: !!document.querySelector('[aria-label="Batch setup form"]'),
       })`);
-      assert(prefill.dialog, "setup form did not open from Edit inputs");
-      assertEq(prefill.offer, newOffer, "setup form offer prefill");
-      assertEq(prefill.persona, newPersona, "setup form persona prefill");
+      assert(prefill.dialog, "setup form did not auto-open on empty workspace");
+      assertEq(prefill.offer, newOffer, "setup form offer prefill from saved defaults");
+      assertEq(prefill.persona, newPersona, "setup form persona prefill from saved defaults");
+
+      // Editing an active batch prefills its current inputs
+      await seedWorkspace();
+      await sleep(400);
+      await clickText("button", "Edit inputs");
+      await sleep(400);
+      const batchPrefill = await evalJs(`({
+        offer: document.querySelector("#setup-offer")?.value ?? null,
+        domains: document.querySelector("#setup-domains")?.value ?? "",
+      })`);
+      assert(batchPrefill.offer && batchPrefill.offer.includes("HVAC offer"), "Edit inputs should prefill active batch offer");
+      assert(batchPrefill.domains.includes("applewoodfixit.com"), "Edit inputs should prefill active batch domains");
     });
 
     await test("Workspace settings: Clear All Local Data requires inline confirm and wipes batches + memory", async () => {
@@ -1163,6 +1184,8 @@ async function main() {
       assertEq(initial.cards, 5, "account nodes should render for the saved batch");
       assert(initial.outreach, "pipeline outreach metric missing initial counts");
       assertEq(initial.scoreRings, 5, "account nodes should render score rings");
+      const favicons = await evalJs(`document.querySelectorAll('[data-account-node] img[src*="favicon"]').length`);
+      assertEq(favicons, 5, "account nodes should render real favicon images");
 
       // Mark Cooper Climate Control (currently not contacted) as contacted via the inline status chain
       const clickedContacted = await evalJs(`(() => {
