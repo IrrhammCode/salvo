@@ -326,27 +326,27 @@ function buildLayout(
     { id: "e-ju-ve", from: "stage-judge", to: "verdict", tone: "stage", orientation: "v" },
   ];
 
-  const columns: Array<{ verdict: RowVerdict; x: number }> = [
-    { verdict: "contact", x: 40 },
-    { verdict: "consider", x: 540 },
-    { verdict: "skip", x: 1040 },
-  ];
+  // Accounts reflow into verdict bands, max 3 per row, so 10 accounts stay short.
   const accountW = 300;
   const accountH = 120;
   const accountY = 330;
   const accountGap = 132;
+  const bandX = [60, 480, 900];
+  const verdictOrder: RowVerdict[] = ["contact", "consider", "skip"];
 
-  let maxRows = 0;
-  for (const col of columns) {
-    const colRows = rows.filter((r) => r.verdict === col.verdict && r.status === "done");
-    maxRows = Math.max(maxRows, colRows.length);
-    colRows.forEach((row, idx) => {
+  let globalRow = 0;
+  for (const verdict of verdictOrder) {
+    const groupRows = rows.filter((r) => r.verdict === verdict && r.status === "done");
+    if (groupRows.length === 0) continue;
+    groupRows.forEach((row, idx) => {
+      const col = idx % 3;
+      const rowOffset = Math.floor(idx / 3);
       const id = `account-${row.id}`;
       nodes.push({
         id,
         kind: "account",
-        x: col.x,
-        y: accountY + idx * accountGap,
+        x: bandX[col],
+        y: accountY + (globalRow + rowOffset) * accountGap,
         w: accountW,
         h: accountH,
         title: row.companyName,
@@ -363,9 +363,11 @@ function buildLayout(
         orientation: "v",
       });
     });
+    globalRow += Math.ceil(groupRows.length / 3);
   }
+  const totalAccountRows = Math.max(1, globalRow);
 
-  const lanesY = accountY + Math.max(1, maxRows) * accountGap + 26;
+  const lanesY = accountY + totalAccountRows * accountGap + 26;
   const laneDefs: Array<{
     slot: WeeklySlot;
     id: string;
@@ -542,8 +544,12 @@ export function NodeCanvas({
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => fit());
-    return () => cancelAnimationFrame(raf);
-  }, [fit, batch?.id]);
+    const t = setTimeout(() => fit(), 120);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t);
+    };
+  }, [fit, batch?.id, nodes.length]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -685,7 +691,7 @@ export function NodeCanvas({
   return (
     <section
       aria-label="Full node canvas"
-      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-[0_1px_2px_rgba(17,17,16,0.04)]"
+      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface"
     >
       <div
         ref={containerRef}

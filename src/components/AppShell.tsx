@@ -618,7 +618,7 @@ export function AppShell() {
         }`}
       >
         {viewMode === "canvas" && (
-          <div className="mx-auto flex min-h-0 w-full max-w-[1340px] flex-1 flex-col px-3 py-3 sm:px-6">
+          <div className="flex min-h-0 w-full flex-1 flex-col">
             <NodeCanvas
               batch={weeklyBatch}
               profileName={activeProfile.name}
