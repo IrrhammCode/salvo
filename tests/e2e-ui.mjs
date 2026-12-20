@@ -504,6 +504,70 @@ async function main() {
       }
     });
 
+    // ===== 1b. Landing interactive motion & new sections =====
+    await test("landing: hero flow demo phases, anatomy stepper, FAQ accordion, scroll progress, skip link", async () => {
+      await clearStorage();
+      await setViewport({ name: "1280x800", width: 1280, height: 800 });
+      await goto("/");
+
+      const skip = await evalJs(`!!document.querySelector('a[href="#main-content"]')`);
+      assert(skip, "skip-to-content link missing");
+
+      // Hero flow demo: manual phase switching + pause control
+      const paused = await evalJs(`(() => {
+        const btn = document.querySelector('button[aria-label="Pause animation"]');
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`);
+      assert(paused, "hero demo pause control missing");
+      await evalJs(`Array.from(document.querySelectorAll('button')).find(b => b.innerText.includes("JUDGE"))?.click()`);
+      await sleep(250);
+      const judgeVisible = await evalJs(`document.body.innerText.includes("Worth Your Tuesday — contact these 3 first")`);
+      assert(judgeVisible, "hero demo judge phase not shown");
+      await evalJs(`Array.from(document.querySelectorAll('button')).find(b => b.innerText.includes("DRAFT"))?.click()`);
+      await sleep(250);
+      const draftVisible = await evalJs(`document.body.innerText.includes("Email 1 · grounded draft")`);
+      assert(draftVisible, "hero demo draft phase not shown");
+
+      // Anatomy stepper switches active card
+      const stepped = await clickText("button", "Click-to-Trace Evidence");
+      assert(stepped, "anatomy step button missing");
+      await sleep(250);
+      const pressed = await evalJs(`Array.from(document.querySelectorAll("button")).find(b => b.innerText.includes("Click-to-Trace Evidence"))?.getAttribute("aria-pressed")`);
+      assertEq(pressed, "true", "anatomy stepper active state");
+
+      // FAQ accordion toggles with aria-expanded
+      const faqClicked = await clickText("button", "Does Salvo send emails");
+      assert(faqClicked, "FAQ question button missing");
+      await sleep(400);
+      const faqOpen = await evalJs(`(() => {
+        const btn = Array.from(document.querySelectorAll("button")).find(b => b.innerText.includes("Does Salvo send emails"));
+        return btn?.getAttribute("aria-expanded") === "true" && document.body.innerText.includes("Salvo ends at drafts");
+      })()`);
+      assert(faqOpen, "FAQ answer did not expand");
+
+      // Scroll progress bar fills after scrolling
+      await evalJs(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
+      await sleep(400);
+      const progressWidth = await evalJs(`(() => {
+        const bar = document.querySelector('header [aria-hidden="true"] > div');
+        return bar ? bar.getBoundingClientRect().width : 0;
+      })()`);
+      assert(progressWidth > 100, `scroll progress bar did not fill (${progressWidth})`);
+
+      // Mobile secondary nav exposes section links at 375px
+      await setViewport({ name: "375x812", width: 375, height: 812 });
+      await goto("/");
+      const mobileNav = await evalJs(`(() => {
+        const links = Array.from(document.querySelectorAll('a[href="#how"], a[href="#demo"], a[href="#faq"]'));
+        return links.some((l) => l.offsetParent !== null && l.innerText.trim() === "How it works");
+      })()`);
+      assert(mobileNav, "mobile secondary nav links not visible at 375px");
+      const info = await overflowInfo();
+      assert(info.ok, `landing overflow at 375px: ${info.sw} > ${info.cw}`);
+    });
+
     // ===== 2. Login route =====
     await test("login: 1-click profiles, preloads, active badge, overflow at 3 viewports", async () => {
       await clearStorage();

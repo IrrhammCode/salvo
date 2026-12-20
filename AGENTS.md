@@ -35,7 +35,7 @@ Detailed references live in `docs/`:
 - **Style:** Swiss Editorial Modernism 2.0 × Linear/Raycast utility precision on warm alabaster paper.
 - **Exact Tokens (`src/app/globals.css`):**
   - Canvas `#FAFAF8` (`bg-canvas`), Surface `#FFFFFF` (`bg-surface`), Subtle `#F4F3EF` (`bg-surface-subtle`)
-  - Ink `#111110` (`text-ink`), Muted `#5C5B57` (`text-ink-muted`), Subtle `#8B8982` (`text-ink-subtle`)
+  - Ink `#111110` (`text-ink`), Muted `#5C5B57` (`text-ink-muted`), Subtle `#75736D` (`text-ink-subtle`)
   - Hairline borders `#E6E4DE` (`border-border`), Strong `#D3D0C8` (`border-border-strong`)
   - **Single Accent:** Signal Vermilion `#E54D1F` (`bg-accent` / `text-accent`), Soft `#FFF2ED` (`bg-accent-soft`)
 - **Typography:** `Archivo` (display headlines at weight 800–900, tight tracking; UI at 400–600) + `JetBrains Mono` (domains, scores, timers, tok/s, source pills). Always apply `tabular-nums` to all timers, scores, and token counters.

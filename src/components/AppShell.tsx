@@ -728,7 +728,7 @@ export function AppShell() {
         </aside>
 
         {/* Tab content */}
-        <div className="min-w-0 flex-1">
+        <div id="main-content" tabIndex={-1} className="min-w-0 flex-1 outline-none">
           {tab === "dashboard" && (
             <div className="animate-tab-in mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-5 sm:px-6">
               {/* Greeting */}

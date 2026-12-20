@@ -84,3 +84,28 @@ Re-verified after fixes: fresh `.qa-screenshots/t10-*` captures at 1280×800 and
 - `tests/e2e-ui.mjs` — corrupted/malformed localStorage self-heal across all tabs; messy 14-line paste UI counts; older saved-batch reopen + CSV export integrity (columns, no markers, formula escaping, No Skips).
 
 Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e` (14/14), taste grep gate PASS, live T11 Chromium run 0 console errors.
+
+
+---
+
+## Pass #3 — Brand, Typography & Landing Comprehension Overhaul
+
+### Changes shipped
+
+- **Type system:** replaced Plus Jakarta Sans / Instrument Serif experiments with a single bold grotesk — `Archivo` (variable, 400–900) — for display + UI, keeping `JetBrains Mono` for data. Headlines are extrabold with tight tracking; global baseline keeps `h1/h2` at 800, `h3` at 700, buttons 600, labels 600.
+- **Logo:** new custom Salvo mark (three ascending volley strokes, leading stroke vermilion) + `Salvo.` wordmark; favicon and OG image updated to match.
+- **Landing comprehension:** hero two-column layout with an auto-cycling **How a batch runs** preview (Crawl → Judge → Draft, clickable phases, pause control, reduced-motion safe); interactive **Product Anatomy** stepper; **Who it's for** scope band; **FAQ** accordion; closing ink CTA band; mobile secondary section nav; scroll-progress line; active-section nav highlighting.
+- **App polish:** bolder panel typography across Researcher / Weekly Plan / Demo Profile, animated KPI + column + verdict entry, loading skeleton, drawer/modal/tab transitions, global focus-visible ring, skip-to-content link.
+- **Fixes found during QA:**
+  - `metadataBase` warning → added `metadataBase`, `openGraph`, and `twitter` metadata to `layout.tsx` (URL overridable via `NEXT_PUBLIC_SITE_URL`).
+  - Subtle ink `#8B8982` failed WCAG AA (3.35:1 on canvas) → darkened to `#75736D` (4.54:1 on canvas, 4.74:1 on white); tokens and docs updated.
+  - Archivo loaded as six static weights → switched to the variable font build.
+
+### Verification
+
+- `pnpm typecheck && pnpm build` clean (no metadata warning).
+- Taste grep gate PASS.
+- `pnpm test` 21/21; `pnpm test:e2e` 15/15 including new landing interaction test (hero phases, stepper, FAQ, scroll progress, mobile nav, skip link).
+- Visual QA captured at 1440×900, 1280×800, 375×812 across landing, login, populated Dashboard, Researcher results, Weekly Plan, inspector drawer, Demo Profile, and How-it-works modal — zero overflow, zero console errors.
+- Performance (headless Chromium, 1280×800, local prod build): `/` LCP 732ms · CLS 0 · 15 resources · 249KB transfer · 2 font files; `/login` LCP 684ms · CLS 0; `/app` LCP 400ms · CLS 0.0002.
+- Live Fireworks re-check on port 3000: `/api/health` `fireworksConfigured: true`; `/api/stream-test` 0.91s TTFT 900ms (routed `deepseek-v4p1-flash-1214-ultrafast`); 10-domain services batch 5.87s — 9 rows done, 1 blocked (SSRF/crawl guard), 6,776 tokens, Nexus router reported `glm-5p3-flash`.

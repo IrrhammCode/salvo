@@ -40,7 +40,7 @@ export default async function LoginPage({
         </div>
       </header>
 
-      <main className="flex flex-1 items-start justify-center px-4 py-10 sm:px-6 sm:py-14">
+      <main id="main-content" tabIndex={-1} className="flex flex-1 items-start justify-center px-4 py-10 outline-none sm:px-6 sm:py-14">
         <div className="w-full max-w-[1040px]">
           <div className="grid gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start lg:gap-12">
             {/* Editorial intro */}

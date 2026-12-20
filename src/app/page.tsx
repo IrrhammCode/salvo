@@ -93,7 +93,7 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <main className="flex-1">
+      <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
         {/* Hero — above the fold on 1280×800 */}
         <section className="border-b border-border">
           <div className="mx-auto max-w-[1180px] px-4 pb-10 pt-10 sm:px-6 sm:pb-12 sm:pt-14">

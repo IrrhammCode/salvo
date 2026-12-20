@@ -166,7 +166,7 @@ export default function OpengraphImage() {
                 </div>
               ))}
             </div>
-            <div style={{ display: "flex", fontSize: 16, color: "#8B8982" }}>
+            <div style={{ display: "flex", fontSize: 16, color: "#75736D" }}>
               10 accounts · ~5s · zero re-crawl re-angle
             </div>
           </div>

@@ -8,6 +8,8 @@ import {
   CheckCircle2,
   Globe,
   Mail,
+  Pause,
+  Play,
   Sparkles,
 } from "lucide-react";
 
@@ -33,6 +35,7 @@ const PHASES = [
  */
 export function HeroFlowDemo() {
   const [phase, setPhase] = useState(0);
+  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
     const reduced =
@@ -42,16 +45,21 @@ export function HeroFlowDemo() {
       setPhase(2);
       return;
     }
+    if (paused) return;
     const id = setInterval(() => {
       setPhase((prev) => (prev + 1) % PHASES.length);
     }, 2800);
     return () => clearInterval(id);
-  }, []);
+  }, [paused]);
 
   return (
     <div
       role="group"
       aria-label="Static preview of how a Salvo batch runs: crawl, judge, draft"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
       className="animate-fade-up stagger-3 overflow-hidden rounded-xl border border-ink/15 bg-surface shadow-[0_8px_24px_rgba(17,17,16,0.06)]"
     >
       {/* Masthead */}
@@ -62,9 +70,23 @@ export function HeroFlowDemo() {
             How a batch runs
           </span>
         </div>
-        <span className="font-mono text-[10px] text-stone-400">
-          static preview · ~5s
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[10px] text-stone-400">
+            static preview · ~5s
+          </span>
+          <button
+            type="button"
+            onClick={() => setPaused((p) => !p)}
+            aria-label={paused ? "Play animation" : "Pause animation"}
+            className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded border border-canvas/25 text-canvas/80 transition-colors hover:border-canvas hover:text-canvas"
+          >
+            {paused ? (
+              <Play className="h-2.5 w-2.5 fill-current" />
+            ) : (
+              <Pause className="h-2.5 w-2.5" />
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Phase tabs */}

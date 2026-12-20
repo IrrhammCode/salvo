@@ -27,7 +27,7 @@ Defined in [globals.css](../src/app/globals.css). **Never invent ad-hoc hex colo
 | `--color-surface-subtle` | `#F4F3EF` | `bg-surface-subtle` | Progress bar tracks, source pills (`HOMEPAGE`, `PRICING`), Skip column background |
 | `--color-ink` | `#111110` | `text-ink` / `bg-ink` | Primary headings, body copy, Verdict dark masthead bar, primary active pills, Export CTA |
 | `--color-ink-muted` | `#5C5B57` | `text-ink-muted` | Descriptions, reasons, email metadata, secondary labels |
-| `--color-ink-subtle` | `#8B8982` | `text-ink-subtle` | Domain captions, timestamps, latency telemetry, placeholders, uppercase section headers |
+| `--color-ink-subtle` | `#75736D` | `text-ink-subtle` | Domain captions, timestamps, latency telemetry, placeholders, uppercase section headers |
 | `--color-border` | `#E6E4DE` | `border-border` | Default 1px card borders, table dividers, input borders |
 | `--color-border-strong` | `#D3D0C8` | `border-border-strong` | Hover borders, secondary control outlines, dashed empty-state borders |
 | `--color-accent` | `#E54D1F` | `bg-accent` / `text-accent` | **Single brand accent:** Primary Run CTA, active evidence highlight pill, LIVE dot, compression readout, preset tag |

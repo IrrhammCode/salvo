@@ -33,10 +33,18 @@ export function LandingNav() {
 
   return (
     <nav className="flex items-center gap-1 text-xs sm:gap-2">
-      <a href="#how" className={linkClass("how", "hidden md:inline-flex")}>
+      <a
+        href="#how"
+        aria-current={active === "how" ? "location" : undefined}
+        className={linkClass("how", "hidden md:inline-flex")}
+      >
         How it works
       </a>
-      <a href="#demo" className={linkClass("demo", "hidden md:inline-flex")}>
+      <a
+        href="#demo"
+        aria-current={active === "demo" ? "location" : undefined}
+        className={linkClass("demo", "hidden md:inline-flex")}
+      >
         Demo accounts
       </a>
       <Link

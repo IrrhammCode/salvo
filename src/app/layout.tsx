@@ -4,7 +4,6 @@ import "./globals.css";
 
 const archivo = Archivo({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800", "900"],
   variable: "--font-archivo",
   display: "swap",
 });
@@ -15,10 +14,28 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+const SITE_TITLE =
+  "Salvo — The Outbound Researcher for Founders Who Sell It Themselves";
+const SITE_DESCRIPTION =
+  "The right 10 accounts this week — judged, grounded in live site evidence, and drafted in ~5 seconds on Fireworks Ultra-fast. No Clay budget, no SDR.";
+
 export const metadata: Metadata = {
-  title: "Salvo — The Outbound Researcher for Founders Who Sell It Themselves",
-  description:
-    "The right 10 accounts this week — judged, grounded in live site evidence, and drafted in ~5 seconds on Fireworks Ultra-fast. No Clay budget, no SDR.",
+  metadataBase: new URL(SITE_URL),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  openGraph: {
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    siteName: "Salvo",
+    type: "website",
+    locale: "en_US",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
 };
 
 export default function RootLayout({
@@ -29,6 +46,12 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${archivo.variable} ${jetbrainsMono.variable}`}>
       <body className="min-h-screen bg-canvas text-ink antialiased selection:bg-accent-soft selection:text-accent">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-canvas"
+        >
+          Skip to content
+        </a>
         {children}
       </body>
     </html>
