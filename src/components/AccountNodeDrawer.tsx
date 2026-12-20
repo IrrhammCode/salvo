@@ -17,6 +17,9 @@ import { ScoreBreakdownPanel } from "@/components/ScoreBreakdownPanel";
 import { ScoreRing } from "@/components/ScoreRing";
 import { DomainIcon } from "@/components/DomainIcon";
 import { extractContactHints } from "@/lib/contact-extract";
+import { AccountNotesPanel } from "@/components/AccountNotesPanel";
+import { SiteChangeNote } from "@/components/SiteChangeNote";
+import { ContactPersonCard } from "@/components/ContactPersonCard";
 import { StatusChain } from "@/components/StatusChain";
 import { ANGLE_OPTIONS, type AngleId, type BatchRowResult, type FounderOutcomeStatus } from "@/lib/types";
 
@@ -268,6 +271,34 @@ export function AccountNodeDrawer({
                 status={outcome}
                 onChange={(next) => onSetOutcome(row, next)}
               />
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: "meeting", label: "Meeting booked" },
+                    { id: "won", label: "Won" },
+                    { id: "lost", label: "Lost" },
+                  ] as const
+                ).map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    aria-pressed={outcome === st.id}
+                    onClick={() => {
+                      onSetOutcome(row, st.id);
+                      if (st.id === "lost") onToggleSuppressed?.(row.domain, true, row.companyName);
+                    }}
+                    className={`cursor-pointer rounded border px-2 py-0.5 font-mono text-[10px] font-bold transition ${
+                      outcome === st.id
+                        ? st.id === "lost"
+                          ? "border-red-700 bg-red-700 text-white"
+                          : "border-emerald-700 bg-emerald-700 text-white"
+                        : "border-border bg-canvas text-ink-muted hover:border-ink hover:text-ink"
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
               <label className="mt-2.5 flex cursor-pointer items-center gap-2 border-t border-border pt-2 text-[11px] font-semibold text-ink">
                 <input
                   type="checkbox"
@@ -278,6 +309,13 @@ export function AccountNodeDrawer({
                 Do not contact again (suppress permanently)
               </label>
             </div>
+          )}
+
+          {row.status === "done" && (
+            <>
+              <SiteChangeNote domain={row.domain} />
+              <ContactPersonCard domain={row.domain} emailHints={extractContactHints(row)} />
+            </>
           )}
 
           {row.scoreBreakdown && (
@@ -313,6 +351,8 @@ export function AccountNodeDrawer({
                 verdict={row.verdict}
                 crawledContextText={row.crawledContextText}
               />
+              <AccountNotesPanel key={`notes-${row.id}`} domain={row.domain} />
+
               <div className="rounded-lg border border-border bg-surface p-3.5">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-muted">

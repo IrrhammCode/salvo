@@ -108,7 +108,13 @@ export type RowRunStatus =
 
 export type WeeklySlot = "today" | "thursday" | "skip";
 
-export type FounderOutcomeStatus = "none" | "contacted" | "replied";
+export type FounderOutcomeStatus =
+  | "none"
+  | "contacted"
+  | "replied"
+  | "meeting"
+  | "won"
+  | "lost";
 
 export interface BatchRowResult {
   id: string;

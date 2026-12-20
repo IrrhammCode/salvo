@@ -52,7 +52,15 @@ function sanitizeOutcome(raw: unknown): OutcomeEntry | null {
   const rec = raw as Record<string, unknown>;
   const domain = typeof rec.domain === "string" ? rec.domain.trim().toLowerCase() : "";
   if (!domain) return null;
-  if (rec.status !== "contacted" && rec.status !== "replied") return null;
+  if (
+    rec.status !== "contacted" &&
+    rec.status !== "replied" &&
+    rec.status !== "meeting" &&
+    rec.status !== "won" &&
+    rec.status !== "lost"
+  ) {
+    return null;
+  }
   const angle =
     typeof rec.angle === "string" && VALID_ANGLES.has(rec.angle as AngleId)
       ? (rec.angle as AngleId)
@@ -191,7 +199,7 @@ export function summarizeAngleMemory(store: AngleMemoryStore): AngleMemorySummar
     // A replied account was also contacted
     bucket.contacted += 1;
     totalContacted += 1;
-    if (entry.status === "replied") {
+    if (entry.status === "replied" || entry.status === "meeting" || entry.status === "won") {
       bucket.replied += 1;
       totalReplied += 1;
     }

@@ -435,3 +435,19 @@ Gate after fixes: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19, feat
 - Fixed stale-closure bug in `handleClearAllLocalData` (`store.name` missing from useCallback deps) found by the feature audit.
 - Tests: unit 43/43 (updateWorkspaceName), E2E 19/19 (cold visit + auth flows create workspace; reset keeps name), feature audit 24/24, live E2E 17/17 with real Fireworks (register → create workspace → setup → batch → drawer → re-angle → blocked recovery → CSV → reload → sign-in). Live script made resilient to transient crawl timeouts (asserts >=2 done + >=1 blocked).
 - Screenshots refreshed (`docs/screenshots/canvas-1280.png` shows the workspace-named node).
+
+
+---
+
+## Pass #24 — Deep-research roadmap: P0 + P1 + local P2 features
+
+- **Follow-up Queue (`#today`)**: `src/lib/followups.ts` computes due Day 3 / Day 7 / break-up touches across saved batches from Contacted marks + configurable cadence (`WorkspaceStore.cadence`, defaults 3/7/14); `FollowUpQueue` UI with Copy, Mark sent, Snooze 2d, Not interested (sets outcome Lost + auto-suppress + logs activity). Today badge in jump bar, hero banner, canvas toolbar pill.
+- **Notes + Activity timeline**: `src/lib/activity.ts` local notes per domain + activity log (status changes, notes, follow-ups, suppression); `AccountNotesPanel` in drawer & inspector.
+- **Site change detection**: `src/lib/site-changes.ts` stores crawl snapshots and diffs new/removed pages, token similarity, notable new lines; recorded on `row_crawled`; `SiteChangeNote` shown in drawer/inspector.
+- **Contact person**: `src/lib/contacts.ts` + `ContactPersonCard` (name/title/email/phone, "Use hint" from crawled emails) in drawer & inspector.
+- **Extended outcome stages**: `FounderOutcomeStatus` adds `meeting | won | lost`; stage buttons in drawer & inspector (Lost auto-suppresses); StatusChain visuals + memory summary updated.
+- **Cadence + notifications + webhook + backup reminder**: Settings cadence editor, local browser notifications (one per day while open), webhook JSON export to a user URL, last-backup timestamp + reminder; **Batch trend** table + CSV export in Batches.
+- **Command palette (⌘K/Ctrl+K)** with account/batch/section search; header Search button.
+- **Security headers**: CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy in `next.config.ts`.
+- **Tests**: unit 48/48 (new `tests/workspace-features.test.ts`), E2E 19/19, feature audit **30/30** (queue, mark-sent, notes, contacts, palette, stage buttons), taste gate PASS.
+- **Deferred (need backend/credentials)**: server-side auth + Neon/Postgres sync, WebAuthn passkeys (needs server challenge verification), Web Push VAPID, multi-workspace + team invites.

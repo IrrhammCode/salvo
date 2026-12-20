@@ -34,6 +34,11 @@ import { StatusChain } from "@/components/StatusChain";
 import { ScoreRing } from "@/components/ScoreRing";
 import { DomainIcon } from "@/components/DomainIcon";
 import { extractContactHints } from "@/lib/contact-extract";
+import { recordCrawlSnapshot } from "@/lib/site-changes";
+import { logActivity } from "@/lib/activity";
+import { AccountNotesPanel } from "@/components/AccountNotesPanel";
+import { SiteChangeNote } from "@/components/SiteChangeNote";
+import { ContactPersonCard } from "@/components/ContactPersonCard";
 import type { WorkspaceProgress } from "@/components/NodePipeline";
 import { SalvoBrand } from "@/components/SalvoLogo";
 import { EvidenceEmailPanel } from "@/components/EvidenceEmailPanel";
@@ -479,6 +484,13 @@ export function SalvoWorkspace({
 
   const handleSetOutcome = useCallback(
     (row: BatchRowResult, status: FounderOutcomeStatus) => {
+      logActivity(
+        row.domain,
+        "status",
+        status === "none"
+          ? "Status reset to Not contacted"
+          : `Status set to ${status.replace("_", " ")}`,
+      );
       // Persist synchronously first so parent listeners (pipeline, KPIs) read
       // the fresh store immediately instead of one update behind.
       const next = setDomainOutcome(memoryStoreRef.current, {
@@ -721,6 +733,17 @@ export function SalvoWorkspace({
                 ),
               );
             } else if (eventName === "row_crawled") {
+              {
+                const pages = (payload.crawledPages as CrawledPage[]) || [];
+                const snapshotPages =
+                  pages.length > 0
+                    ? pages.map((p) => ({ source: p.source, text: p.excerpt || "" }))
+                    : [{ source: "homepage", text: String(payload.crawledContextText || "") }];
+                const snapDomain = String(payload.domain || "");
+                if (snapDomain && snapshotPages.some((p) => p.text.length > 30)) {
+                  recordCrawlSnapshot(snapDomain, snapshotPages);
+                }
+              }
               updateRows((prev) =>
                 prev.map((row) =>
                   row.id === payload.rowId
@@ -1440,6 +1463,17 @@ export function SalvoWorkspace({
           const payload = JSON.parse(dataStr);
 
           if (eventName === "row_crawled") {
+            {
+              const pages = (payload.crawledPages as CrawledPage[]) || [];
+              const snapshotPages =
+                pages.length > 0
+                  ? pages.map((p) => ({ source: p.source, text: p.excerpt || "" }))
+                  : [{ source: "homepage", text: String(payload.crawledContextText || "") }];
+              const snapDomain = String(payload.domain || "");
+              if (snapDomain && snapshotPages.some((p) => p.text.length > 30)) {
+                recordCrawlSnapshot(snapDomain, snapshotPages);
+              }
+            }
             updateRows((prev) =>
               prev.map((r) =>
                 r.id === row.id
@@ -2696,6 +2730,36 @@ export function SalvoWorkspace({
                             Replied
                           </button>
                         </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          {(
+                            [
+                              { id: "meeting", label: "Meeting booked" },
+                              { id: "won", label: "Won" },
+                              { id: "lost", label: "Lost" },
+                            ] as const
+                          ).map((st) => (
+                            <button
+                              key={st.id}
+                              type="button"
+                              aria-pressed={selectedOutcomeStatus === st.id}
+                              onClick={() => {
+                                handleSetOutcome(selectedRow, st.id);
+                                if (st.id === "lost") {
+                                  onToggleSuppressed?.(selectedRow.domain, true, selectedRow.companyName);
+                                }
+                              }}
+                              className={`cursor-pointer rounded border px-2 py-0.5 font-mono text-[10px] font-bold transition ${
+                                selectedOutcomeStatus === st.id
+                                  ? st.id === "lost"
+                                    ? "border-red-700 bg-red-700 text-white"
+                                    : "border-emerald-700 bg-emerald-700 text-white"
+                                  : "border-border bg-canvas text-ink-muted hover:border-ink hover:text-ink"
+                              }`}
+                            >
+                              {st.label}
+                            </button>
+                          ))}
+                        </div>
                         {onToggleSuppressed && (
                           <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-ink">
                             <input
@@ -2783,6 +2847,15 @@ export function SalvoWorkspace({
                     selectedRow.status === "crawling" ||
                     selectedRow.status === "queued") && (
                     <div className="flex flex-1 flex-col gap-4 p-4">
+                      {selectedRow.status === "done" && (
+                        <>
+                          <SiteChangeNote domain={selectedRow.domain} />
+                          <ContactPersonCard
+                            domain={selectedRow.domain}
+                            emailHints={extractContactHints(selectedRow)}
+                          />
+                        </>
+                      )}
                       {selectedRow.scoreBreakdown && (
                         <ScoreBreakdownPanel
                           key={`score-${selectedRow.id}`}
@@ -2855,6 +2928,8 @@ export function SalvoWorkspace({
                           crawledContextText={selectedRow.crawledContextText}
                         />
                       )}
+
+                      <AccountNotesPanel key={`notes-${selectedRow.id}`} domain={selectedRow.domain} />
 
                       <div className="rounded-lg border border-border bg-surface p-3.5">
                         <div className="mb-2 flex items-center justify-between gap-2">

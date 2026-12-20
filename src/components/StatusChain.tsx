@@ -34,6 +34,7 @@ export function StatusChain({
   const iconSize = compact ? "h-2.5 w-2.5" : "h-3 w-3";
   const textSize = compact ? "text-[9px]" : "text-[10px]";
 
+  const reached = status === "replied" || status === "meeting" || status === "won";
   const steps = [
     {
       id: "none" as const,
@@ -54,7 +55,7 @@ export function StatusChain({
       orbClass:
         status === "contacted"
           ? "border-ink bg-ink text-canvas"
-          : status === "replied"
+          : reached || status === "lost"
             ? "border-border-strong bg-surface-subtle text-ink"
             : "border-border-strong bg-surface text-ink-subtle",
     },
@@ -63,10 +64,10 @@ export function StatusChain({
       label: "Replied",
       aria: `Mark${label} as replied`,
       icon: MessageSquare,
-      active: status === "replied",
-      next: (status === "replied" ? "contacted" : "replied") as FounderOutcomeStatus,
+      active: reached,
+      next: (reached ? "contacted" : "replied") as FounderOutcomeStatus,
       orbClass:
-        status === "replied"
+        reached
           ? "border-emerald-700 bg-emerald-700 text-white"
           : "border-border-strong bg-surface text-ink-subtle",
     },
@@ -103,7 +104,7 @@ export function StatusChain({
                   className={`relative z-10 flex items-center justify-center rounded-full border-2 transition-all duration-200 group-hover:scale-110 ${orb} ${
                     step.active
                       ? step.orbClass
-                      : step.id === "contacted" && status === "replied"
+                      : step.id === "contacted" && (reached || status === "lost")
                         ? "border-border-strong bg-surface-subtle text-ink"
                         : "border-border-strong bg-surface text-ink-subtle group-hover:border-ink group-hover:text-ink"
                   }`}

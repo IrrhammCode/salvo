@@ -56,7 +56,11 @@ const batches = [
   { id: "audit-b3", savedAt: "2026-12-12T09:00:00.000Z", profileId: "local", presetId: null, presetTag: null, offer: "Third oldest offer.", targetPersona: "Owner", angle: "default", domainsInput: "acme.com", elapsedMs: 3100, totalTokens: 900, aggregateTokensPerSec: 300, model: "nexus", rows: [makeRow(8, "acme.com", "Acme", "contact", 75)], verdict: null, angleSnapshots: {} },
 ];
 const WORKSPACE = { version: 2, name: "Audit Workspace", defaults: { offer: "HVAC website rebuild with online booking.", targetPersona: "Owner" }, savedBatches: batches };
-const MEMORY = { runsCount: 1, outcomes: { "applewoodfixit.com": { domain: "applewoodfixit.com", companyName: "Applewood Fix It", angle: "default", status: "replied", updatedAt: "2026-12-11T10:00:00.000Z" } } };
+const daysAgoIso = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString(); };
+const MEMORY = { runsCount: 1, outcomes: {
+  "applewoodfixit.com": { domain: "applewoodfixit.com", companyName: "Applewood Fix It", angle: "default", status: "replied", updatedAt: daysAgoIso(8) },
+  "christophersplumbing.com": { domain: "christophersplumbing.com", companyName: "Christopher's Plumbing", angle: "default", status: "contacted", updatedAt: daysAgoIso(4) },
+} };
 const OFFERS = [{ id: "o1", label: "HVAC rebuild offer", offer: "I rebuild local HVAC websites with online booking and missed-call text-back.", targetPersona: "Owner / General Manager", savedAt: "2026-12-18T10:00:00.000Z" }];
 const SUPPRESSED = [{ domain: "roto-rooter.com", label: "Roto-Rooter", addedAt: "2026-12-18T10:00:00.000Z" }];
 
@@ -158,7 +162,7 @@ async function main() {
   await clickText("button", "Undo reset");
   await waitFor(`document.querySelectorAll("[data-canvas-node='account']").length === 4`, 5000, "undo reset restores canvas");
   const undoState = await ev(`({ batches: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")||"{}").savedBatches?.length, off: JSON.parse(localStorage.getItem("salvo_offer_library_v1")||"[]").length, sup: JSON.parse(localStorage.getItem("salvo_suppression_v1")||"[]").length, mem: Object.keys(JSON.parse(localStorage.getItem("salvo_angle_memory_v1")||'{"outcomes":{}}').outcomes).length })`);
-  ok("Undo reset restores batches+offers+suppression+memory", undoState.batches === 3 && undoState.off === 1 && undoState.sup === 1 && undoState.mem === 1, JSON.stringify(undoState));
+  ok("Undo reset restores batches+offers+suppression+memory", undoState.batches === 3 && undoState.off === 1 && undoState.sup === 1 && undoState.mem === 2, JSON.stringify(undoState));
 
   // Clear memory button
   await clickText("button", "Clear memory");
@@ -186,7 +190,7 @@ async function main() {
   await sleep(500);
   const setup1 = await ev(`({ dialog: !!document.querySelector('[aria-label="Batch setup form"]'), btn: Array.from(document.querySelectorAll('[aria-label="Batch setup form"] button')).map(b=>b.innerText).join(" | "), suppressedListed: document.body.innerText.includes("roto-rooter.com"), offerSelect: !!document.querySelector("#setup-offers") })`);
   // domains from batch: 5 lines; roto suppressed (always), applewood known replied (skip toggle on) → 3
-  ok("setup form excludes suppressed + contacted domains", setup1.dialog && setup1.btn.includes("Research These 3 Live") && setup1.suppressedListed, setup1.btn.slice(-80));
+  ok("setup form excludes suppressed + contacted domains", setup1.dialog && setup1.btn.includes("Research These 2 Live") && setup1.suppressedListed, setup1.btn.slice(-80));
   const offerPicked = await ev(`(() => { const sel = document.querySelector("#setup-offers") || document.querySelector("#setup-offers"); if (!sel) return false; const opt = Array.from(sel.options).find(o => o.value === "o1"); if (!opt) return false; sel.value = "o1"; sel.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
   await sleep(300);
   const offerFilled = await ev(`document.querySelector("#setup-offer")?.value ?? ""`);
@@ -281,6 +285,49 @@ async function main() {
   await sleep(400);
   const supAfter = await ev(`JSON.parse(localStorage.getItem("salvo_suppression_v1")||"[]").length`);
   ok("settings suppression remove works", supRemove && supAfter === 0, String(supAfter));
+
+  // Follow-up queue (Today section)
+  await ev(`document.getElementById("today")?.scrollIntoView({ block: "start" })`);
+  await sleep(600);
+  const queue = await ev(`({ due: document.body.innerText.includes("Today · 1 due"), item: document.body.innerText.includes("Day 3 due") && document.body.innerText.includes("Christopher's Plumbing"), jumpBadge: !!Array.from(document.querySelectorAll('nav[aria-label="Workspace sections"] a')).find(a => a.innerText.includes("Today") && a.innerText.includes("1")) })`);
+  ok("follow-up queue shows Day 3 due item + Today badge", queue.due && queue.item && queue.jumpBadge, JSON.stringify(queue));
+  const markSent = await ev(`(() => { const b = Array.from(document.querySelectorAll('#today button')).find(x => x.innerText.includes("Mark sent")); if (!b) return false; b.click(); return true; })()`);
+  await sleep(500);
+  const queueAfter = await ev(`document.body.innerText.includes("No follow-ups due right now") || document.body.innerText.includes("Today · 0 due")`);
+  ok("Mark sent clears follow-up from queue", markSent && queueAfter);
+
+  // Notes + contact person + stage buttons in account drawer (canvas)
+  await ev(`document.querySelector('[data-view-toggle="canvas"]')?.click()`);
+  await sleep(600);
+  await ev(`document.querySelector('[data-account-node="applewoodfixit.com"] button')?.click()`);
+  await sleep(600);
+  const drawerExtras = await ev(`({ contact: !!document.querySelector('input[aria-label="Contact name"]'), notes: !!document.querySelector('textarea[aria-label="Add a note"]'), stage: document.body.innerText.includes("Meeting booked") })`);
+  ok("drawer has contact person, notes, and stage buttons", drawerExtras.contact && drawerExtras.notes && drawerExtras.stage, JSON.stringify(drawerExtras));
+  await ev(`(() => { const el = document.querySelector('textarea[aria-label="Add a note"]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, "Spoke with owner — follow up in July."); el.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await sleep(200);
+  await clickText('[role="dialog"] button', "Add note");
+  await sleep(400);
+  const noteSaved = await ev(`document.body.innerText.includes("Spoke with owner — follow up in July.") && JSON.parse(localStorage.getItem("salvo_notes_v1")||"{}")["applewoodfixit.com"]?.length >= 1`);
+  ok("note saves to local notes + activity", noteSaved);
+  await ev(`(() => { const el = document.querySelector('input[aria-label="Contact name"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "Dana Ruiz"); el.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await sleep(200);
+  await clickText('[role="dialog"] button', "Save contact");
+  await sleep(400);
+  const contactSaved = await ev(`JSON.parse(localStorage.getItem("salvo_contacts_v1")||"{}")["applewoodfixit.com"]?.name === "Dana Ruiz"`);
+  ok("contact person saves locally", contactSaved);
+  await ev(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+  await sleep(300);
+
+  // Command palette via Cmd/Ctrl+K
+  await ev(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }))`);
+  await sleep(350);
+  const paletteOpen = await ev(`!!document.querySelector('[aria-label="Command palette"]')`);
+  await ev(`(() => { const el = document.querySelector('input[aria-label="Search accounts, batches, sections"]'); if (!el) return; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "christopher"); el.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await sleep(350);
+  const paletteHits = await ev(`document.querySelector('[aria-label="Command palette"]')?.innerText.includes("Christopher's Plumbing")`);
+  ok("command palette (⌘K) opens and searches accounts", paletteOpen && paletteHits, JSON.stringify({ paletteOpen, paletteHits }));
+  await ev(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+  await sleep(300);
 
   // PWA service worker + manifest
   await sleep(800);

@@ -10,6 +10,7 @@ import {
   Loader2,
   LogOut,
   RefreshCw,
+  Search,
   ShieldCheck,
   Trash2,
   X,
@@ -26,6 +27,8 @@ import { NodePipeline, EMPTY_WORKSPACE_PROGRESS, type WorkspaceProgress } from "
 import { SectionJumpBar } from "@/components/SectionJumpBar";
 import { NodeCanvas } from "@/components/NodeCanvas";
 import { WorkspaceSetupDrawer } from "@/components/WorkspaceSetupDrawer";
+import { FollowUpQueue } from "@/components/FollowUpQueue";
+import { CommandPalette } from "@/components/CommandPalette";
 import type { KnownDomainMap } from "@/components/WorkspaceSetupDrawer";
 import {
   ANGLE_MEMORY_STORAGE_KEY,
@@ -45,6 +48,7 @@ import {
   updateSavedBatch,
   updateWorkspaceDefaults,
   updateWorkspaceName,
+  updateWorkspaceCadence,
   type WorkspaceStore,
   type SavedWeeklyBatch,
 } from "@/lib/workspace";
@@ -78,6 +82,13 @@ import {
   type SuppressedDomain,
 } from "@/lib/suppression";
 import { buildOutboundCsvFor, type CsvFormat } from "@/lib/csv";
+import {
+  computeDueFollowups,
+  markFollowupSent,
+  snoozeFollowup,
+  type DueFollowup,
+} from "@/lib/followups";
+import { logActivity } from "@/lib/activity";
 
 interface HealthState {
   ok: boolean;
@@ -137,6 +148,15 @@ export function AppShell() {
   const [workspaceNameError, setWorkspaceNameError] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [renameNotice, setRenameNotice] = useState(false);
+  const [followupTick, setFollowupTick] = useState(0);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cadenceDraft, setCadenceDraft] = useState({ day3: 3, day7: 7, breakup: 14 });
+  const [cadenceNotice, setCadenceNotice] = useState(false);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
+  const [webhookUrl, setWebhookUrl] = useState("");
+  const [webhookStatus, setWebhookStatus] = useState<string | null>(null);
+  const [webhookBusy, setWebhookBusy] = useState(false);
+  const [notifMsg, setNotifMsg] = useState<string | null>(null);
   const [compareA, setCompareA] = useState(0);
   const [compareB, setCompareB] = useState(1);
   const resetUndoTimerRef = useRef<number | null>(null);
@@ -357,9 +377,53 @@ export function AppShell() {
     }
     setOffers(loadOffers());
     setSuppressed(loadSuppressed());
+    try {
+      setLastBackupAt(window.localStorage.getItem("salvo_last_backup_v1"));
+      setWebhookUrl(window.localStorage.getItem("salvo_webhook_url_v1") ?? "");
+    } catch {
+      // ignore
+    }
     setHydrated(true);
     void fetchHealth();
   }, [fetchHealth, router]);
+
+  useEffect(() => {
+    setCadenceDraft({ ...store.cadence });
+  }, [store.cadence]);
+
+  // Cmd/Ctrl+K opens the command palette.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Local browser notification once per day when follow-ups are due (app open).
+  const dueFollowups = useMemo(
+    () => computeDueFollowups(store.savedBatches, new Date()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [store.savedBatches, store.cadence, memoryStore, suppressed, followupTick],
+  );
+  useEffect(() => {
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    if (dueFollowups.length === 0) return;
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      if (window.localStorage.getItem("salvo_notified_date") === today) return;
+      window.localStorage.setItem("salvo_notified_date", today);
+    } catch {
+      return;
+    }
+    new Notification(`Salvo: ${dueFollowups.length} follow-up${dueFollowups.length === 1 ? "" : "s"} due`, {
+      body: dueFollowups.slice(0, 3).map((d) => `${d.companyName} · ${d.label}`).join("\n"),
+      icon: "/icon-192.png",
+    });
+  }, [dueFollowups]);
 
   // Screen-reader announcements for batch start/finish (polite live region).
   useEffect(() => {
@@ -527,8 +591,41 @@ export function AppShell() {
           status,
         }),
       );
+      logActivity(
+        row.domain,
+        "status",
+        status === "none" ? "Status reset to Not contacted" : `Status set to ${status.replace("_", " ")}`,
+      );
     },
     [],
+  );
+
+  const handleFollowupCopy = useCallback((item: DueFollowup) => {
+    const text = `Subject: ${item.subject}\n\n${item.body}`;
+    navigator.clipboard?.writeText(text).catch(() => {});
+  }, []);
+
+  const handleFollowupMarkSent = useCallback((item: DueFollowup) => {
+    markFollowupSent(item.domain, item.step);
+    logActivity(item.domain, "followup", `${item.label} follow-up marked sent`);
+    setFollowupTick((t) => t + 1);
+  }, []);
+
+  const handleFollowupSnooze = useCallback((item: DueFollowup) => {
+    snoozeFollowup(item.domain, 2);
+    logActivity(item.domain, "followup", `${item.label} follow-up snoozed 2 days`);
+    setFollowupTick((t) => t + 1);
+  }, []);
+
+  const handleFollowupNotInterested = useCallback(
+    (item: DueFollowup) => {
+      handleSetOutcome(item.row, "lost");
+      const next = suppressDomain(item.domain, item.companyName);
+      setSuppressed(next);
+      logActivity(item.domain, "suppress", "Marked not interested — suppressed permanently");
+      setFollowupTick((t) => t + 1);
+    },
+    [handleSetOutcome],
   );
 
   const handleOpenSetup = useCallback(() => {
@@ -682,6 +779,11 @@ export function AppShell() {
     ];
     if (weeklyBatch) items.push({ id: "results", label: "Results" });
     items.push({
+      id: "today",
+      label: "Today",
+      badge: dueFollowups.length > 0 ? `${dueFollowups.length}` : undefined,
+    });
+    items.push({
       id: "this-week",
       label: "This week",
       badge: weeklyTueCount > 0 ? `${weeklyTueCount} Tue` : undefined,
@@ -689,7 +791,7 @@ export function AppShell() {
     items.push({ id: "batches", label: "Batches" });
     items.push({ id: "settings", label: "Settings" });
     return items;
-  }, [weeklyBatch, weeklyTueCount]);
+  }, [weeklyBatch, weeklyTueCount, dueFollowups.length]);
   const nexusStatus = health
     ? health.fireworksConfigured
       ? "ready"
@@ -751,6 +853,16 @@ export function AppShell() {
               <span className="hidden sm:inline">
                 Nexus<span className="hidden md:inline"> · {nexusStatus}</span>
               </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              aria-label="Search (Cmd+K)"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-ink-muted transition hover:border-ink hover:text-ink"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Search</span>
+              <kbd className="hidden rounded border border-border bg-canvas px-1 font-mono text-[9px] md:inline">⌘K</kbd>
             </button>
             <button
               type="button"
@@ -843,6 +955,7 @@ export function AppShell() {
               onSetOutcome={handleSetOutcome}
               onOpenSetup={handleOpenSetup}
               apiRef={workspaceApiRef}
+              followUpsDue={dueFollowups.length}
               savedBatches={store.savedBatches}
               onOpenBatch={handleOpenSavedBatch}
               onClearAllData={handleClearAllLocalData}
@@ -885,6 +998,27 @@ export function AppShell() {
                 </button>
               </div>
 
+
+          {hydrated && dueFollowups.length > 0 && (
+            <button
+              type="button"
+              onClick={() => scrollToSection("today")}
+              className="animate-fade-up flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-accent-border bg-accent-soft px-4 py-3 text-left transition hover:border-accent"
+            >
+              <span className="flex items-center gap-2 text-xs font-bold text-ink">
+                <span className="animate-pulse-dot h-2 w-2 rounded-full bg-accent" />
+                {dueFollowups.length} follow-up{dueFollowups.length === 1 ? "" : "s"} due today
+                <span className="font-normal text-ink-muted">
+                  · {dueFollowups.slice(0, 2).map((d) => d.companyName).join(", ")}
+                  {dueFollowups.length > 2 ? ` +${dueFollowups.length - 2}` : ""}
+                </span>
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-bold text-accent">
+                Open queue
+                <ArrowRight className="h-3 w-3" />
+              </span>
+            </button>
+          )}
 
           {!hydrated ? (
             <div className="rounded-xl border border-border bg-surface px-4 py-10 text-center text-xs text-ink-subtle">
@@ -1164,6 +1298,30 @@ export function AppShell() {
           )}
         </div>
 
+        {/* Today: follow-up queue (Day 3 / Day 7 / break-up due) */}
+        <div id="today" className="scroll-mt-28 mx-auto flex w-full max-w-[1200px] flex-col gap-3 px-4 py-5 sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-accent">
+                Follow-up queue
+              </p>
+              <h2 className="mt-1 font-display text-[26px] font-extrabold leading-none tracking-[-0.02em] text-ink">
+                Today · {dueFollowups.length} due
+              </h2>
+            </div>
+            <span className="font-mono text-[10px] text-ink-subtle">
+              cadence {store.cadence.day3}d / {store.cadence.day7}d / break-up {store.cadence.breakup}d · from Contacted marks
+            </span>
+          </div>
+          <FollowUpQueue
+            items={dueFollowups}
+            onCopy={handleFollowupCopy}
+            onMarkSent={handleFollowupMarkSent}
+            onSnooze={handleFollowupSnooze}
+            onNotInterested={handleFollowupNotInterested}
+          />
+        </div>
+
         {/* Flow: node pipeline + live researcher engine */}
         <div id="flow" className="scroll-mt-28 flex flex-col gap-5">
           <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6">
@@ -1209,6 +1367,60 @@ export function AppShell() {
 
         {/* Recent saved batches */}
         <div id="batches" className="scroll-mt-28 mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-5 sm:px-6">
+              {store.savedBatches.length > 0 && (() => {
+                const rows = store.savedBatches.map((b) => {
+                  const done = b.rows.filter((r) => r.status === "done");
+                  const worth = done.filter((r) => r.verdict === "contact").length;
+                  let contacted = 0;
+                  let replied = 0;
+                  for (const r of done) {
+                    const st = memoryStore.outcomes[r.domain.toLowerCase()]?.status;
+                    if (st) contacted += 1;
+                    if (st === "replied" || st === "meeting" || st === "won") replied += 1;
+                  }
+                  return { date: b.savedAt.slice(0, 10), judged: done.length, worth, contacted, replied };
+                });
+                const csv = ["date,judged,worth_tuesday,contacted,replied", ...rows.map((r) => [r.date, r.judged, r.worth, r.contacted, r.replied].join(","))].join("\r\n");
+                return (
+                  <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-sm font-bold tracking-tight text-ink">Batch trend</h2>
+                      <button
+                        type="button"
+                        onClick={() => triggerDownload(csv, "salvo-batch-trend.csv", "text/csv;charset=utf-8")}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 py-1 text-[11px] font-bold text-ink transition hover:border-ink"
+                      >
+                        Export trend CSV
+                      </button>
+                    </div>
+                    <div className="mt-3 overflow-x-auto">
+                      <table className="w-full min-w-[420px] text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-border font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+                            <th className="py-1.5 pr-3 font-medium">Date</th>
+                            <th className="py-1.5 pr-3 text-right font-medium">Judged</th>
+                            <th className="py-1.5 pr-3 text-right font-medium">Worth Tue</th>
+                            <th className="py-1.5 pr-3 text-right font-medium">Contacted</th>
+                            <th className="py-1.5 text-right font-medium">Replied</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {rows.map((r) => (
+                            <tr key={r.date}>
+                              <td className="py-2 pr-3 font-mono text-ink-muted">{r.date}</td>
+                              <td className="py-2 pr-3 text-right font-mono tabular-nums text-ink">{r.judged}</td>
+                              <td className="py-2 pr-3 text-right font-mono tabular-nums text-emerald-700">{r.worth}</td>
+                              <td className="py-2 pr-3 text-right font-mono tabular-nums text-ink">{r.contacted}</td>
+                              <td className="py-2 text-right font-mono tabular-nums text-emerald-700">{r.replied}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                );
+              })()}
+
               {store.savedBatches.length >= 2 && (() => {
                 const maxIdx = store.savedBatches.length - 1;
                 const aIdx = Math.min(compareA, maxIdx);
@@ -1847,13 +2059,20 @@ export function AppShell() {
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
                       triggerDownload(
                         buildWorkspaceBackup(),
                         `salvo-backup-${new Date().toISOString().slice(0, 10)}.json`,
                         "application/json",
-                      )
-                    }
+                      );
+                      const stamp = new Date().toISOString();
+                      setLastBackupAt(stamp);
+                      try {
+                        window.localStorage.setItem("salvo_last_backup_v1", stamp);
+                      } catch {
+                        // ignore
+                      }
+                    }}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-canvas transition hover:bg-ink/90"
                   >
                     Export backup (JSON)
@@ -1961,6 +2180,11 @@ export function AppShell() {
                     Print
                   </button>
                 </div>
+                <p className="mt-2 font-mono text-[10px] text-ink-subtle">
+                  {lastBackupAt
+                    ? `Last backup: ${formatSavedAt(lastBackupAt)}`
+                    : "No backup yet — export a JSON backup to keep your batches safe."}
+                </p>
                 {backupNotice && (
                   <p className="mt-2 font-mono text-[11px] text-emerald-700">{backupNotice}</p>
                 )}
@@ -2079,6 +2303,139 @@ export function AppShell() {
                     ))}
                   </ul>
                 )}
+              </section>
+
+              {/* Follow-up cadence & notifications */}
+              <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold tracking-tight text-ink">
+                      Follow-up cadence
+                    </h2>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      Days after marking Contacted when each follow-up becomes due.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = updateWorkspaceCadence(cadenceDraft);
+                      setStore(next);
+                      setCadenceNotice(true);
+                      setTimeout(() => setCadenceNotice(false), 2000);
+                      setFollowupTick((t) => t + 1);
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-canvas transition hover:bg-ink/90"
+                  >
+                    Save cadence
+                  </button>
+                </div>
+                <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
+                  {(
+                    [
+                      { key: "day3", label: "Day 3 follow-up" },
+                      { key: "day7", label: "Day 7 follow-up" },
+                      { key: "breakup", label: "Break-up email" },
+                    ] as const
+                  ).map((field) => (
+                    <div key={field.key}>
+                      <label htmlFor={`cadence-${field.key}`} className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                        {field.label}
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          id={`cadence-${field.key}`}
+                          type="number"
+                          min={1}
+                          max={90}
+                          value={cadenceDraft[field.key]}
+                          onChange={(e) =>
+                            setCadenceDraft((prev) => ({ ...prev, [field.key]: Number(e.target.value) || prev[field.key] }))
+                          }
+                          className="w-20 rounded-lg border border-border bg-canvas px-2.5 py-1.5 font-mono text-xs tabular-nums text-ink outline-none focus:border-ink"
+                        />
+                        <span className="font-mono text-[10px] text-ink-subtle">days</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {cadenceNotice && <p className="mt-2 font-mono text-[11px] text-emerald-700">Cadence saved.</p>}
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (typeof Notification === "undefined") {
+                        setNotifMsg("Notifications are not supported in this browser.");
+                        return;
+                      }
+                      const perm = await Notification.requestPermission();
+                      setNotifMsg(
+                        perm === "granted"
+                          ? "Notifications enabled — you will get one reminder per day when follow-ups are due (while Salvo is open)."
+                          : "Notification permission was not granted.",
+                      );
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink"
+                  >
+                    Enable follow-up notifications
+                  </button>
+                  {notifMsg && <span className="font-mono text-[10px] text-ink-muted">{notifMsg}</span>}
+                </div>
+              </section>
+
+              {/* Webhook export */}
+              <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                <h2 className="text-sm font-bold tracking-tight text-ink">Webhook export</h2>
+                <p className="mt-0.5 text-[11px] text-ink-muted">
+                  POST the latest batch + qualified drafts as JSON to your own endpoint (Zapier, Make, n8n, Google Apps Script). No email is sent by Salvo.
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <input
+                    id="webhook-url"
+                    type="url"
+                    value={webhookUrl}
+                    onChange={(e) => setWebhookUrl(e.target.value)}
+                    placeholder="https://hooks.example.com/salvo"
+                    className="w-full min-w-0 flex-1 rounded-lg border border-border bg-canvas px-2.5 py-2 font-mono text-xs text-ink outline-none focus:border-ink sm:max-w-sm"
+                  />
+                  <button
+                    type="button"
+                    disabled={webhookBusy || !weeklyBatch || !/^https:\/\//.test(webhookUrl.trim())}
+                    onClick={async () => {
+                      if (!weeklyBatch) return;
+                      setWebhookBusy(true);
+                      setWebhookStatus(null);
+                      try {
+                        window.localStorage.setItem("salvo_webhook_url_v1", webhookUrl.trim());
+                      } catch {
+                        // ignore
+                      }
+                      const qualified = weeklyBatch.rows.filter((r) => r.status === "done" && r.verdict !== "skip");
+                      try {
+                        const res = await fetch(webhookUrl.trim(), {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            source: "salvo",
+                            workspace: store.name,
+                            savedAt: weeklyBatch.savedAt,
+                            offer: weeklyBatch.offer,
+                            rows: qualified,
+                          }),
+                        });
+                        setWebhookStatus(res.ok ? `Sent (HTTP ${res.status}).` : `Endpoint responded HTTP ${res.status}.`);
+                      } catch {
+                        setWebhookStatus("Could not reach the webhook URL (CORS or network).");
+                      } finally {
+                        setWebhookBusy(false);
+                      }
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-canvas transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {webhookBusy ? "Sending…" : "Send latest batch"}
+                  </button>
+                </div>
+                {webhookStatus && <p className="mt-2 font-mono text-[11px] text-ink-muted">{webhookStatus}</p>}
               </section>
 
               {/* Fireworks Nexus status & speed test */}
@@ -2445,6 +2802,21 @@ export function AppShell() {
           </div>
         </div>
       )}
+
+      <CommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        batches={store.savedBatches}
+        onOpenBatch={(batch) => handleOpenSavedBatch(batch)}
+        onNavigate={(id) => {
+          if (viewMode !== "sections") {
+            setViewMode("sections");
+            setTimeout(() => scrollToSection(id), 80);
+          } else {
+            scrollToSection(id);
+          }
+        }}
+      />
 
       {/* How it works dialog */}
       {howOpen && (

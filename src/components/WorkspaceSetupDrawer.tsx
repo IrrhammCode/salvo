@@ -10,9 +10,18 @@ import {
 import type { SavedOffer } from "@/lib/offer-library";
 import { ANGLE_OPTIONS, type AngleId } from "@/lib/types";
 
+export type KnownDomainKind =
+  | "contacted"
+  | "replied"
+  | "meeting"
+  | "won"
+  | "lost"
+  | "seen"
+  | "suppressed";
+
 export type KnownDomainMap = Record<
   string,
-  { label: string; kind: "contacted" | "replied" | "seen" | "suppressed" }
+  { label: string; kind: KnownDomainKind }
 >;
 
 export interface SetupInputs {
@@ -88,7 +97,7 @@ export function WorkspaceSetupDrawer({
         .filter(
           (x): x is {
             domain: string;
-            info: { label: string; kind: "contacted" | "replied" | "seen" | "suppressed" };
+            info: { label: string; kind: KnownDomainKind };
           } => Boolean(x.info),
         ),
     [meta.domains, knownDomains],
@@ -101,6 +110,9 @@ export function WorkspaceSetupDrawer({
             (h) =>
               h.info.kind === "contacted" ||
               h.info.kind === "replied" ||
+              h.info.kind === "meeting" ||
+              h.info.kind === "won" ||
+              h.info.kind === "lost" ||
               h.info.kind === "suppressed",
           )
           .map((h) => h.domain.toLowerCase()),

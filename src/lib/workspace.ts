@@ -38,10 +38,20 @@ export interface SavedWeeklyBatch {
   angleSnapshots: Partial<Record<AngleId, AngleRunSnapshot>>;
 }
 
+export interface Cadence {
+  day3: number;
+  day7: number;
+  breakup: number;
+}
+
+export const DEFAULT_CADENCE: Cadence = { day3: 3, day7: 7, breakup: 14 };
+
 export interface WorkspaceStore {
   version: 2;
   /** User-created workspace name (shown on the canvas Workspace node). */
   name: string;
+  /** Follow-up cadence in days (Day 3 / Day 7 / break-up). */
+  cadence: Cadence;
   defaults: WorkspaceDefaults;
   savedBatches: SavedWeeklyBatch[];
 }
@@ -53,6 +63,7 @@ export function createDefaultWorkspace(): WorkspaceStore {
   return {
     version: 2,
     name: "",
+    cadence: { ...DEFAULT_CADENCE },
     defaults: { offer: "", targetPersona: "" },
     savedBatches: [],
   };
@@ -344,7 +355,17 @@ function sanitizeStore(raw: unknown): WorkspaceStore {
     : [];
 
   const name = typeof raw.name === "string" ? raw.name.trim().slice(0, 60) : "";
-  return { version: 2, name, defaults, savedBatches };
+  const rawCadence = isRecord(raw.cadence) ? raw.cadence : {};
+  const clampDays = (v: unknown, fallback: number, min: number, max: number) => {
+    const n = typeof v === "number" && Number.isFinite(v) ? Math.round(v) : fallback;
+    return Math.min(max, Math.max(min, n));
+  };
+  const cadence: Cadence = {
+    day3: clampDays(rawCadence.day3, DEFAULT_CADENCE.day3, 1, 30),
+    day7: clampDays(rawCadence.day7, DEFAULT_CADENCE.day7, 2, 60),
+    breakup: clampDays(rawCadence.breakup, DEFAULT_CADENCE.breakup, 3, 90),
+  };
+  return { version: 2, name, cadence, defaults, savedBatches };
 }
 
 function writeStore(store: WorkspaceStore): WorkspaceStore {
@@ -485,4 +506,18 @@ export function sanitizeNextPath(next: string | null | undefined): string {
   }
   if (trimmed.length > 4 && trimmed[4] !== "/" && trimmed[4] !== "?") return "/app";
   return trimmed;
+}
+
+
+export function updateWorkspaceCadence(patch: Partial<Cadence>): WorkspaceStore {
+  const store = loadWorkspace();
+  const next: WorkspaceStore = {
+    ...store,
+    cadence: {
+      day3: Math.min(30, Math.max(1, Math.round(patch.day3 ?? store.cadence.day3))),
+      day7: Math.min(60, Math.max(2, Math.round(patch.day7 ?? store.cadence.day7))),
+      breakup: Math.min(90, Math.max(3, Math.round(patch.breakup ?? store.cadence.breakup))),
+    },
+  };
+  return writeStore(next);
 }

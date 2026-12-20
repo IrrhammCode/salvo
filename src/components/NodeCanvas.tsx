@@ -59,6 +59,7 @@ interface NodeCanvasProps {
   onOpenBatch: (batch: SavedWeeklyBatch) => void;
   onClearAllData: () => void;
   workspaceName?: string;
+  followUpsDue?: number;
   suppressedDomains: string[];
   onToggleSuppressed: (domain: string, on: boolean, label?: string) => void;
   onUpdateRowDraft: (
@@ -556,6 +557,7 @@ export function NodeCanvas({
   onOpenBatch,
   onClearAllData,
   workspaceName = "",
+  followUpsDue = 0,
   suppressedDomains,
   onToggleSuppressed,
   onUpdateRowDraft,
@@ -975,6 +977,15 @@ export function NodeCanvas({
           <span className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] tabular-nums text-ink-muted">
             Judged <b className="text-ink">{doneRows.length}/{rows.length}</b>
           </span>
+          {followUpsDue > 0 && (
+            <button
+              type="button"
+              onClick={() => onOpenSections("today")}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-accent-border bg-accent-soft px-2 py-1 font-mono text-[10px] font-bold text-accent transition hover:border-accent"
+            >
+              Follow-ups due <b className="tabular-nums">{followUpsDue}</b>
+            </button>
+          )}
           {((progress.retries ?? 0) > 0 || (progress.hedges ?? 0) > 0) && (
             <span
               title="Provider retries and tail-latency hedges used in this batch"
