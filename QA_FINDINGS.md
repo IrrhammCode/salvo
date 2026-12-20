@@ -204,3 +204,12 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 - Hero restored to a full-width editorial layout; `#how` anchor now points to the Before/After section so navigation stays intact.
 - Landing now shows only honest architecture facts and real demo-entry links; every account/score appears only after a real live batch in the workspace.
 - E2E landing test updated to assert no "static preview" / "Product anatomy" / mock company names remain (17/17); docs aligned.
+
+
+---
+
+## Pass #9 — Clean-Slate Storage + Canvas Reset Data
+
+- **One-time storage cleanup** (`salvo_storage_reset_v2` flag in AppShell hydration): on first load after this update, previously saved batches (`salvo_demo_workspace_v1`) and outcome marks (`salvo_angle_memory_v1`) are removed so the canvas starts from the Start node. Presets and demo profiles remain.
+- **Canvas `Reset data` button** in the toolbar (always visible, red-tinted): two-step confirm dialog (`Reset all local data?` → Cancel / Yes, clear everything) clears workspace + memory and returns the canvas to the Start node. Settings' Clear All Local Data remains.
+- E2E: new reset-flow test (18/18) covering cancel, confirm, storage wipe and Start node; existing fixtures set the cleanup flag so seeded tests stay deterministic.

@@ -312,7 +312,7 @@ async function main() {
 
   async function clearStorage() {
     await goto("/", 600);
-    await evalJs(`localStorage.clear()`);
+    await evalJs(`localStorage.clear(); localStorage.setItem("salvo_storage_reset_v2", "1");`);
   }
 
   // ---------- Fixture ----------
@@ -460,6 +460,7 @@ async function main() {
   async function seedWorkspace(withMemory = true) {
     await goto("/", 600);
     await evalJs(`(() => {
+      localStorage.setItem("salvo_storage_reset_v2", "1");
       localStorage.setItem("salvo_demo_workspace_v1", ${JSON.stringify(JSON.stringify(FIXTURE_WORKSPACE))});
       ${withMemory ? `localStorage.setItem("salvo_angle_memory_v1", ${JSON.stringify(JSON.stringify(FIXTURE_MEMORY))});` : `localStorage.removeItem("salvo_angle_memory_v1");`}
     })()`);
@@ -852,7 +853,7 @@ async function main() {
     await test("corrupted / malformed localStorage self-heals cleanly across all /app sections", async () => {
       await setViewport(VIEWPORTS[1]);
       await goto("/", 600);
-      await evalJs(`localStorage.setItem("salvo_demo_workspace_v1", '{"version":1,"savedBatches":[{"id":"x"'); localStorage.setItem("salvo_angle_memory_v1", '{"outcomes":{"a.com":{"status":"contacted"');`);
+      await evalJs(`localStorage.setItem("salvo_storage_reset_v2", "1"); localStorage.setItem("salvo_demo_workspace_v1", '{"version":1,"savedBatches":[{"id":"x"'); localStorage.setItem("salvo_angle_memory_v1", '{"outcomes":{"a.com":{"status":"contacted"');`);
       await goto("/app");
       await showSections();
       const truncated = await evalJs(`({
@@ -1105,6 +1106,44 @@ async function main() {
 
       const info = await overflowInfo();
       assert(info.ok, `canvas overflow: ${info.sw} > ${info.cw}`);
+    });
+
+    // ===== 6d3. Canvas Reset data (two-step confirm) =====
+    await test("canvas Reset data: confirm dialog wipes saved batches + memory and returns to Start node", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await seedWorkspace();
+      await sleep(400);
+      await clickText("button", "Reset data");
+      await sleep(250);
+      const dialog = await evalJs(`({
+        open: !!document.querySelector('[role="dialog"]'),
+        title: document.body.innerText.includes("Reset all local data?"),
+        stillThere: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.length,
+      })`);
+      assert(dialog.open && dialog.title, "reset confirm dialog missing");
+      assertEq(dialog.stillThere, 2, "opening confirm must not wipe data");
+
+      await clickText("button", "Cancel");
+      await sleep(200);
+      assert(
+        await evalJs(`!document.body.innerText.includes("Reset all local data?") && JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.length === 2`),
+        "Cancel must keep data intact",
+      );
+
+      await clickText("button", "Reset data");
+      await sleep(200);
+      await clickText("button", "Yes, clear everything");
+      await sleep(500);
+      const cleared = await evalJs(`({
+        workspaceKey: localStorage.getItem("salvo_demo_workspace_v1"),
+        memoryKey: localStorage.getItem("salvo_angle_memory_v1"),
+        startNode: !!document.querySelector('[data-canvas-node="start"]'),
+        accounts: document.querySelectorAll('[data-canvas-node="account"]').length,
+      })`);
+      assertEq(cleared.workspaceKey, null, "reset must clear workspace storage");
+      assertEq(cleared.memoryKey, null, "reset must clear memory storage");
+      assert(cleared.startNode, "canvas should return to the Start node after reset");
+      assertEq(cleared.accounts, 0, "no account nodes should remain after reset");
     });
 
     // ===== 6e. Signal Flow: node pipeline, status chain, filters =====

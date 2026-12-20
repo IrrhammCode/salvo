@@ -26,6 +26,7 @@ import { NodePipeline, EMPTY_WORKSPACE_PROGRESS, type WorkspaceProgress } from "
 import { SectionJumpBar } from "@/components/SectionJumpBar";
 import { NodeCanvas } from "@/components/NodeCanvas";
 import {
+  ANGLE_MEMORY_STORAGE_KEY,
   clearAngleMemory,
   loadAngleMemory,
   setDomainOutcome,
@@ -34,6 +35,7 @@ import {
 } from "@/lib/angle-memory";
 import {
   DEMO_PROFILES,
+  DEMO_WORKSPACE_STORAGE_KEY,
   createDefaultDemoWorkspace,
   deleteSavedBatch,
   getDemoProfile,
@@ -260,6 +262,18 @@ export function AppShell() {
 
   // Hydrate local demo workspace (SSR-safe: defaults render on server, localStorage after mount)
   useEffect(() => {
+    // One-time cleanup: wipe previously saved batches / outcome marks so the
+    // workspace starts from a clean slate (presets & demo profiles remain).
+    try {
+      const CLEANUP_FLAG = "salvo_storage_reset_v2";
+      if (typeof window !== "undefined" && !window.localStorage.getItem(CLEANUP_FLAG)) {
+        window.localStorage.removeItem(DEMO_WORKSPACE_STORAGE_KEY);
+        window.localStorage.removeItem(ANGLE_MEMORY_STORAGE_KEY);
+        window.localStorage.setItem(CLEANUP_FLAG, "1");
+      }
+    } catch {
+      // Ignore storage access errors (private mode etc.).
+    }
     const loaded = loadDemoWorkspace();
     setStore(loaded);
     setMemoryStore(loadAngleMemory());
@@ -633,6 +647,7 @@ export function AppShell() {
               apiRef={workspaceApiRef}
               savedBatches={store.savedBatches}
               onOpenBatch={handleOpenSavedBatch}
+              onClearAllData={handleClearAllLocalData}
               onOpenSections={(id) => {
                 setViewMode("sections");
                 if (id) setTimeout(() => scrollToSection(id), 80);

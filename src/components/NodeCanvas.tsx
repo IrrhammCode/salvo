@@ -55,6 +55,7 @@ interface NodeCanvasProps {
   apiRef: React.MutableRefObject<WorkspaceApi | null>;
   savedBatches: SavedWeeklyBatch[];
   onOpenBatch: (batch: SavedWeeklyBatch) => void;
+  onClearAllData: () => void;
 }
 
 type NodeState = "idle" | "running" | "done";
@@ -530,6 +531,7 @@ export function NodeCanvas({
   apiRef,
   savedBatches,
   onOpenBatch,
+  onClearAllData,
 }: NodeCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const vpRef = useRef({ x: 0, y: 0, scale: 1 });
@@ -541,6 +543,7 @@ export function NodeCanvas({
     "all" | "contact" | "consider" | "skip" | "none" | "contacted" | "replied"
   >("all");
   const [copiedQualified, setCopiedQualified] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<{
     type: "pan" | "node";
@@ -970,19 +973,25 @@ export function NodeCanvas({
               </button>
             );
           })}
+          <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
           {Object.keys(memoryStore.outcomes).length > 0 && (
-            <>
-              <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
-              <button
-                type="button"
-                onClick={() => apiRef.current?.clearMemory()}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
-              >
-                <Trash2 className="h-3 w-3" />
-                Clear memory
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => apiRef.current?.clearMemory()}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
+            >
+              <Trash2 className="h-3 w-3" />
+              Clear memory
+            </button>
           )}
+          <button
+            type="button"
+            onClick={() => setConfirmReset(true)}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-bold text-red-800 transition hover:border-red-300 hover:bg-red-100"
+          >
+            <Trash2 className="h-3 w-3" />
+            Reset data
+          </button>
         </div>
       </div>
 
@@ -1411,6 +1420,50 @@ export function NodeCanvas({
           {profileName} · {profileRole.split(" ").slice(0, 2).join(" ")} · Nexus {nexusStatus}
         </div>
       </div>
+
+      {confirmReset && (
+        <div
+          className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setConfirmReset(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="canvas-reset-title"
+            className="animate-scale-in w-full max-w-sm rounded-xl border border-border bg-surface p-5 shadow-[0_8px_24px_rgba(17,17,16,0.12)]"
+          >
+            <h2 id="canvas-reset-title" className="text-base font-bold text-ink">
+              Reset all local data?
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
+              Removes every saved weekly batch, resets demo profile defaults, and clears
+              local Contacted / Replied marks. Nothing leaves this browser.
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onClearAllData();
+                  setConfirmReset(false);
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-red-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-red-800"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Yes, clear everything
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="inline-flex cursor-pointer items-center rounded-lg border border-border bg-surface px-3.5 py-2 text-xs font-bold text-ink transition hover:border-ink"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <AccountNodeDrawer
         row={selectedRow}

@@ -1,7 +1,8 @@
 import { getAngleOption } from "./prompts.ts";
 import type { AngleId, FounderOutcomeStatus } from "./types";
 
-const STORAGE_KEY = "salvo_angle_memory_v1";
+export const ANGLE_MEMORY_STORAGE_KEY = "salvo_angle_memory_v1";
+const STORAGE_KEY = ANGLE_MEMORY_STORAGE_KEY;
 
 export interface OutcomeEntry {
   domain: string;
