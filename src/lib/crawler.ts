@@ -89,6 +89,41 @@ export function extractTitleAndMeta(html: string): { title: string; description:
   return { title, description };
 }
 
+/**
+ * Pull public contact signals out of raw HTML: social profile links and phone
+ * numbers (tel: links + common US formats). Returned as compact lines so the
+ * model and the contact card can use them without sending raw HTML around.
+ */
+export function extractContactLines(html: string): string[] {
+  const lines: string[] = [];
+  const socials = new Set<string>();
+  const socialRe =
+    /https?:\/\/(?:www\.)?(linkedin\.com\/(?:company|in|school)\/[A-Za-z0-9_%.-]+|instagram\.com\/[A-Za-z0-9_.]+|facebook\.com\/[A-Za-z0-9_.-]+|(?:twitter|x)\.com\/[A-Za-z0-9_]+|tiktok\.com\/@[A-Za-z0-9_.]+|tiktok\.com\/@[A-Za-z0-9_.]+|youtube\.com\/(?:@|c\/|channel\/)[A-Za-z0-9_-]+)/gi;
+  for (const m of html.matchAll(socialRe)) {
+    socials.add(m[0].replace(/\/$/, "").replace(/^http:/, "https:"));
+    if (socials.size >= 6) break;
+  }
+  if (socials.size > 0) lines.push(`Social: ${Array.from(socials).join(" · ")}`);
+
+  const phones = new Set<string>();
+  for (const m of html.matchAll(/href=["']tel:([+0-9().\-\s]{7,20})["']/gi)) {
+    const p = m[1].trim().replace(/\s+/g, " ");
+    if (p.replace(/\D/g, "").length >= 7) phones.add(p);
+  }
+  if (phones.size === 0) {
+    const visible = html
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ");
+    for (const m of visible.matchAll(/(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/g)) {
+      phones.add(m[0].trim());
+      if (phones.size >= 3) break;
+    }
+  }
+  if (phones.size > 0) lines.push(`Phone: ${Array.from(phones).slice(0, 3).join(" · ")}`);
+  return lines;
+}
+
 export function htmlToCleanText(html: string, maxChars: number): string {
   const { title, description } = extractTitleAndMeta(html);
 
@@ -124,6 +159,7 @@ export function htmlToCleanText(html: string, maxChars: number): string {
   const parts: string[] = [];
   if (title) parts.push(`Title: ${title}`);
   if (description) parts.push(`Meta: ${description}`);
+  for (const line of extractContactLines(html)) parts.push(line);
 
   // Structured data (JSON-LD): surface business name, description, contact, address, offers.
   try {

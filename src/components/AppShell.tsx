@@ -27,10 +27,15 @@ import { NodePipeline, EMPTY_WORKSPACE_PROGRESS, type WorkspaceProgress } from "
 import { SectionJumpBar } from "@/components/SectionJumpBar";
 import { SenderHealthCard } from "@/components/SenderHealthCard";
 import {
+  attachInboundTriage,
   computeThreadAnalytics,
   listUnansweredReplies,
   logOutboundEmail,
+  recordInboundReply,
+  threadHistoryForPrompt,
 } from "@/lib/threads";
+import { recordCrawlSnapshot } from "@/lib/site-changes";
+import { IntegrationsCard } from "@/components/IntegrationsCard";
 import {
   addReminder,
   daysFromNow,
@@ -186,6 +191,14 @@ export function AppShell() {
   const [threadTick, setThreadTick] = useState(0);
   const [remindersTick, setRemindersTick] = useState(0);
   const [openAccountRequest, setOpenAccountRequest] = useState<{ domain: string; nonce: number } | null>(null);
+  const [imapConfigured, setImapConfigured] = useState<boolean | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<string | null>(null);
+  const [siteChecking, setSiteChecking] = useState(false);
+  const [siteStatus, setSiteStatus] = useState<string | null>(null);
+  const [siteChanges, setSiteChanges] = useState<
+    Array<{ domain: string; addedSources: string[]; removedSources: string[]; newLines: string[] }>
+  >([]);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cadenceDraft, setCadenceDraft] = useState({ day3: 3, day7: 7, breakup: 14 });
   const [cadenceNotice, setCadenceNotice] = useState(false);
@@ -530,6 +543,202 @@ export function AppShell() {
     removeReminder(domain);
     logActivity(domain, "note", "Reconnect reminder marked done");
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/sync-replies")
+      .then((r) => r.json())
+      .then((d: { configured?: boolean }) => {
+        if (!cancelled) setImapConfigured(Boolean(d.configured));
+      })
+      .catch(() => {
+        if (!cancelled) setImapConfigured(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Domains worth re-checking for site changes: accounts already contacted (or beyond).
+  const monitoredDomains = useMemo(() => {
+    const rowsByDomain = new Map<string, BatchRowResult>();
+    for (const b of store.savedBatches) {
+      for (const r of b.rows) {
+        if (r.status !== "done" || r.verdict === "skip") continue;
+        const k = r.domain.toLowerCase();
+        if (!rowsByDomain.has(k)) rowsByDomain.set(k, r);
+      }
+    }
+    const suppressedSet = new Set(suppressed.map((e) => e.domain.toLowerCase()));
+    const out: string[] = [];
+    for (const [domain, row] of rowsByDomain) {
+      if (suppressedSet.has(domain)) continue;
+      const st = memoryStore.outcomes[domain]?.status;
+      if (st === "contacted" || st === "replied" || st === "meeting" || st === "won") {
+        out.push(row.domain);
+      }
+    }
+    return out.slice(0, 10);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.savedBatches, memoryStore, suppressed]);
+
+  const handleSyncReplies = useCallback(async () => {
+    if (syncing) return;
+    setSyncing(true);
+    setSyncStatus(null);
+    try {
+      const rowsByDomain = new Map<string, BatchRowResult>();
+      for (const b of store.savedBatches) {
+        for (const r of b.rows) {
+          const k = r.domain.toLowerCase();
+          if (!rowsByDomain.has(k)) rowsByDomain.set(k, r);
+        }
+      }
+      const domains = Array.from(rowsByDomain.keys());
+      if (domains.length === 0) {
+        setSyncStatus("No tracked domains yet — run a batch first.");
+        return;
+      }
+      let since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+      try {
+        const saved = window.localStorage.getItem("salvo_last_imap_sync_v1");
+        if (saved && !Number.isNaN(new Date(saved).getTime())) {
+          since = new Date(new Date(saved).getTime() - 86_400_000).toISOString();
+        }
+      } catch {
+        // ignore
+      }
+      const res = await fetch("/api/sync-replies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domains, since }),
+      });
+      const data = (await res.json()) as {
+        replies?: Array<{ externalId: string; from: string; domain: string; subject: string; text: string; date: string }>;
+        error?: string;
+      };
+      if (!res.ok || data.error) {
+        setSyncStatus(data.error || "Reply sync failed.");
+        return;
+      }
+      const ws = loadWorkspace();
+      let imported = 0;
+      for (const reply of data.replies ?? []) {
+        // Map sender domain (or its parent) to a tracked row domain
+        const sender = reply.domain.toLowerCase();
+        let matched = rowsByDomain.get(sender);
+        if (!matched) {
+          for (const [k, r] of rowsByDomain) {
+            if (sender.endsWith(`.${k}`)) {
+              matched = r;
+              break;
+            }
+          }
+        }
+        if (!matched) continue;
+        const domain = matched.domain.toLowerCase();
+        const history = threadHistoryForPrompt(domain, 8);
+        const msg = recordInboundReply(domain, reply.text, { at: reply.date, externalId: reply.externalId });
+        if (!msg) continue; // already imported earlier
+        try {
+          const tRes = await fetch("/api/reply", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              replyText: reply.text,
+              companyName: matched.companyName,
+              offer: ws.defaults.offer,
+              senderName: ws.compliance.senderName,
+              history,
+            }),
+          });
+          const tData = await tRes.json();
+          if (tRes.ok && !tData.error) attachInboundTriage(domain, msg.id, tData);
+        } catch {
+          // triage is best-effort; the reply is already in the thread
+        }
+        logActivity(domain, "note", `Reply synced from mailbox (${reply.from})`);
+        imported += 1;
+      }
+      try {
+        window.localStorage.setItem("salvo_last_imap_sync_v1", new Date().toISOString());
+      } catch {
+        // ignore
+      }
+      setThreadTick((t) => t + 1);
+      setSyncStatus(
+        imported > 0
+          ? `${imported} new repl${imported === 1 ? "y" : "ies"} imported & triaged`
+          : "No new replies in the mailbox",
+      );
+    } catch {
+      setSyncStatus("Network error — try again.");
+    } finally {
+      setSyncing(false);
+    }
+  }, [syncing, store.savedBatches]);
+
+  const handleRecheckSites = useCallback(async () => {
+    if (siteChecking || monitoredDomains.length === 0) return;
+    setSiteChecking(true);
+    setSiteStatus(null);
+    setSiteChanges([]);
+    try {
+      const res = await fetch("/api/site-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domains: monitoredDomains }),
+      });
+      const data = (await res.json()) as {
+        results?: Array<{
+          domain: string;
+          status: string;
+          error?: string;
+          pages: Array<{ source: string; excerpt: string }>;
+        }>;
+        error?: string;
+      };
+      if (!res.ok || data.error) {
+        setSiteStatus(data.error || "Site re-check failed.");
+        return;
+      }
+      const results = data.results ?? [];
+      let okCount = 0;
+      const changed: Array<{ domain: string; addedSources: string[]; removedSources: string[]; newLines: string[] }> = [];
+      for (const r of results) {
+        if (r.status !== "ok") continue;
+        okCount += 1;
+        const change = recordCrawlSnapshot(
+          r.domain,
+          r.pages.map((pg) => ({ source: pg.source, text: pg.excerpt })),
+        );
+        if (change && change.changed) {
+          changed.push({
+            domain: r.domain,
+            addedSources: change.addedSources,
+            removedSources: change.removedSources,
+            newLines: change.newLines.slice(0, 3),
+          });
+          logActivity(
+            r.domain,
+            "note",
+            `Site changed: ${change.newLines[0]?.slice(0, 80) || "pages updated"}`,
+          );
+        }
+      }
+      try {
+        window.localStorage.setItem("salvo_sitecheck_at_v1", new Date().toISOString());
+      } catch {
+        // ignore
+      }
+      setSiteChanges(changed);
+      setSiteStatus(`${okCount}/${results.length} re-crawled · ${changed.length} changed`);
+    } catch {
+      setSiteStatus("Network error — try again.");
+    } finally {
+      setSiteChecking(false);
+    }
+  }, [siteChecking, monitoredDomains]);
 
   // Local browser notification once per day when follow-ups are due (app open).
   const dueFollowups = useMemo(
@@ -1467,6 +1676,60 @@ export function AppShell() {
               {unansweredReplies.length} replies · {dueReminders.length} reminders · {dueFollowups.length} follow-ups · cadence {store.cadence.day3}d / {store.cadence.day7}d / break-up {store.cadence.breakup}d
             </span>
           </div>
+
+          {(imapConfigured || monitoredDomains.length > 0) && (
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {imapConfigured && (
+                  <button
+                    type="button"
+                    onClick={() => void handleSyncReplies()}
+                    disabled={syncing}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] font-bold text-ink transition hover:border-ink disabled:opacity-50"
+                  >
+                    {syncing ? "Syncing mailbox…" : "Sync replies from mailbox (IMAP)"}
+                  </button>
+                )}
+                {monitoredDomains.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRecheckSites()}
+                    disabled={siteChecking}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] font-bold text-ink transition hover:border-ink disabled:opacity-50"
+                  >
+                    {siteChecking
+                      ? "Re-crawling contacted sites…"
+                      : `Re-check contacted sites (${monitoredDomains.length})`}
+                  </button>
+                )}
+                {syncStatus && <span className="font-mono text-[10px] text-ink-muted">{syncStatus}</span>}
+                {siteStatus && <span className="font-mono text-[10px] text-ink-muted">{siteStatus}</span>}
+              </div>
+              {siteChanges.length > 0 && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
+                  <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-900">
+                    Site changes detected
+                  </div>
+                  <ul className="mt-1 space-y-1 text-[11px] leading-relaxed text-amber-950">
+                    {siteChanges.map((c) => (
+                      <li key={c.domain}>
+                        <button
+                          type="button"
+                          onClick={() => openAccountConversation(c.domain)}
+                          className="cursor-pointer font-bold underline decoration-amber-400 underline-offset-2 hover:decoration-amber-900"
+                        >
+                          {c.domain}
+                        </button>
+                        {c.addedSources.length > 0 ? ` · new pages: ${c.addedSources.join(", ")}` : ""}
+                        {c.removedSources.length > 0 ? ` · removed: ${c.removedSources.join(", ")}` : ""}
+                        {c.newLines.length > 0 ? ` · ${c.newLines[0].slice(0, 90)}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
 
           {unansweredReplies.length > 0 && (
             <div className="flex flex-col gap-2">
@@ -2815,15 +3078,18 @@ export function AppShell() {
                 {webhookStatus && <p className="mt-2 font-mono text-[11px] text-ink-muted">{webhookStatus}</p>}
               </section>
 
+              {/* Optional integrations: SMTP sending, IMAP reply sync, HubSpot CRM */}
+              <IntegrationsCard />
+
               {/* Draft compliance (CAN-SPAM-ready) */}
               <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
                 <h2 className="text-sm font-bold tracking-tight text-ink">
                   Draft compliance (CAN-SPAM-ready)
                 </h2>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
-                  Salvo never sends email — but when you copy or export drafts it can append your
-                  sender name, a physical address, and a clear opt-out line. Suppressed domains are
-                  never drafted.
+                  Salvo only sends email through your own SMTP mailbox when you connect one — otherwise
+                  you copy drafts out. Either way it can append your sender name, a physical address,
+                  and a clear opt-out line. Suppressed domains are never drafted.
                 </p>
                 <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
                   <div>

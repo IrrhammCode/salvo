@@ -40,6 +40,7 @@ import {
   type ThreadMessage,
 } from "@/lib/threads";
 import { logActivity } from "@/lib/activity";
+import { SendViaSmtpButton } from "@/components/SendViaSmtpButton";
 import { loadWorkspace } from "@/lib/workspace";
 
 const BADGE_CLASS: Record<ReplyClassification, string> = {
@@ -73,6 +74,8 @@ interface ReplyTriagePanelProps {
   /** First-touch email for this account, so the thread can be started from here. */
   initialSubject?: string;
   initialBody?: string;
+  /** Recipient for real SMTP sending (contact person email or best hint). */
+  toEmail?: string;
   onApplyStatus: (status: FounderOutcomeStatus) => void;
   onSuppress?: () => void;
 }
@@ -83,6 +86,7 @@ export function ReplyTriagePanel({
   outcome,
   initialSubject,
   initialBody,
+  toEmail,
   onApplyStatus,
   onSuppress,
 }: ReplyTriagePanelProps) {
@@ -133,6 +137,17 @@ export function ReplyTriagePanel({
     logOutboundEmail(domain, { step: "day0", subject: initialSubject, body: initialBody });
     logActivity(domain, "note", "Email 1 logged as sent");
     refresh();
+  };
+
+  const handleEmail1SentViaSmtp = () => {
+    logFirstEmail();
+    if (outcome === "none") onApplyStatus("contacted");
+    logActivity(domain, "contact", `Email 1 sent via SMTP to ${toEmail || "contact"}`);
+  };
+
+  const handleReplySentViaSmtp = () => {
+    logReplySent();
+    logActivity(domain, "contact", `Reply sent via SMTP to ${toEmail || "contact"}`);
   };
 
   const triage = async () => {
@@ -265,6 +280,19 @@ export function ReplyTriagePanel({
           <span className="font-mono text-[10px] text-ink-subtle">{thread.length} msg</span>
         )}
       </div>
+
+      {initialBody && !hasOutbound && (
+        <div className="mb-2.5 flex flex-wrap items-center gap-2">
+          <SendViaSmtpButton
+            to={toEmail}
+            subject={initialSubject || "Quick note"}
+            body={initialBody}
+            label="Send Email 1 via SMTP"
+            onSent={handleEmail1SentViaSmtp}
+            showMissingHint
+          />
+        </div>
+      )}
 
       {/* -------- Conversation history -------- */}
       {thread.length === 0 ? (
@@ -479,15 +507,25 @@ export function ReplyTriagePanel({
                   rows={4}
                   className="w-full resize-y rounded border border-border bg-surface px-2 py-1.5 text-xs leading-relaxed text-ink outline-none focus:border-ink"
                 />
-                <button
-                  type="button"
-                  onClick={logReplySent}
-                  disabled={replyDraft.trim().length < 2}
-                  className="mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-md border border-ink bg-canvas px-2 py-1 text-[11px] font-bold text-ink transition hover:bg-ink hover:text-canvas disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Send className="h-3 w-3" />
-                  Log reply as sent
-                </button>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={logReplySent}
+                    disabled={replyDraft.trim().length < 2}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-ink bg-canvas px-2 py-1 text-[11px] font-bold text-ink transition hover:bg-ink hover:text-canvas disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Send className="h-3 w-3" />
+                    Log reply as sent
+                  </button>
+                  <SendViaSmtpButton
+                    to={toEmail}
+                    subject={initialSubject ? `Re: ${initialSubject}` : "Re: your note"}
+                    body={replyDraft}
+                    label="Send reply via SMTP"
+                    onSent={handleReplySentViaSmtp}
+                    showMissingHint
+                  />
+                </div>
               </div>
             )}
 

@@ -33,7 +33,9 @@ import { BatchReangleBar } from "@/components/BatchReangleBar";
 import { StatusChain } from "@/components/StatusChain";
 import { ScoreRing } from "@/components/ScoreRing";
 import { DomainIcon } from "@/components/DomainIcon";
-import { extractContactHints } from "@/lib/contact-extract";
+import { extractContactHints, extractPhoneHints, extractSocialLinks } from "@/lib/contact-extract";
+import { getContactPerson } from "@/lib/contacts";
+import { CrmPushButton } from "@/components/CrmPushButton";
 import { rankContactHints } from "@/lib/contact-quality";
 import { ReplyTriagePanel } from "@/components/ReplyTriagePanel";
 import { logOutboundEmail } from "@/lib/threads";
@@ -2849,6 +2851,30 @@ export function SalvoWorkspace({
                             Bounced
                           </button>
                         </div>
+                        {(() => {
+                          const cp = getContactPerson(selectedRow.domain);
+                          const email =
+                            cp.email.trim() ||
+                            rankContactHints(extractContactHints(selectedRow))[0]?.email ||
+                            "";
+                          return (
+                            <div className="mt-2">
+                              <CrmPushButton
+                                domain={selectedRow.domain}
+                                companyName={selectedRow.companyName}
+                                outcome={selectedOutcomeStatus}
+                                angle={selectedRow.angle}
+                                icpScore={selectedRow.icpScore}
+                                verdict={selectedRow.verdict}
+                                email={email}
+                                name={cp.name}
+                                title={cp.title}
+                                phone={cp.phone}
+                                note={selectedRow.verdictReason}
+                              />
+                            </div>
+                          );
+                        })()}
                         {onToggleSuppressed && (
                           <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-ink">
                             <input
@@ -2873,6 +2899,11 @@ export function SalvoWorkspace({
                         outcome={selectedOutcomeStatus}
                         initialSubject={selectedRow.emailSubject}
                         initialBody={selectedRow.emailBody}
+                        toEmail={
+                          getContactPerson(selectedRow.domain).email.trim() ||
+                          rankContactHints(extractContactHints(selectedRow))[0]?.email ||
+                          ""
+                        }
                         onApplyStatus={(st) => handleSetOutcome(selectedRow, st)}
                         onSuppress={() =>
                           onToggleSuppressed?.(selectedRow.domain, true, selectedRow.companyName)
@@ -2957,6 +2988,8 @@ export function SalvoWorkspace({
                           <ContactPersonCard
                             domain={selectedRow.domain}
                             emailHints={extractContactHints(selectedRow)}
+                            phoneHints={extractPhoneHints(selectedRow)}
+                            socials={extractSocialLinks(selectedRow)}
                           />
                         </>
                       )}

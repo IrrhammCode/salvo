@@ -35,6 +35,8 @@ export interface ThreadMessage {
   body: string;
   subject?: string;
   triage?: ThreadTriage;
+  /** Message-ID for inbound replies imported from IMAP — used to dedupe syncs. */
+  externalId?: string;
 }
 
 export type ThreadStore = Record<string, ThreadMessage[]>;
@@ -149,8 +151,24 @@ export function logOutboundEmail(
 }
 
 /** Record a prospect's inbound reply (before or after triage attaches). */
-export function recordInboundReply(domain: string, body: string): ThreadMessage | null {
-  return appendThreadMessage(domain, { direction: "in", step: "reply", body });
+export function recordInboundReply(
+  domain: string,
+  body: string,
+  opts?: { at?: string; externalId?: string },
+): ThreadMessage | null {
+  if (opts?.externalId && hasExternalMessage(domain, opts.externalId)) return null;
+  return appendThreadMessage(domain, {
+    direction: "in",
+    step: "reply",
+    body,
+    at: opts?.at,
+    externalId: opts?.externalId,
+  });
+}
+
+/** True when a message with this external (IMAP Message-ID) already exists. */
+export function hasExternalMessage(domain: string, externalId: string): boolean {
+  return getThread(domain).some((m) => m.externalId === externalId);
 }
 
 /** Attach the AI triage result to an inbound message. */

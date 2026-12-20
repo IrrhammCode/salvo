@@ -27,6 +27,11 @@ Salvo leads with judgment instead of volume:
 - **Sending pace tracker** — Sender health counts every email you log (Contacted, Mark sent, Log reply) into a 7-day bar chart with today's count and the warmup ceiling warning.
 - **Reply outcomes analytics** — computed from local threads: threads, got a reply, median first-reply time, which touch earned the first reply (Email 1 / Day 3 / Day 7 / Break-up), and the triage-class distribution.
 - **Compliance links** — optional booking link + unsubscribe URL appended to the CAN-SPAM footer (http/https only).
+- **Real sending via your own SMTP (optional)** — add `SMTP_*` env vars and "Send Email 1 via SMTP" / "Send reply via SMTP" buttons appear on drafts and triage replies (two-step confirm, strips `[[sig:N]]`, logs to the thread, marks Contacted). Settings → Integrations shows connection status + a test-send box.
+- **Reply sync via IMAP (optional)** — add `IMAP_*` env vars and "Sync replies from mailbox" in Today pulls prospect replies into conversation threads (deduped by Message-ID), auto-triages them, and keeps the follow-up sequence stopped.
+- **HubSpot CRM sync (optional)** — add `HUBSPOT_ACCESS_TOKEN` and "Push to HubSpot" upserts the contact (lead status mapped from outcome, description carries verdict/angle/score/note) from every account drawer.
+- **Contact enrichment from the site** — crawled pages now surface social profile links (LinkedIn/Instagram/Facebook/X/TikTok/YouTube) and phone numbers alongside emails; phone hints fill the contact card in one click.
+- **Site-change re-check** — Today can re-crawl contacted accounts on demand (fresh crawl) and surfaces changed sites (new pages / new lines) with a jump to the conversation.
 
 No real auth, no database, no sending email. Salvo ends at drafts, a Tuesday/Thursday weekly plan, and CSV/clipboard export. Saved weekly batches, workspace defaults, and outcome memory (`Contacted` / `Replied`) live only in `localStorage` and are clearable in one click via **Reset data**.
 
@@ -148,6 +153,7 @@ node scripts/live-e2e.mjs        # live Fireworks E2E (4 domains, 17 checks)
 node scripts/signalcut-e2e.mjs   # live full lifecycle on signalcut.tech: research → send → reply → triage → multi-turn → outcome (17 checks)
 node scripts/feature-audit.mjs   # live feature audit (41 checks)
 node scripts/engine-scorecard.mjs  # live engine quality scorecard (grounding, honesty, subject lint)
+node scripts/integrations-e2e.mjs  # SMTP send + HubSpot CRM sync against local mock servers + isolated Next server (14 checks)
 grep -rnE "purple|indigo|violet|backdrop-blur|trusted by|reply rate|🤖|🔥|⚡|🚀|✅|❌" src/ || echo "Taste gate PASS"
 ```
 

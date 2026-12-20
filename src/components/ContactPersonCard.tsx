@@ -8,9 +8,11 @@ import { classifyEmail, rankContactHints } from "@/lib/contact-quality";
 interface ContactPersonCardProps {
   domain: string;
   emailHints?: string[];
+  phoneHints?: string[];
+  socials?: string[];
 }
 
-export function ContactPersonCard({ domain, emailHints = [] }: ContactPersonCardProps) {
+export function ContactPersonCard({ domain, emailHints = [], phoneHints = [], socials = [] }: ContactPersonCardProps) {
   const [contact, setContact] = useState<ContactPerson>(() => getContactPerson(domain));
   const [saved, setSaved] = useState(false);
   const [mxLoading, setMxLoading] = useState(false);
@@ -114,6 +116,41 @@ export function ContactPersonCard({ domain, emailHints = [] }: ContactPersonCard
           className="rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-xs text-ink outline-none focus:border-ink"
         />
       </div>
+      {phoneHints.length > 0 && !contact.phone && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+            Phone hints
+          </span>
+          {phoneHints.map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => set({ phone: p })}
+              className="cursor-pointer rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink transition hover:border-ink"
+            >
+              {p}
+            </button>
+          ))}
+        </div>
+      )}
+      {socials.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+            Socials
+          </span>
+          {socials.map((u) => (
+            <a
+              key={u}
+              href={u}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="max-w-[220px] truncate rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted transition hover:border-ink hover:text-ink"
+            >
+              {u.replace(/^https?:\/\/(www\.)?/, "")}
+            </a>
+          ))}
+        </div>
+      )}
       {emailQuality && (
         <p
           className={`mt-1.5 text-[11px] leading-relaxed ${

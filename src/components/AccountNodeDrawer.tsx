@@ -16,7 +16,9 @@ import { HonestyChecklist } from "@/components/HonestyChecklist";
 import { ScoreBreakdownPanel } from "@/components/ScoreBreakdownPanel";
 import { ScoreRing } from "@/components/ScoreRing";
 import { DomainIcon } from "@/components/DomainIcon";
-import { extractContactHints } from "@/lib/contact-extract";
+import { extractContactHints, extractPhoneHints, extractSocialLinks } from "@/lib/contact-extract";
+import { getContactPerson } from "@/lib/contacts";
+import { CrmPushButton } from "@/components/CrmPushButton";
 import { rankContactHints } from "@/lib/contact-quality";
 import { ReplyTriagePanel } from "@/components/ReplyTriagePanel";
 import { AccountNotesPanel } from "@/components/AccountNotesPanel";
@@ -322,6 +324,30 @@ export function AccountNodeDrawer({
                   Bounced
                 </button>
               </div>
+              {(() => {
+                const cp = getContactPerson(row.domain);
+                const email =
+                  cp.email.trim() ||
+                  rankContactHints(extractContactHints(row))[0]?.email ||
+                  "";
+                return (
+                  <div className="mt-2">
+                    <CrmPushButton
+                      domain={row.domain}
+                      companyName={row.companyName}
+                      outcome={outcome}
+                      angle={row.angle}
+                      icpScore={row.icpScore}
+                      verdict={row.verdict}
+                      email={email}
+                      name={cp.name}
+                      title={cp.title}
+                      phone={cp.phone}
+                      note={row.verdictReason}
+                    />
+                  </div>
+                );
+              })()}
               <label className="mt-2.5 flex cursor-pointer items-center gap-2 border-t border-border pt-2 text-[11px] font-semibold text-ink">
                 <input
                   type="checkbox"
@@ -342,6 +368,11 @@ export function AccountNodeDrawer({
               outcome={outcome}
               initialSubject={row.emailSubject}
               initialBody={row.emailBody}
+              toEmail={
+                getContactPerson(row.domain).email.trim() ||
+                rankContactHints(extractContactHints(row))[0]?.email ||
+                ""
+              }
               onApplyStatus={(st) => onSetOutcome(row, st)}
               onSuppress={() => onToggleSuppressed?.(row.domain, true, row.companyName)}
             />
@@ -350,7 +381,12 @@ export function AccountNodeDrawer({
           {row.status === "done" && (
             <>
               <SiteChangeNote domain={row.domain} />
-              <ContactPersonCard domain={row.domain} emailHints={extractContactHints(row)} />
+              <ContactPersonCard
+                domain={row.domain}
+                emailHints={extractContactHints(row)}
+                phoneHints={extractPhoneHints(row)}
+                socials={extractSocialLinks(row)}
+              />
             </>
           )}
 

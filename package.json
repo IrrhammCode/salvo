@@ -12,14 +12,18 @@
     "test:e2e": "node tests/e2e-ui.mjs"
   },
   "dependencies": {
+    "imapflow": "^2.15.1",
     "lucide-react": "^0.511.0",
+    "mailparser": "^3.15.6",
     "next": "^15.3.3",
+    "nodemailer": "^10.6.8",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.8",
     "@types/node": "^22.15.29",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.1.6",
     "@types/react-dom": "^19.1.5",
     "tailwindcss": "^4.1.8",
