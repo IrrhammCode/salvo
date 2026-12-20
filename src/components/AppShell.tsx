@@ -295,6 +295,13 @@ export function AppShell() {
   }, [router, searchParams]);
 
   const workspaceDefaults = store.profileDefaults.services;
+  const builtinDefaults = getDemoProfile("services");
+  const savedOffer =
+    workspaceDefaults.offer === builtinDefaults.defaultOffer ? "" : workspaceDefaults.offer;
+  const savedPersona =
+    workspaceDefaults.targetPersona === builtinDefaults.defaultTargetPersona
+      ? ""
+      : workspaceDefaults.targetPersona;
   const profileBatches = store.savedBatches;
   const memorySummary = useMemo(
     () => summarizeAngleMemory(memoryStore),
@@ -302,9 +309,9 @@ export function AppShell() {
   );
 
   useEffect(() => {
-    setOfferDraft(workspaceDefaults.offer);
-    setPersonaDraft(workspaceDefaults.targetPersona);
-  }, [workspaceDefaults.offer, workspaceDefaults.targetPersona]);
+    setOfferDraft(savedOffer);
+    setPersonaDraft(savedPersona);
+  }, [savedOffer, savedPersona]);
 
   // Close the How-it-works dialog on Esc
   useEffect(() => {
@@ -641,8 +648,8 @@ export function AppShell() {
                     <ol className="mt-4 grid gap-3 md:grid-cols-3">
                       {[
                         {
-                          title: "Launch a batch",
-                          body: "Pick Services (HVAC/plumbing) or SaaS (dev tools) below — offer and buyer are pre-filled. Or paste your own 10 domains.",
+                          title: "Fill the setup form",
+                          body: "Open the setup form and add what you sell, who you sell to, and your 10 domains — four fields, one form.",
                         },
                         {
                           title: "Watch live judgment (~5s)",
@@ -858,8 +865,8 @@ export function AppShell() {
             embedded
             active
             profileId="services"
-            initialOffer={workspaceDefaults.offer}
-            initialPersona={workspaceDefaults.targetPersona}
+            initialOffer={savedOffer}
+            initialPersona={savedPersona}
             initialDomains=""
             loadedBatchRequest={loadedBatchRequest}
             onBatchSaved={handleBatchSaved}
@@ -1110,15 +1117,14 @@ export function AppShell() {
                   <button
                     type="button"
                     onClick={() => {
-                      const defaults = getDemoProfile("services");
-                      setOfferDraft(defaults.defaultOffer);
-                      setPersonaDraft(defaults.defaultTargetPersona);
+                      setOfferDraft("");
+                      setPersonaDraft("");
                       setDefaultsSaved(false);
                     }}
                     className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[10px] text-ink-muted transition hover:border-ink hover:text-ink"
                   >
                     <RefreshCw className="h-3 w-3" />
-                    Use preset defaults
+                    Clear fields
                   </button>
                 </div>
 
@@ -1414,8 +1420,8 @@ export function AppShell() {
       <WorkspaceSetupDrawer
         open={setupOpen}
         initial={{
-          offer: offerDraft || workspaceDefaults.offer,
-          targetPersona: personaDraft || workspaceDefaults.targetPersona,
+          offer: offerDraft || savedOffer,
+          targetPersona: personaDraft || savedPersona,
           domainsInput: "",
           angle: "default",
         }}
