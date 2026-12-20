@@ -1833,7 +1833,7 @@ export function SalvoWorkspace({
       </header>
       )}
 
-      <main className="mx-auto flex w-full max-w-[1340px] flex-1 flex-col gap-5 px-4 py-5 sm:px-6">
+      <main className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-5 px-4 py-5 sm:px-6">
         {/* Command Bar — full form on cold visit / while editing; auto-collapses to a summary bar once results are active */}
         {showCollapsedBar ? (
           <section

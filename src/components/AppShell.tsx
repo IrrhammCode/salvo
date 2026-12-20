@@ -734,7 +734,7 @@ export function AppShell() {
         )}
         <div className={viewMode === "sections" ? "block" : "hidden"}>
         {/* Hero: greeting + honest KPIs + quick-start */}
-        <div className="mx-auto flex w-full max-w-[1340px] flex-col gap-5 px-4 py-5 sm:px-6">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-5 sm:px-6">
               {/* Greeting */}
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
@@ -1042,7 +1042,7 @@ export function AppShell() {
 
         {/* Flow: node pipeline + live researcher engine */}
         <div id="flow" className="scroll-mt-28 flex flex-col gap-5">
-          <div className="mx-auto w-full max-w-[1340px] px-4 sm:px-6">
+          <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6">
             <NodePipeline
               batch={weeklyBatch}
               memoryStore={memoryStore}
@@ -1081,7 +1081,7 @@ export function AppShell() {
         </div>
 
         {/* Recent saved batches */}
-        <div id="batches" className="scroll-mt-28 mx-auto flex w-full max-w-[1340px] flex-col gap-5 px-4 py-5 sm:px-6">
+        <div id="batches" className="scroll-mt-28 mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-5 sm:px-6">
               {store.savedBatches.length >= 2 && (() => {
                 const [latest, prev] = store.savedBatches;
                 const stat = (b: SavedWeeklyBatch) => {
@@ -1352,7 +1352,7 @@ export function AppShell() {
         </div>
 
         {/* Profile & settings */}
-        <div id="settings" className="scroll-mt-28 mx-auto flex w-full max-w-[1340px] flex-col gap-5 px-4 py-5 sm:px-6">
+        <div id="settings" className="scroll-mt-28 mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-5 sm:px-6">
               <div>
                 <h1 className="font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-ink">
                   Workspace settings

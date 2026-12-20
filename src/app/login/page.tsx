@@ -44,10 +44,10 @@ export default async function LoginPage({
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex flex-1 items-start justify-center px-4 py-10 outline-none sm:px-6 sm:py-14"
+        className="flex flex-1 items-center justify-center px-4 py-10 outline-none sm:px-6 sm:py-14"
       >
         <div className="w-full max-w-[1040px]">
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start lg:gap-12">
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-center lg:gap-12">
             <div className="animate-fade-up min-w-0">
               <p className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-accent">
                 <span className="animate-pulse-dot h-1.5 w-1.5 rounded-full bg-accent" />
