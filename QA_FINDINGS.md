@@ -372,3 +372,27 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 - **Live batch #2 with customTone:** 4.22s, 4/4 done, 0 retries/hedge, model `deepseek-v4p1-flash-1214-ultrafast`, 0 ungrounded quotes, custom tone respected (58/53-word drafts).
 - **P2 cleanup:** `src/lib/demo-workspace.ts` renamed to `src/lib/workspace.ts` (imports + tests updated; storage key kept for migration); removed unused `profileName` prop from WeeklyPlanBoard; Reset data now has an **Undo reset** toast (8s) and clears offers + suppression too; Compare batches supports selecting any two batches when >2 saved; `.env.example`, README (deploy/HTTPS/PWA/cross-browser), AGENTS, TASKS (T13–T16), and `docs/nexus-qa-and-demo.md` refreshed; final screenshots saved to `docs/screenshots/`.
 - Gate: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19.
+
+
+---
+
+## Pass #20 — Full Live Browser E2E (real Fireworks) on branch (not merged to main)
+
+Ran `scripts/live-e2e.mjs` (headless Chromium, fresh profile, `next start` on :3000, real Fireworks key): **17/17 checks passed**.
+
+- Landing `Open Workspace` → `/app` redirects to `/login` when logged out ✅
+- Register → recovery code shown → `/app` with setup form auto-open ✅
+- Setup form live count `Research These 4 Live (~5s)` → live batch saved (model routed `glm-5p3-flash` this run: 7.7s; earlier deepseek route 4.2–4.6s) ✅
+- 3 done rows with 3 grounded signals each (0 ungrounded), 1 dead domain blocked; verdict synthesized (1 contact / 3 skip) ✅
+- Canvas renders 3 account nodes; account drawer opens; status chain Contacted persists to local memory ✅
+- Re-angle (Cost & Margin) rewrote drafts and updated saved batch (6.3s on glm route; 1.2s on deepseek route) ✅
+- Blocked row recovery panel → manual note → `Judge & Draft From Note` → row done (3.1s) ✅
+- CSV export valid (weekly_slot headers, excludes skips, no `[[sig:` markers) ✅
+- Reload keeps session + loads saved batch (4 account nodes incl. recovered) ✅
+- Sign out → sign in restores account data (header + 4 nodes + 1 saved batch) ✅
+- Zero browser console/page errors during the whole flow ✅
+
+Notes:
+- One earlier run failed at the crawl step (all 4 domains returned blocked in 3.0s, `model: null`) — a transient outbound-network/DNS failure on the sandbox; immediate re-run and `/api/row` diagnostic both crawled normally. No code change needed, but the batch route counts any crawl failure in `blockedRows`.
+- Nexus router model variance affects wall-clock times (`deepseek-v4p1-flash-1214-ultrafast` ≈4.2–4.6s vs `glm-5p3-flash` ≈7.7s; re-angle 1.2s vs 6.3s).
+- Branch `design/bold-landing-motion` left unmerged as requested.
