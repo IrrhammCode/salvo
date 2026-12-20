@@ -308,3 +308,14 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
   - Weekly Plan subtitle no longer reads "Local workspace's local workspace".
   - Sections collapsed summary bar stacks cleanly on mobile; jump-bar badge hidden below sm.
 - Gate: typecheck/build clean, taste PASS, unit 34/34, E2E 18/18, 0 console errors.
+
+
+---
+
+## Pass #16 — Working Local Accounts (Register + Login)
+
+- New `src/lib/auth.ts`: local accounts stored in `salvo_accounts_v1` with PBKDF2-SHA256 (100k iterations, random 16-byte salt) password hashes via Web Crypto; session in `salvo_session_v1`; per-account workspace data snapshots (`salvo_account_data_v1`) swap on login/logout so batches, memory, offers, suppression, and defaults are isolated per account. Plaintext passwords are never stored.
+- New `/login` page (editorial two-column, bold Archivo) with `AuthForm`: **Create account** tab (name, email, password, confirm) and **Sign in** tab; inline validation/errors (duplicate email, wrong password, mismatch, weak password); `?next=/app...` honored; auto-redirects to `/app` when already signed in.
+- `/app` is now protected: unauthenticated visits redirect to `/login`; header shows `Workspace · name · email` plus **Sign out**; Settings gains an **Account** card; sign-out stashes the account's data and clears active workspace keys.
+- Landing nav/footer restored **Sign in** link to `/login`.
+- E2E: new auth test (register → hashed storage/no plaintext, sign out, protected redirect, wrong password, login, duplicate email, mismatch) + `/login` overflow checks; auth seeded for existing suites — 19/19 pass, unit 34/34, taste PASS.

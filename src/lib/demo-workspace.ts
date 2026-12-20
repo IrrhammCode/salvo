@@ -456,3 +456,19 @@ export function resetWorkspace(): WorkspaceStore {
   }
   return createDefaultWorkspace();
 }
+
+
+/**
+ * Only allow post-login redirects into the in-app workspace ("/app" plus an
+ * optional query string). Anything else falls back to "/app".
+ */
+export function sanitizeNextPath(next: string | null | undefined): string {
+  if (!next) return "/app";
+  const trimmed = next.trim();
+  if (!trimmed.startsWith("/app")) return "/app";
+  if (trimmed.startsWith("//") || trimmed.includes("\\") || trimmed.includes("://")) {
+    return "/app";
+  }
+  if (trimmed.length > 4 && trimmed[4] !== "/" && trimmed[4] !== "?") return "/app";
+  return trimmed;
+}

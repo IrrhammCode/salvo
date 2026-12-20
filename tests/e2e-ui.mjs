@@ -310,9 +310,27 @@ async function main() {
     await sleep(350);
   }
 
+  async function seedAuth(email = "e2e@salvo.local", name = "E2E Founder", password = "password123") {
+    await evalJs(`(async () => {
+      const enc = new TextEncoder();
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const key = await crypto.subtle.importKey("raw", enc.encode(${JSON.stringify(password)}), "PBKDF2", false, ["deriveBits"]);
+      const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" }, key, 256);
+      const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+      const accounts = [{ id: "acc-e2e", name: ${JSON.stringify(name)}, email: ${JSON.stringify(email)}, passwordHash: b64(bits), salt: b64(salt), createdAt: new Date().toISOString() }];
+      localStorage.setItem("salvo_accounts_v1", JSON.stringify(accounts));
+      localStorage.setItem("salvo_session_v1", JSON.stringify({ userId: "acc-e2e", email: ${JSON.stringify(email)}, name: ${JSON.stringify(name)}, at: new Date().toISOString() }));
+    })()`);
+  }
+
+  async function clearAuth() {
+    await evalJs(`localStorage.removeItem("salvo_session_v1")`);
+  }
+
   async function clearStorage() {
     await goto("/", 600);
     await evalJs(`localStorage.clear(); localStorage.setItem("salvo_storage_reset_v2", "1");`);
+    await seedAuth();
   }
 
   // ---------- Fixture ----------
@@ -475,6 +493,7 @@ async function main() {
       localStorage.setItem("salvo_demo_workspace_v1", ${JSON.stringify(JSON.stringify(FIXTURE_WORKSPACE))});
       ${withMemory ? `localStorage.setItem("salvo_angle_memory_v1", ${JSON.stringify(JSON.stringify(FIXTURE_MEMORY))});` : `localStorage.removeItem("salvo_angle_memory_v1");`}
     })()`);
+    await seedAuth();
     await goto("/app");
   }
 
@@ -516,11 +535,12 @@ async function main() {
           how: !!document.querySelector('a[href="#how"]'),
           faq: !!document.querySelector('a[href="#faq"]'),
           openApp: !!document.querySelector('a[href="/app"]'),
+          signIn: !!document.querySelector('a[href="/login"]'),
           setup: !!document.querySelector('a[href="/app?setup=1"]'),
           hasHero: document.body.innerText.includes("You don't need 500 leads"),
           noDemoProfiles: !document.body.innerText.includes("Irham") && !document.body.innerText.includes("Alex"),
         })`);
-        assert(links.how && links.faq && links.openApp && links.setup, "landing nav links missing");
+        assert(links.how && links.faq && links.openApp && links.setup && links.signIn, "landing nav links missing");
         assert(links.hasHero, "hero headline missing");
         assert(links.noDemoProfiles, "demo profiles must not appear on landing");
       }
@@ -576,6 +596,80 @@ async function main() {
       assert(mobileNav, "mobile secondary nav links not visible at 375px");
       const info = await overflowInfo();
       assert(info.ok, `landing overflow at 375px: ${info.sw} > ${info.cw}`);
+    });
+
+    // ===== 2b. Local accounts: register, sign out, login, errors =====
+    await test("auth: register, sign out, protected /app redirect, wrong password, login, duplicate email", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await goto("/");
+      await evalJs(`localStorage.clear()`);
+      await goto("/app");
+      await sleep(1000);
+      assertEq(await evalJs(`location.pathname`), "/login", "unauthenticated /app must redirect to /login");
+
+      // Register a new account
+      await setInput("#auth-name", "Test Founder");
+      await setInput("#auth-email", "founder@test.dev");
+      await setInput("#auth-password", "password123");
+      await setInput("#auth-confirm", "password123");
+      await clickText("button", "Create account & open workspace");
+      await sleep(1200);
+      const afterRegister = await evalJs(`({
+        path: location.pathname,
+        header: document.querySelector("header")?.innerText ?? "",
+        accounts: JSON.parse(localStorage.getItem("salvo_accounts_v1") || "[]"),
+        session: JSON.parse(localStorage.getItem("salvo_session_v1") || "null"),
+        rawStorage: localStorage.getItem("salvo_accounts_v1") ?? "",
+      })`);
+      assertEq(afterRegister.path, "/app", "register should land on /app");
+      assert(afterRegister.header.includes("Test Founder"), "header should show signed-in user");
+      assertEq(afterRegister.accounts.length, 1, "account should be stored");
+      assert(afterRegister.session?.userId === afterRegister.accounts[0].id, "session should point at account");
+      assert(!afterRegister.rawStorage.includes("password123"), "plaintext password must never be stored");
+      assert(afterRegister.accounts[0].passwordHash.length > 20, "password hash missing");
+
+      // Sign out from header
+      await evalJs(`document.querySelector('button[aria-label="Sign out"]')?.click()`);
+      await sleep(900);
+      assertEq(await evalJs(`location.pathname`), "/login", "sign out should return to /login");
+      assertEq(await evalJs(`localStorage.getItem("salvo_session_v1")`), null, "session cleared on sign out");
+
+      // Wrong password
+      await clickText("button", "Sign in", true);
+      await sleep(250);
+      await setInput("#auth-email", "founder@test.dev");
+      await setInput("#auth-password", "wrongpassword");
+      await clickText("button", "Sign in to workspace");
+      await sleep(900);
+      const wrong = await evalJs(`document.body.innerText.includes("Incorrect password.") && location.pathname === "/login"`);
+      assert(wrong, "wrong password should show error and stay on /login");
+
+      // Correct password
+      await setInput("#auth-password", "password123");
+      await clickText("button", "Sign in to workspace");
+      await sleep(1200);
+      assertEq(await evalJs(`location.pathname`), "/app", "login should land on /app");
+
+      // Duplicate email registration
+      await evalJs(`document.querySelector('button[aria-label="Sign out"]')?.click()`);
+      await sleep(800);
+      await clickText("button", "Create account", true);
+      await sleep(250);
+      await setInput("#auth-name", "Another");
+      await setInput("#auth-email", "founder@test.dev");
+      await setInput("#auth-password", "password123");
+      await setInput("#auth-confirm", "password123");
+      await clickText("button", "Create account & open workspace");
+      await sleep(800);
+      const dup = await evalJs(`document.body.innerText.includes("already exists")`);
+      assert(dup, "duplicate email should be rejected");
+
+      // Mismatched passwords
+      await setInput("#auth-email", "new@test.dev");
+      await setInput("#auth-confirm", "different123");
+      await clickText("button", "Create account & open workspace");
+      await sleep(500);
+      assert(await evalJs(`document.body.innerText.includes("Passwords do not match.")`), "password mismatch should be rejected");
     });
 
     // ===== 3. Cold-visit empty states =====
@@ -832,6 +926,7 @@ async function main() {
       await setViewport(VIEWPORTS[1]);
       await goto("/", 600);
       await evalJs(`localStorage.setItem("salvo_storage_reset_v2", "1"); localStorage.setItem("salvo_demo_workspace_v1", '{"version":1,"savedBatches":[{"id":"x"'); localStorage.setItem("salvo_angle_memory_v1", '{"outcomes":{"a.com":{"status":"contacted"');`);
+      await seedAuth();
       await goto("/app");
       await showSections();
       const truncated = await evalJs(`({
@@ -1403,12 +1498,16 @@ async function main() {
     });
 
     // ===== 8. Overflow matrix: every route + every tab at 3 viewports =====
-    await test("zero horizontal overflow at 1440×900, 1280×800, 375×812 across / and all /app sections", async () => {
+    await test("zero horizontal overflow at 1440×900, 1280×800, 375×812 across /, /login and all /app sections", async () => {
       for (const vp of VIEWPORTS) {
         await setViewport(vp);
         await goto("/");
         let info = await overflowInfo();
         assert(info.ok, `overflow / @ ${vp.name}: ${info.sw} > ${info.cw}`);
+        await clearAuth();
+        await goto("/login");
+        info = await overflowInfo();
+        assert(info.ok, `overflow /login @ ${vp.name}: ${info.sw} > ${info.cw}`);
         await seedWorkspace();
         await showCanvas();
         info = await overflowInfo();

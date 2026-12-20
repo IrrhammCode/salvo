@@ -74,6 +74,9 @@ export default function LandingPage() {
             <Link href="/app" className="transition-colors hover:text-ink">
               Workspace
             </Link>
+            <Link href="/login" className="transition-colors hover:text-ink">
+              Sign in
+            </Link>
           </div>
         </div>
       </header>

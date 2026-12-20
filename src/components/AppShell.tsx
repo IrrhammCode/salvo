@@ -8,6 +8,7 @@ import {
   Check,
   CircleHelp,
   Loader2,
+  LogOut,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -49,6 +50,7 @@ import {
 import { assignWeeklySlots } from "@/lib/csv";
 import type { BatchRowResult, FounderOutcomeStatus } from "@/lib/types";
 import type { SetupInputs } from "@/components/WorkspaceSetupDrawer";
+import { getCurrentUser, logoutAccount, type AuthUser } from "@/lib/auth";
 import {
   deleteOffer,
   loadOffers,
@@ -110,6 +112,7 @@ export function AppShell() {
   const workspaceApiRef = useRef<WorkspaceApi | null>(null);
   const [activeBatch, setActiveBatch] = useState<SavedWeeklyBatch | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [user, setUser] = useState<AuthUser | null | undefined>(undefined);
   const [offers, setOffers] = useState<SavedOffer[]>([]);
   const [suppressed, setSuppressed] = useState<SuppressedDomain[]>([]);
   const [csvFormat, setCsvFormat] = useState<CsvFormat>("salvo");
@@ -288,6 +291,13 @@ export function AppShell() {
 
   // Hydrate local demo workspace (SSR-safe: defaults render on server, localStorage after mount)
   useEffect(() => {
+    const current = getCurrentUser();
+    if (!current) {
+      setUser(null);
+      router.replace("/login");
+      return;
+    }
+    setUser(current);
     // One-time cleanup: wipe previously saved batches / outcome marks so the
     // workspace starts from a clean slate.
     try {
@@ -315,7 +325,12 @@ export function AppShell() {
     setSuppressed(loadSuppressed());
     setHydrated(true);
     void fetchHealth();
-  }, [fetchHealth]);
+  }, [fetchHealth, router]);
+
+  const handleSignOut = useCallback(() => {
+    logoutAccount();
+    router.push("/login");
+  }, [router]);
 
   // ?setup=1 — open the setup form directly (from landing CTA)
   useEffect(() => {
@@ -565,6 +580,21 @@ export function AppShell() {
       : "bg-amber-500"
     : "bg-stone-400";
 
+  if (user === undefined) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas font-mono text-xs text-ink-subtle">
+        Checking account…
+      </div>
+    );
+  }
+  if (!user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas font-mono text-xs text-ink-subtle">
+        Redirecting to sign in…
+      </div>
+    );
+  }
+
   return (
     <div
       className={`flex flex-col bg-canvas text-ink ${
@@ -580,7 +610,7 @@ export function AppShell() {
             <SalvoBrand href="/" size="md" />
             <span className="hidden h-4 w-px bg-border sm:inline-block" />
             <span className="hidden font-mono text-[10px] text-ink-subtle md:inline">
-              Workspace · local · no login
+              Workspace · {user.name} · {user.email}
             </span>
           </div>
 
@@ -607,6 +637,15 @@ export function AppShell() {
             >
               <CircleHelp className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">How it works</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              aria-label="Sign out"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-medium text-ink-muted transition hover:border-ink hover:text-ink"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Sign out</span>
             </button>
           </div>
         </div>
@@ -1323,6 +1362,33 @@ export function AppShell() {
                   speed test, or clear everything local.
                 </p>
               </div>
+
+              {/* Account */}
+              <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-bold tracking-tight text-ink">
+                      Account
+                    </h2>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      Signed in as{" "}
+                      <span className="font-bold text-ink">{user.name}</span> ·{" "}
+                      <span className="font-mono">{user.email}</span>
+                    </p>
+                    <p className="mt-0.5 font-mono text-[10px] text-ink-subtle">
+                      Local account · password hashed in this browser · no server
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    Sign out
+                  </button>
+                </div>
+              </section>
 
               {/* Default offer & target buyer */}
               <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
