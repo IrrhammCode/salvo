@@ -294,3 +294,17 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 - **customTone propagation:** now also sent to `/api/reangle` and `/api/verdict`; loading a saved batch restores its custom tone.
 - **Compare-angle per-account delta:** `BatchReangleBar` shows a table of top qualified accounts × tested angles with deterministic craft score, best angle and Δ vs baseline.
 - **Engine unit tests:** new `tests/engine.test.ts` (grounding, injection sanitize, prompt wrapping, score enforcement, honesty grounding, evidence markup, stream preview, JSON repair, model names) — unit 34/34, E2E 18/18, taste gate PASS.
+
+
+---
+
+## Pass #15 — Full Design & Copy Audit (all routes × 3 viewports)
+
+- Captured 29 screenshots (1440×900, 1280×800, 375×812) across landing, cold setup form, populated canvas (10 accounts), account drawer, shortcut help modal, and Sections (top, flow, results, weekly, batches, settings). Verified `Archivo` active and zero horizontal overflow at every viewport.
+- **Fixed stale demo-era copy:** FAQ answer (no `/login`/demo founder), Weekly Plan manual-note hint ("Sections → Results"), NodePipeline/NodeCanvas setup captions, empty-batches hint, setup-drawer intro ("fields", custom tone optional).
+- **Fixed layout issues found in screenshots:**
+  - Canvas toolbar rows now wrap on ≥sm (no more clipped "Reset data" at 1280) while staying horizontally scrollable on mobile.
+  - Setup form field 3 header no longer wraps awkwardly ("Check domains" + "Import CSV" stay on one line).
+  - Weekly Plan subtitle no longer reads "Local workspace's local workspace".
+  - Sections collapsed summary bar stacks cleanly on mobile; jump-bar badge hidden below sm.
+- Gate: typecheck/build clean, taste PASS, unit 34/34, E2E 18/18, 0 console errors.

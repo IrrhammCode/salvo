@@ -343,7 +343,7 @@ export function WeeklyPlanBoard({
           <h1 className="font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-ink">Weekly Plan</h1>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-ink-muted">
             {batch.presetTag ?? "Custom batch"} · saved {formatSavedLabel(batch.savedAt)}{" "}
-            · {profileName}&apos;s local workspace. Click any account to inspect the
+            · Your local workspace. Click any account to inspect the
             evidence, score equation, and follow-ups.
           </p>
         </div>
@@ -658,7 +658,7 @@ export function WeeklyPlanBoard({
                     <p className="mt-1 text-amber-900">
                       {selectedRow.crawlErrorReason ||
                         selectedRow.errorMessage ||
-                        "Open it in the Researcher tab to retry live crawl or draft from a manual note."}
+                        "Open it in Sections → Results to retry live crawl or draft from a manual note."}
                     </p>
                   </div>
                 )}

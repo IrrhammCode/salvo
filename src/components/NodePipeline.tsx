@@ -122,7 +122,7 @@ export function NodePipeline({ batch, memoryStore, progress }: NodePipelineProps
       caption: hasBatch ? "accounts" : "no batch yet",
       tooltip: hasBatch
         ? `${rows.length} accounts · ${batch?.presetTag ?? "Custom batch"}`
-        : "Pick a preset or paste 10 domains below",
+        : "Fill the setup form below",
       href: "#flow",
       state: hasBatch ? "done" : "idle",
       icon: Sparkles,

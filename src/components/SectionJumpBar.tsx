@@ -70,7 +70,7 @@ export function SectionJumpBar({ items, inline = false }: SectionJumpBarProps) {
               {item.label}
               {item.badge && (
                 <span
-                  className={`rounded px-1 py-0.5 font-mono text-[9px] font-bold tabular-nums ${
+                  className={`hidden rounded px-1 py-0.5 font-mono text-[9px] font-bold tabular-nums sm:inline ${
                     isActive
                       ? "bg-canvas/20 text-canvas"
                       : "border border-accent-border bg-accent-soft text-accent"

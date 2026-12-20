@@ -1840,8 +1840,8 @@ export function SalvoWorkspace({
             aria-label="Workspace summary"
             className="rounded-xl border border-border bg-surface px-3.5 py-2.5 shadow-[0_1px_2px_rgba(17,17,16,0.03)]"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                 <span className="shrink-0 rounded border border-accent-border bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-accent">
                   Weekly batch
                 </span>

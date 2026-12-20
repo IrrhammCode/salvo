@@ -6,7 +6,7 @@ import { Minus, Plus } from "lucide-react";
 const FAQ_ITEMS = [
   {
     q: "Do I need an account or a database?",
-    a: "No. Pick a demo founder on /login and the workspace opens instantly. Profiles, saved weekly batches, and Contacted / Replied marks live only in this browser's localStorage, and Clear All Local Data wipes them in one confirmed click.",
+    a: "No. Open the workspace, fill the setup form (offer, buyer, 10 domains), and run live. Saved weekly batches, workspace defaults, and Contacted / Replied marks live only in this browser's localStorage — Reset data wipes them in one confirmed click.",
   },
   {
     q: "Does Salvo send emails or sync my CRM?",

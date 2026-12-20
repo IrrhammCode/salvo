@@ -1138,7 +1138,7 @@ export function AppShell() {
                       No weekly batches yet.
                     </p>
                     <p className="mx-auto mt-1 max-w-md text-[11px] leading-relaxed text-ink-muted">
-                      Run a preset above and the finished batch — verdicts, matrix,
+                      Run a batch from the setup form and the finished batch — verdicts, matrix,
                       weekly plan, and drafts — lands here automatically.
                     </p>
                   </div>

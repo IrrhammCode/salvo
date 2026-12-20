@@ -240,8 +240,8 @@ export function WorkspaceSetupDrawer({
             </div>
             <h2 className="mt-0.5 text-base font-bold text-ink">Your weekly batch</h2>
             <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
-              Fill these four fields and run — Salvo crawls the live sites and drafts
-              the rest.
+              Fill the fields (custom tone is optional) and run — Salvo crawls the
+              live sites and drafts the rest.
             </p>
           </div>
           <button
@@ -323,29 +323,29 @@ export function WorkspaceSetupDrawer({
           </div>
 
           <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
               <label
                 htmlFor="setup-domains"
-                className="block text-xs font-bold uppercase tracking-wider text-ink-muted"
+                className="block whitespace-nowrap text-xs font-bold uppercase tracking-wider text-ink-muted"
               >
                 3 · This week&apos;s 10 accounts
               </label>
-              <span className="flex items-center gap-1.5">
+              <span className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   disabled={validDomains === 0 || prechecking}
                   onClick={() => void runPrecheck()}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[10px] font-bold text-ink-muted transition hover:border-ink hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[10px] font-bold text-ink-muted transition hover:border-ink hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {prechecking ? "Checking…" : "Check domains"}
                 </button>
                 <button
                   type="button"
                   onClick={() => fileRef.current?.click()}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[10px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
+                  className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[10px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
                 >
                   <Upload className="h-3 w-3" />
-                  Import CSV / TXT
+                  Import CSV
                 </button>
               </span>
               <input

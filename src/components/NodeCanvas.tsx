@@ -160,7 +160,7 @@ function buildLayout(
             h: 270,
             title: "Start a batch",
             stat: "10 accounts · ~5s",
-            caption: "Pick a preset — offer and buyer are pre-filled",
+            caption: "Fill the form — offer, buyer, 10 domains",
             icon: Sparkles,
           },
           {
@@ -187,7 +187,7 @@ function buildLayout(
             h: 250,
             title: "Start a batch",
             stat: "10 accounts · ~5s",
-            caption: "Pick a preset — offer and buyer are pre-filled",
+            caption: "Fill the form — offer, buyer, 10 domains",
             icon: Sparkles,
           },
           {
@@ -948,7 +948,7 @@ export function NodeCanvas({
     >
       {/* Toolbar: live telemetry + run controls + outreach actions + filters */}
       <div className="flex shrink-0 flex-col gap-1.5 border-b border-border bg-canvas px-3 py-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible">
           <span
             className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-wider ${
               running
@@ -1017,7 +1017,7 @@ export function NodeCanvas({
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible">
           <button
             type="button"
             onClick={handleCopyQualified}
@@ -1311,7 +1311,7 @@ export function NodeCanvas({
                         Start a batch
                       </span>
                       <p className="mt-1.5 text-sm font-bold text-ink">
-                        Fill four fields — offer, buyer, 10 domains, angle — and run.
+                        Fill the form — offer, buyer, 10 domains, angle — and run.
                       </p>
                       <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
                         Your workspace is empty and local: no presets, no sample
