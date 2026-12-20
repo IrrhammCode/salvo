@@ -123,15 +123,37 @@ export function buildFollowupIcs(batch: SavedWeeklyBatch): string {
   return lines.join("\r\n");
 }
 
+const AUX_BACKUP_KEYS = [
+  "salvo_notes_v1",
+  "salvo_activity_v1",
+  "salvo_contacts_v1",
+  "salvo_site_snapshots_v1",
+  "salvo_site_changes_v1",
+  "salvo_followup_log_v1",
+  "salvo_quality_log_v1",
+  "salvo_quality_log_v1",
+  "salvo_retention_days_v1",
+];
+
 export function buildWorkspaceBackup(): string {
+  const aux: Record<string, string> = {};
+  try {
+    for (const key of AUX_BACKUP_KEYS) {
+      const v = window.localStorage.getItem(key);
+      if (v !== null) aux[key] = v;
+    }
+  } catch {
+    // ignore
+  }
   return JSON.stringify(
     {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       workspace: loadWorkspace(),
       memory: loadAngleMemory(),
       offers: loadOffers(),
       suppressed: loadSuppressed(),
+      aux,
     },
     null,
     2,
@@ -164,6 +186,14 @@ export function restoreWorkspaceBackup(json: string): { ok: boolean; error?: str
     }
     if (Array.isArray(extras.suppressed)) {
       window.localStorage.setItem("salvo_suppression_v1", JSON.stringify(extras.suppressed));
+    }
+    const aux = (rec as { aux?: unknown }).aux;
+    if (aux && typeof aux === "object") {
+      for (const [key, value] of Object.entries(aux as Record<string, unknown>)) {
+        if (AUX_BACKUP_KEYS.includes(key) && typeof value === "string") {
+          window.localStorage.setItem(key, value);
+        }
+      }
     }
     window.localStorage.setItem("salvo_storage_reset_v2", "1");
     return { ok: true };

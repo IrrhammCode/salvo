@@ -374,6 +374,55 @@ async function main() {
   const copiedWithFooter = await ev(`window.__copied2 ?? ""`);
   ok("Copy Qualified appends compliance footer (address + opt-out)", copiedWithFooter.includes("Bandung 40111") && copiedWithFooter.toLowerCase().includes("stop"), `chars ${copiedWithFooter.length}`);
 
+  // Angle × outcome card + export CSV
+  await ev(`document.querySelector('[data-view-toggle="sections"]')?.click()`);
+  await sleep(600);
+  await ev(`document.getElementById("batches")?.scrollIntoView({ block: "start" })`);
+  await sleep(500);
+  const angleCard = await ev(`(() => { const t = document.body.innerText; return { title: t.includes("Angle × outcome"), rate: /reply rate/i.test(t), csvBtn: t.includes("Export angle CSV") }; })()`);
+  ok("angle × outcome analytics card renders", angleCard.title && angleCard.rate && angleCard.csvBtn, JSON.stringify(angleCard));
+  await mockDownload();
+  await clickText("button", "Export angle CSV");
+  await sleep(400);
+  const angleCsv = await readBlob();
+  ok("angle CSV export valid", angleCsv.startsWith("angle,accounts,contacted,replied_or_better,reply_rate_pct"), angleCsv.split("\r\n")[0]);
+
+  // Context hints: visible, dismissible, re-enable from Settings
+  const hintBefore = await ev(`!!document.querySelector('[data-hint-id="flow-setup"]')`);
+  const dismissed = await ev(`(() => { const b = document.querySelector('[data-hint-id="flow-setup"] button[aria-label="Dismiss hint"]'); if (!b) return false; b.click(); return true; })()`);
+  await sleep(300);
+  const hintAfter = await ev(`!!document.querySelector('[data-hint-id="flow-setup"]')`);
+  ok("contextual hint shows, dismisses, and is remembered", hintBefore && dismissed && !hintAfter, JSON.stringify({ hintBefore, dismissed, hintAfter }));
+  await ev(`document.getElementById("settings")?.scrollIntoView({ block: "start" })`);
+  await sleep(500);
+  await clickText("button", "Show onboarding tips again");
+  await sleep(300);
+  const hintReset = await ev(`!localStorage.getItem("salvo_hints_seen_v1")`);
+  ok("Settings re-enables onboarding tips", hintReset);
+
+  // Data controls: erase one domain + retention purge
+  const dcCard = await ev(`document.body.innerText.includes("Data controls & retention")`);
+  ok("data controls card present", dcCard);
+  const beforeRows = await ev(`JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.flatMap(b => b.rows).length`);
+  await setVal("#erase-domain", "acme.com");
+  await sleep(250);
+  await clickText("button", "Erase domain data");
+  await sleep(300);
+  await clickText("button", "Yes, erase acme.com");
+  await sleep(600);
+  const afterErase = await ev(`({ rows: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.flatMap(b => b.rows).length, hasAcme: JSON.parse(localStorage.getItem("salvo_demo_workspace_v1")).savedBatches.some(b => b.rows.some(r => r.domain === "acme.com")), msg: document.body.innerText.includes("Erased acme.com") })`);
+  ok("erase domain removes its rows + shows summary", beforeRows > afterErase.rows && !afterErase.hasAcme && afterErase.msg, `${beforeRows} → ${afterErase.rows}`);
+  // retention purge: inject old snapshot then purge
+  await ev(`(() => { const s = JSON.parse(localStorage.getItem("salvo_site_snapshots_v1")||"{}"); s["old.example.com"] = { at: "2020-01-01T00:00:00.000Z", pages: {}, tokens: [] }; localStorage.setItem("salvo_site_snapshots_v1", JSON.stringify(s)); })()`);
+  await setVal("#retention-days", "30");
+  await sleep(250);
+  await clickText("button", "Save retention");
+  await sleep(300);
+  await clickText("button", "Purge older than");
+  await sleep(500);
+  const retention = await ev(`({ removed: !("old.example.com" in JSON.parse(localStorage.getItem("salvo_site_snapshots_v1")||"{}")), msg: document.body.innerText.includes("Purged") && document.body.innerText.includes("snapshots"), saved: localStorage.getItem("salvo_retention_days_v1") })`);
+  ok("retention purge removes old snapshots and saves days", retention.removed && retention.msg && retention.saved === "30", JSON.stringify(retention));
+
   // PWA service worker + manifest
   await sleep(800);
   const pwa = await ev(`(async () => { const link = !!document.querySelector('link[rel="manifest"]'); let regs = -1; try { regs = (await navigator.serviceWorker.getRegistrations()).length; } catch {} return { link, regs }; })()`);

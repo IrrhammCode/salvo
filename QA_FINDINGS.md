@@ -461,3 +461,16 @@ Gate after fixes: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19, feat
 - **Draft compliance kit (CAN-SPAM-ready):** `src/lib/compliance.ts` + `WorkspaceStore.compliance` (sender name, physical address, opt-out line, append toggle) editable in Settings → Draft compliance. Footer appended at copy/export time (evidence copy, Copy Qualified, CSV, Markdown) when enabled; honesty audit gains "Opt-out + physical address footer" check when enabled; suppressed domains never drafted.
 - **WCAG 2.2:** keyboard alternative to node dragging (arrow keys move the focused node, Shift = 40px; canvas pan untouched) + Help modal line; `scroll-padding-top: 7.5rem` + focus scroll-margin so sticky header/view bar never obscure focus (2.4.11); minimum 24×24 pointer targets for standalone buttons (2.5.8); login header gains consistent Help · FAQ link; recovery code has a Copy button.
 - Tests: unit 50/50, E2E 19/19, feature audit 34/34 (keyboard node move, compliance save + footer on copy, quality lab 5/5), taste gate PASS.
+
+
+---
+
+## Pass #26 — P1/P2 completion: data controls & retention, contextual onboarding, angle × outcome analytics
+
+- **Data controls & retention (`Settings → Data controls & retention`):**
+  - **Erase one domain** (right-to-erasure): removes its rows from saved batches (dropping empty batches), outcome mark, notes, activity, contact person, crawl snapshots/changes, follow-up log, suppression entry, and quality trace — with two-step confirm and a summary message (`src/lib/data-controls.ts:purgeDomainData`).
+  - **Retention purge**: configurable days (0 = keep forever) purging crawl snapshots/site-change records/notes/activity/follow-up log/quality trace older than the cutoff — saved batches untouched (`purgeOlderThan`).
+- **Contextual onboarding (pull revelations)**: `ContextHint` dismissible tips at the moment of need (Flow: setup form + shortcuts; Today: queue actions; Batches: compare/trend), seen-state remembered locally, and Settings → "Show onboarding tips again" resets them.
+- **Angle × outcome analytics**: Batches card aggregating accounts/contacted/replied+ (replied/meeting/won) per angle from real local marks, with reply rate and **Export angle CSV**.
+- Unit **54/54** (new `tests/data-controls.test.ts`: purge single domain, empty-batch drop, retention purge, persistence), E2E 19/19, feature audit **41/41** (added angle card/CSV, hint show/dismiss/reset, data-controls card, erase domain, retention purge), taste gate PASS.
+- Deferred (need backend/credentials): server-side auth + Neon sync, passkeys, Web Push VAPID, multi-workspace/team, Chrome extension.

@@ -96,6 +96,18 @@ import {
   runGoldenEvals,
   summarizeQualityLog,
 } from "@/lib/quality-eval";
+import {
+  eraseAuxiliaryData,
+  loadRetentionDays,
+  purgeDomainData,
+  purgeOlderThan,
+  saveRetentionDays,
+} from "@/lib/data-controls";
+import {
+  ContextHint,
+  countSeenHints,
+  resetOnboardingHints,
+} from "@/components/ContextHint";
 
 interface HealthState {
   ok: boolean;
@@ -173,6 +185,12 @@ export function AppShell() {
   const [complianceNotice, setComplianceNotice] = useState(false);
   const [qualitySummary, setQualitySummary] = useState(() => summarizeQualityLog());
   const goldenResults = useMemo(() => runGoldenEvals(), []);
+  const [eraseDomainInput, setEraseDomainInput] = useState("");
+  const [eraseConfirm, setEraseConfirm] = useState<string | null>(null);
+  const [eraseResult, setEraseResult] = useState<string | null>(null);
+  const [retentionDraft, setRetentionDraft] = useState(0);
+  const [retentionResult, setRetentionResult] = useState<string | null>(null);
+  const [tipsMsg, setTipsMsg] = useState<string | null>(null);
   const [compareA, setCompareA] = useState(0);
   const [compareB, setCompareB] = useState(1);
   const resetUndoTimerRef = useRef<number | null>(null);
@@ -399,6 +417,7 @@ export function AppShell() {
     } catch {
       // ignore
     }
+    setRetentionDraft(loadRetentionDays());
     setHydrated(true);
     void fetchHealth();
   }, [fetchHealth, router]);
@@ -734,6 +753,7 @@ export function AppShell() {
     } catch {
       // Ignore
     }
+    eraseAuxiliaryData();
     setStore(next);
     setMemoryStore(loadAngleMemory());
     setOffers([]);
@@ -1343,6 +1363,12 @@ export function AppShell() {
               cadence {store.cadence.day3}d / {store.cadence.day7}d / break-up {store.cadence.breakup}d · from Contacted marks
             </span>
           </div>
+          {dueFollowups.length > 0 && (
+            <ContextHint id="today-queue">
+              These are due from your <strong>Contacted</strong> marks + cadence. Copy the draft,
+              mark it sent, snooze, or mark not interested (auto-suppresses).
+            </ContextHint>
+          )}
           <FollowUpQueue
             items={dueFollowups}
             onCopy={handleFollowupCopy}
@@ -1355,6 +1381,10 @@ export function AppShell() {
         {/* Flow: node pipeline + live researcher engine */}
         <div id="flow" className="scroll-mt-28 flex flex-col gap-5">
           <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6">
+            <ContextHint id="flow-setup">
+              Fill the setup form once — Salvo crawls 10 live sites, judges them, and drafts
+              3-touch emails. On the canvas, press <strong>?</strong> for shortcuts and <strong>⌘K</strong> to search.
+            </ContextHint>
             <NodePipeline
               batch={weeklyBatch}
               memoryStore={memoryStore}
@@ -1397,6 +1427,86 @@ export function AppShell() {
 
         {/* Recent saved batches */}
         <div id="batches" className="scroll-mt-28 mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-5 sm:px-6">
+              <ContextHint id="batches-history">
+                Compare any two batches and export your trend CSV — every number comes from real
+                local runs and outcome marks.
+              </ContextHint>
+
+              {store.savedBatches.length > 0 && (() => {
+                const angles = Array.from(
+                  new Set(store.savedBatches.flatMap((b) => b.rows.filter((r) => r.status === "done" && r.verdict !== "skip").map((r) => r.angle))),
+                );
+                if (angles.length === 0) return null;
+                const rows = angles.map((angle) => {
+                  const domains = new Set<string>();
+                  for (const b of store.savedBatches) {
+                    for (const r of b.rows) {
+                      if (r.status === "done" && r.verdict !== "skip" && r.angle === angle) {
+                        domains.add(r.domain.toLowerCase());
+                      }
+                    }
+                  }
+                  let contacted = 0;
+                  let replied = 0;
+                  for (const d of domains) {
+                    const st = memoryStore.outcomes[d]?.status;
+                    if (st) contacted += 1;
+                    if (st === "replied" || st === "meeting" || st === "won") replied += 1;
+                  }
+                  const rate = contacted > 0 ? Math.round((replied / contacted) * 100) : 0;
+                  return { angle, accounts: domains.size, contacted, replied, rate };
+                });
+                const csv = [
+                  "angle,accounts,contacted,replied_or_better,reply_rate_pct",
+                  ...rows.map((r) => [r.angle, r.accounts, r.contacted, r.replied, r.rate].join(",")),
+                ].join("\r\n");
+                return (
+                  <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-sm font-bold tracking-tight text-ink">Angle × outcome</h2>
+                        <p className="mt-0.5 text-[11px] text-ink-muted">
+                          Real local marks across saved batches — reply rate is replied (or better) ÷ contacted.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => triggerDownload(csv, "salvo-angle-outcomes.csv", "text/csv;charset=utf-8")}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 py-1 text-[11px] font-bold text-ink transition hover:border-ink"
+                      >
+                        Export angle CSV
+                      </button>
+                    </div>
+                    <div className="mt-3 overflow-x-auto">
+                      <table className="w-full min-w-[460px] text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-border font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
+                            <th className="py-1.5 pr-3 font-medium">Angle</th>
+                            <th className="py-1.5 pr-3 text-right font-medium">Accounts</th>
+                            <th className="py-1.5 pr-3 text-right font-medium">Contacted</th>
+                            <th className="py-1.5 pr-3 text-right font-medium">Replied+</th>
+                            <th className="py-1.5 text-right font-medium">Reply rate</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {rows.map((r) => (
+                            <tr key={r.angle}>
+                              <td className="py-2 pr-3 font-bold text-ink">{r.angle}</td>
+                              <td className="py-2 pr-3 text-right font-mono tabular-nums text-ink">{r.accounts}</td>
+                              <td className="py-2 pr-3 text-right font-mono tabular-nums text-ink">{r.contacted}</td>
+                              <td className="py-2 pr-3 text-right font-mono tabular-nums text-emerald-700">{r.replied}</td>
+                              <td className="py-2 text-right font-mono tabular-nums text-ink">
+                                {r.contacted > 0 ? `${r.rate}%` : "—"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                );
+              })()}
+
               {store.savedBatches.length > 0 && (() => {
                 const rows = store.savedBatches.map((b) => {
                   const done = b.rows.filter((r) => r.status === "done");
@@ -2600,6 +2710,139 @@ export function AppShell() {
                     Avg honesty audit pass-rate on logged rows: {qualitySummary.avgHonesty}%
                   </p>
                 )}
+              </section>
+
+              {/* Data controls & retention */}
+              <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                <h2 className="text-sm font-bold tracking-tight text-ink">
+                  Data controls &amp; retention
+                </h2>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
+                  Everything is local. Erase one domain&apos;s data (right-to-erasure), purge old
+                  auxiliary data, or bring onboarding tips back.
+                </p>
+
+                <div className="mt-3 border-b border-border pb-3">
+                  <label htmlFor="erase-domain" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                    Erase one domain (rows, notes, snapshots, contact, outcome, suppression)
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      id="erase-domain"
+                      type="text"
+                      value={eraseDomainInput}
+                      onChange={(e) => {
+                        setEraseDomainInput(e.target.value);
+                        setEraseConfirm(null);
+                        setEraseResult(null);
+                      }}
+                      placeholder="e.g. acme.com"
+                      className="w-56 rounded-lg border border-border bg-canvas px-2.5 py-2 font-mono text-xs text-ink outline-none focus:border-ink"
+                    />
+                    {eraseConfirm ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = purgeDomainData(eraseConfirm);
+                            setStore(loadWorkspace());
+                            setMemoryStore(loadAngleMemory());
+                            setSuppressed(loadSuppressed());
+                            setEraseResult(
+                              `Erased ${eraseConfirm}: ${res.removedRows} row(s), ${res.cleared.length} data store(s)${res.removedBatches ? `, ${res.removedBatches} empty batch(es) removed` : ""}.`,
+                            );
+                            setEraseConfirm(null);
+                            setEraseDomainInput("");
+                            setFollowupTick((t) => t + 1);
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-red-700 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-red-800"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Yes, erase {eraseConfirm}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEraseConfirm(null)}
+                          className="inline-flex cursor-pointer items-center rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink"
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={eraseDomainInput.trim().length < 3}
+                        onClick={() => setEraseConfirm(eraseDomainInput.trim().toLowerCase())}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-800 transition hover:border-red-300 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Erase domain data
+                      </button>
+                    )}
+                  </div>
+                  {eraseResult && <p className="mt-2 font-mono text-[10px] text-emerald-700">{eraseResult}</p>}
+                </div>
+
+                <div className="mt-3 border-b border-border pb-3">
+                  <label htmlFor="retention-days" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                    Retention (days) — purge crawl snapshots, notes, activity, follow-up log older than this
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      id="retention-days"
+                      type="number"
+                      min={0}
+                      max={3650}
+                      value={retentionDraft}
+                      onChange={(e) => setRetentionDraft(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-20 rounded-lg border border-border bg-canvas px-2.5 py-2 font-mono text-xs tabular-nums text-ink outline-none focus:border-ink"
+                    />
+                    <span className="font-mono text-[10px] text-ink-subtle">days (0 = keep forever)</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        saveRetentionDays(retentionDraft);
+                        setRetentionResult(`Saved retention: ${retentionDraft === 0 ? "keep forever" : `${retentionDraft} days`}.`);
+                      }}
+                      className="inline-flex cursor-pointer items-center rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink"
+                    >
+                      Save retention
+                    </button>
+                    <button
+                      type="button"
+                      disabled={retentionDraft <= 0}
+                      onClick={() => {
+                        const res = purgeOlderThan(retentionDraft);
+                        const total = res.purgedSnapshots + res.purgedChanges + res.purgedNotes + res.purgedActivity + res.purgedFollowups + res.purgedQuality;
+                        setRetentionResult(
+                          `Purged ${total} old item(s): ${res.purgedSnapshots} snapshots, ${res.purgedChanges} changes, ${res.purgedNotes} notes, ${res.purgedActivity} activity, ${res.purgedFollowups} follow-up log, ${res.purgedQuality} trace.`,
+                        );
+                        setFollowupTick((t) => t + 1);
+                      }}
+                      className="inline-flex cursor-pointer items-center rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-canvas transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Purge older than {retentionDraft || 0}d
+                    </button>
+                  </div>
+                  {retentionResult && <p className="mt-2 font-mono text-[10px] text-emerald-700">{retentionResult}</p>}
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetOnboardingHints();
+                      setTipsMsg("Onboarding tips re-enabled — they will appear again in Flow, Today, and Batches.");
+                    }}
+                    className="inline-flex cursor-pointer items-center rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink"
+                  >
+                    Show onboarding tips again
+                  </button>
+                  <span className="font-mono text-[10px] text-ink-subtle">
+                    {countSeenHints()} tip(s) dismissed on this browser
+                  </span>
+                  {tipsMsg && <span className="font-mono text-[10px] text-emerald-700">{tipsMsg}</span>}
+                </div>
               </section>
 
               {/* Fireworks Nexus status & speed test */}
