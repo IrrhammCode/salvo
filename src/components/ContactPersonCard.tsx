@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { UserRound } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Loader2, MailCheck, UserRound } from "lucide-react";
 import { getContactPerson, saveContactPerson, type ContactPerson } from "@/lib/contacts";
 import { classifyEmail, rankContactHints } from "@/lib/contact-quality";
 
@@ -13,6 +13,8 @@ interface ContactPersonCardProps {
 export function ContactPersonCard({ domain, emailHints = [] }: ContactPersonCardProps) {
   const [contact, setContact] = useState<ContactPerson>(() => getContactPerson(domain));
   const [saved, setSaved] = useState(false);
+  const [mxLoading, setMxLoading] = useState(false);
+  const [mxResult, setMxResult] = useState<{ ok: boolean; note: string } | null>(null);
 
   const set = (patch: Partial<ContactPerson>) => {
     setContact((prev) => ({ ...prev, ...patch }));
@@ -22,6 +24,42 @@ export function ContactPersonCard({ domain, emailHints = [] }: ContactPersonCard
   const rankedHints = rankContactHints(emailHints);
   const bestHint = rankedHints[0];
   const emailQuality = contact.email.trim() ? classifyEmail(contact.email) : null;
+
+  useEffect(() => {
+    setMxResult(null);
+  }, [contact.email, domain]);
+
+  const checkMailboxDomain = async () => {
+    const email = contact.email.trim();
+    if (!email || mxLoading) return;
+    setMxLoading(true);
+    setMxResult(null);
+    try {
+      const res = await fetch("/api/email-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = (await res.json()) as {
+        validSyntax?: boolean;
+        mxFound?: boolean;
+        note?: string;
+        error?: string;
+      };
+      if (!res.ok || data.error) {
+        setMxResult({ ok: false, note: data.error || "Check failed — try again." });
+      } else {
+        setMxResult({
+          ok: Boolean(data.validSyntax && data.mxFound),
+          note: data.note || (data.mxFound ? "Domain accepts mail." : "No MX records — will bounce."),
+        });
+      }
+    } catch {
+      setMxResult({ ok: false, note: "Network error — check the server and try again." });
+    } finally {
+      setMxLoading(false);
+    }
+  };
 
   return (
     <div className="rounded-lg border border-border bg-canvas p-3">
@@ -92,7 +130,7 @@ export function ContactPersonCard({ domain, emailHints = [] }: ContactPersonCard
           — {emailQuality.detail}
         </p>
       )}
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => {
@@ -103,8 +141,29 @@ export function ContactPersonCard({ domain, emailHints = [] }: ContactPersonCard
         >
           Save contact
         </button>
+        {emailQuality && emailQuality.kind !== "invalid" && (
+          <button
+            type="button"
+            onClick={() => void checkMailboxDomain()}
+            disabled={mxLoading}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] font-bold text-ink-muted transition hover:border-ink hover:text-ink disabled:opacity-50"
+          >
+            {mxLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <MailCheck className="h-3 w-3" />}
+            {mxLoading ? "Checking MX…" : "Check MX"}
+          </button>
+        )}
         {saved && <span className="font-mono text-[10px] text-emerald-700">Saved locally.</span>}
       </div>
+      {mxResult && (
+        <p
+          className={`mt-1.5 text-[11px] leading-relaxed ${
+            mxResult.ok ? "text-emerald-800" : "font-semibold text-red-700"
+          }`}
+        >
+          {mxResult.ok ? "Mailbox domain OK — " : "Bounce risk — "}
+          {mxResult.note}
+        </p>
+      )}
     </div>
   );
 }

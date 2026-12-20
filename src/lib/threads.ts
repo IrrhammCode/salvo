@@ -240,3 +240,143 @@ export const THREAD_STEP_LABELS: Record<ThreadStep, string> = {
   reply: "Reply",
   linkedin: "LinkedIn DM",
 };
+
+// ---------------------------------------------------------------------------
+// Inbox-style views + analytics computed from the local threads
+// ---------------------------------------------------------------------------
+
+export interface UnansweredReply {
+  domain: string;
+  message: ThreadMessage;
+}
+
+/**
+ * Threads whose latest message is an inbound reply that still needs a human
+ * answer. Unsubscribe / not-interested replies are excluded because they are
+ * handled by suppression, not by a reply.
+ */
+export function listUnansweredReplies(): UnansweredReply[] {
+  const store = loadThreads();
+  const out: UnansweredReply[] = [];
+  for (const [domain, list] of Object.entries(store)) {
+    const last = list[list.length - 1];
+    if (!last || last.direction !== "in") continue;
+    const cls = last.triage?.classification;
+    if (cls === "unsubscribe" || cls === "not_interested") continue;
+    out.push({ domain, message: last });
+  }
+  return out.sort(
+    (a, b) => new Date(b.message.at).getTime() - new Date(a.message.at).getTime(),
+  );
+}
+
+export interface ThreadAnalytics {
+  threads: number;
+  withReply: number;
+  byClass: Record<ReplyClassification, number>;
+  /** Which outbound touch immediately preceded the first inbound reply. */
+  firstReplyByTouch: { day0: number; day3: number; day7: number; breakup: number; unknown: number };
+  medianFirstReplyHours: number | null;
+}
+
+export function computeThreadAnalytics(): ThreadAnalytics {
+  const store = loadThreads();
+  const byClass: Record<ReplyClassification, number> = {
+    interested: 0,
+    not_now: 0,
+    not_interested: 0,
+    unsubscribe: 0,
+    out_of_office: 0,
+    referral: 0,
+    unclear: 0,
+  };
+  const firstReplyByTouch = { day0: 0, day3: 0, day7: 0, breakup: 0, unknown: 0 };
+  const replyHours: number[] = [];
+  let withReply = 0;
+
+  for (const list of Object.values(store)) {
+    if (list.length === 0) continue;
+    const firstInboundIdx = list.findIndex((m) => m.direction === "in");
+    if (firstInboundIdx === -1) continue;
+    withReply += 1;
+    const firstInbound = list[firstInboundIdx];
+    // Which touch preceded the first reply
+    let lastOut: ThreadMessage | null = null;
+    for (let i = firstInboundIdx - 1; i >= 0; i--) {
+      if (list[i].direction === "out") {
+        lastOut = list[i];
+        break;
+      }
+    }
+    if (lastOut && (lastOut.step === "day0" || lastOut.step === "day3" || lastOut.step === "day7" || lastOut.step === "breakup")) {
+      firstReplyByTouch[lastOut.step] += 1;
+    } else {
+      firstReplyByTouch.unknown += 1;
+    }
+    // Time to first reply from the first outbound touch
+    const firstOut = list.find((m) => m.direction === "out");
+    if (firstOut) {
+      const diff = new Date(firstInbound.at).getTime() - new Date(firstOut.at).getTime();
+      if (Number.isFinite(diff) && diff >= 0) replyHours.push(diff / 3_600_000);
+    }
+    // Count every triaged inbound reply by class
+    for (const m of list) {
+      if (m.direction === "in" && m.triage) byClass[m.triage.classification] += 1;
+    }
+  }
+
+  replyHours.sort((a, b) => a - b);
+  const medianFirstReplyHours =
+    replyHours.length === 0
+      ? null
+      : replyHours.length % 2 === 1
+        ? replyHours[(replyHours.length - 1) / 2]
+        : (replyHours[replyHours.length / 2 - 1] + replyHours[replyHours.length / 2]) / 2;
+
+  return {
+    threads: Object.keys(store).length,
+    withReply,
+    byClass,
+    firstReplyByTouch,
+    medianFirstReplyHours,
+  };
+}
+
+export interface PacingStats {
+  today: number;
+  last7Days: number;
+  perDay: Array<{ date: string; count: number }>;
+}
+
+/** Count outbound email touches logged in threads — the local sending pace. */
+export function sendPacingStats(now: Date = new Date()): PacingStats {
+  const store = loadThreads();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dayKeys: string[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(startOfToday - i * 86_400_000);
+    dayKeys.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+  }
+  const counts = new Map<string, number>(dayKeys.map((k) => [k, 0]));
+  let today = 0;
+  let last7Days = 0;
+  for (const list of Object.values(store)) {
+    for (const m of list) {
+      if (m.direction !== "out") continue;
+      if (m.step === "linkedin") continue;
+      const t = new Date(m.at).getTime();
+      if (!Number.isFinite(t) || t < startOfToday - 6 * 86_400_000) continue;
+      const d = new Date(t);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      if (!counts.has(key)) continue;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      last7Days += 1;
+      if (t >= startOfToday) today += 1;
+    }
+  }
+  return {
+    today,
+    last7Days,
+    perDay: dayKeys.map((date) => ({ date, count: counts.get(date) ?? 0 })),
+  };
+}

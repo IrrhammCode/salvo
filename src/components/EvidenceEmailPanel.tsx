@@ -18,6 +18,7 @@ interface EvidenceEmailPanelProps {
   status: RowRunStatus;
   verdict: RowVerdict;
   emailSubject: string;
+  emailSubjectAlt?: string;
   emailBody: string;
   followupDay3: string;
   followupDay7: string;
@@ -38,6 +39,7 @@ export function EvidenceEmailPanel({
   status,
   verdict,
   emailSubject,
+  emailSubjectAlt,
   emailBody,
   followupDay3,
   followupDay7,
@@ -308,9 +310,38 @@ export function EvidenceEmailPanel({
           </div>
         ) : effectiveTab === "day0" && emailSubject ? (
           <div className="mb-2 border-b border-border pb-2 text-xs">
-            <span className="font-mono text-ink-subtle">Subject: </span>
-            <span className="font-bold text-ink">{emailSubject}</span>
+            <div>
+              <span className="font-mono text-ink-subtle">Subject: </span>
+              <span className="font-bold text-ink">{emailSubject}</span>
+            </div>
             <SubjectLintHint subject={emailSubject} />
+            {emailSubjectAlt && emailSubjectAlt !== emailSubject && (
+              <div className="mt-1.5 rounded-md border border-border bg-canvas px-2 py-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+                    Alt subject
+                  </span>
+                  <span className="text-[11px] font-medium text-ink">{emailSubjectAlt}</span>
+                  {onUpdateDraft && (
+                    <button
+                      type="button"
+                      onClick={() => onUpdateDraft({ emailSubject: emailSubjectAlt })}
+                      className="ml-auto cursor-pointer rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
+                    >
+                      Use as subject
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onCopyText(`alt-subject-${rowId}`, emailSubjectAlt)}
+                    className="cursor-pointer rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
+                  >
+                    {copiedKey === `alt-subject-${rowId}` ? "Copied" : "Copy"}
+                  </button>
+                </div>
+                <SubjectLintHint subject={emailSubjectAlt} />
+              </div>
+            )}
           </div>
         ) : null}
 

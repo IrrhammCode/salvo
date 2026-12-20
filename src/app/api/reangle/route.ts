@@ -125,6 +125,7 @@ export async function POST(req: NextRequest) {
                 totalTokens = Math.max(0, totalTokens + (evt.completionTokens - lastTokens));
                 const parsed = safeParseLlmJson<{
                   emailSubject?: string;
+                  emailSubjectAlt?: string;
                   emailBody?: string;
                   followupDay3?: string;
                   followupDay7?: string;
@@ -138,6 +139,7 @@ export async function POST(req: NextRequest) {
                   domain: row.domain,
                   angle,
                   emailSubject: String(parsed.emailSubject || "").trim(),
+                  emailSubjectAlt: String(parsed.emailSubjectAlt || "").trim() || undefined,
                   emailBody: String(parsed.emailBody || "").trim(),
                   followupDay3:
                     row.verdict === "skip"

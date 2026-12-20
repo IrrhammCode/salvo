@@ -232,7 +232,16 @@ async function main() {
   await ev(`document.getElementById("today")?.scrollIntoView({ block: "start" })`);
   await sleep(500);
   const todayText = await ev(`document.getElementById("today")?.innerText ?? ""`);
-  ok("follow-up queue stops for replied account", !todayText.includes("signalcut.tech"), "");
+  ok(
+    "follow-up queue stops for replied account",
+    todayText.includes("No follow-ups due right now") && !/(Day 3|Day 7|Break-up) due/.test(todayText),
+    "",
+  );
+  ok(
+    "Replies inbox surfaces the unanswered second reply in Today",
+    /Replies awaiting your answer/i.test(todayText) && todayText.includes("signalcut.tech"),
+    "",
+  );
 
   // 10) CSV export has no markers and includes signalcut row
   await ev(`document.getElementById("results")?.scrollIntoView({ block: "start" })`);

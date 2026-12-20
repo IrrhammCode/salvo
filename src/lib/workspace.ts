@@ -58,6 +58,10 @@ export interface WorkspaceStore {
     companyAddress: string;
     optOutLine: string;
     appendToDrafts: boolean;
+    /** Optional booking link appended to copied/exported drafts (e.g. Cal.com). */
+    bookingUrl?: string;
+    /** Optional unsubscribe URL appended to copied/exported drafts. */
+    unsubscribeUrl?: string;
   };
   defaults: WorkspaceDefaults;
   savedBatches: SavedWeeklyBatch[];
@@ -77,6 +81,8 @@ export function createDefaultWorkspace(): WorkspaceStore {
       optOutLine:
         "If you'd rather not hear from me again, reply \"stop\" and I won't follow up.",
       appendToDrafts: false,
+      bookingUrl: "",
+      unsubscribeUrl: "",
     },
     defaults: { offer: "", targetPersona: "" },
     savedBatches: [],
@@ -217,6 +223,9 @@ function sanitizeRow(raw: unknown, index: number): BatchRowResult | null {
       : {}),
     signals,
     emailSubject: asString(raw.emailSubject),
+    ...(typeof raw.emailSubjectAlt === "string" && raw.emailSubjectAlt.trim()
+      ? { emailSubjectAlt: raw.emailSubjectAlt.trim() }
+      : {}),
     emailBody: asString(raw.emailBody),
     followupDay3: asString(raw.followupDay3),
     followupDay7: asString(raw.followupDay7),
@@ -288,6 +297,9 @@ function sanitizeAngleSnapshots(
       if (!isRecord(draft)) continue;
       rowDrafts[rowId] = {
         emailSubject: asString(draft.emailSubject),
+        ...(typeof draft.emailSubjectAlt === "string" && draft.emailSubjectAlt.trim()
+          ? { emailSubjectAlt: draft.emailSubjectAlt.trim() }
+          : {}),
         emailBody: asString(draft.emailBody),
         followupDay3: asString(draft.followupDay3),
         followupDay7: asString(draft.followupDay7),
@@ -389,6 +401,14 @@ function sanitizeStore(raw: unknown): WorkspaceStore {
         ? rawCompliance.optOutLine.trim().slice(0, 240)
         : "If you'd rather not hear from me again, reply \"stop\" and I won't follow up.",
     appendToDrafts: Boolean(rawCompliance.appendToDrafts),
+    bookingUrl:
+      typeof rawCompliance.bookingUrl === "string"
+        ? sanitizeOptionalUrl(rawCompliance.bookingUrl)
+        : "",
+    unsubscribeUrl:
+      typeof rawCompliance.unsubscribeUrl === "string"
+        ? sanitizeOptionalUrl(rawCompliance.unsubscribeUrl)
+        : "",
   };
   return { version: 2, name, cadence, compliance, defaults, savedBatches };
 }
@@ -548,6 +568,19 @@ export function updateWorkspaceCadence(patch: Partial<Cadence>): WorkspaceStore 
 }
 
 
+/** Only http(s) URLs survive into the compliance footer; anything else is dropped. */
+function sanitizeOptionalUrl(raw: string): string {
+  const v = raw.trim().slice(0, 300);
+  if (!v) return "";
+  if (!/^https?:\/\//i.test(v)) return "";
+  try {
+    const u = new URL(v);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.toString() : "";
+  } catch {
+    return "";
+  }
+}
+
 export function updateWorkspaceCompliance(
   patch: Partial<WorkspaceStore["compliance"]>,
 ): WorkspaceStore {
@@ -571,6 +604,14 @@ export function updateWorkspaceCompliance(
         patch.appendToDrafts !== undefined
           ? patch.appendToDrafts
           : store.compliance.appendToDrafts,
+      bookingUrl:
+        patch.bookingUrl !== undefined
+          ? sanitizeOptionalUrl(patch.bookingUrl)
+          : store.compliance.bookingUrl ?? "",
+      unsubscribeUrl:
+        patch.unsubscribeUrl !== undefined
+          ? sanitizeOptionalUrl(patch.unsubscribeUrl)
+          : store.compliance.unsubscribeUrl ?? "",
     },
   };
   return writeStore(next);

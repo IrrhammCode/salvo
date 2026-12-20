@@ -112,3 +112,126 @@ test("purging a domain clears its conversation thread", () => {
   assert.equal(threads.getThread("acme.com").length, 0);
   assert.equal(threads.getThread("other.com").length, 1);
 });
+
+// ---------------- unanswered replies, analytics, pacing, reminders ----------------
+
+test("listUnansweredReplies surfaces only threads whose last message is an open inbound reply", () => {
+  storage.clear();
+  // open reply
+  threads.logOutboundEmail("open.com", { step: "day0", subject: "Hi", body: "First touch" });
+  const in1 = threads.recordInboundReply("open.com", "How much?");
+  threads.attachInboundTriage(
+    "open.com",
+    in1!.id,
+    deterministicTriage({ replyText: "How much?", companyName: "Open" }),
+  );
+  // answered
+  threads.logOutboundEmail("answered.com", { step: "day0", body: "First" });
+  const in2 = threads.recordInboundReply("answered.com", "Interested");
+  threads.attachInboundTriage("answered.com", in2!.id, deterministicTriage({ replyText: "Interested" }));
+  threads.logOutboundReply("answered.com", "Great — Tuesday?");
+  // unsubscribe handled by suppression
+  threads.logOutboundEmail("unsub.com", { step: "day0", body: "First" });
+  const in3 = threads.recordInboundReply("unsub.com", "Unsubscribe me");
+  threads.attachInboundTriage("unsub.com", in3!.id, deterministicTriage({ replyText: "Unsubscribe me" }));
+  // outbound only
+  threads.logOutboundEmail("cold.com", { step: "day0", body: "First" });
+
+  const open = threads.listUnansweredReplies();
+  assert.deepEqual(open.map((x) => x.domain), ["open.com"]);
+  assert.equal(open[0].message.triage?.classification, "interested");
+});
+
+test("computeThreadAnalytics reports class counts, first-reply touch, and median reply time", () => {
+  storage.clear();
+  const t0 = "2026-12-10T09:00:00.000Z";
+  threads.appendThreadMessage("a.com", { direction: "out", step: "day0", body: "First", at: t0 });
+  threads.appendThreadMessage("a.com", { direction: "out", step: "day3", body: "Follow-up", at: "2026-12-13T09:00:00.000Z" });
+  const inA = threads.recordInboundReply("a.com", "Interested — tell me more");
+  threads.attachInboundTriage("a.com", inA!.id, deterministicTriage({ replyText: "Interested — tell me more" }));
+  threads.appendThreadMessage("b.com", { direction: "out", step: "day0", body: "First", at: t0 });
+  const inB = threads.recordInboundReply("b.com", "Not interested, thanks");
+  threads.attachInboundTriage("b.com", inB!.id, deterministicTriage({ replyText: "Not interested, thanks" }));
+
+  // Pin timestamps: a.com replied 72h after first touch (after Day 3), b.com same day (0h).
+  const store = threads.loadThreads();
+  store["a.com"][2].at = "2026-12-13T09:00:00.000Z";
+  store["b.com"][1].at = t0;
+  storage.setItem(threads.THREADS_STORAGE_KEY, JSON.stringify(store));
+
+  const a = threads.computeThreadAnalytics();
+  assert.equal(a.threads, 2);
+  assert.equal(a.withReply, 2);
+  assert.equal(a.byClass.interested, 1);
+  assert.equal(a.byClass.not_interested, 1);
+  assert.equal(a.firstReplyByTouch.day3, 1);
+  assert.equal(a.firstReplyByTouch.day0, 1);
+  assert.equal(a.medianFirstReplyHours, 36); // (0 + 72) / 2
+});
+
+test("sendPacingStats counts outbound email touches today and excludes LinkedIn DMs", () => {
+  storage.clear();
+  const now = new Date("2026-12-21T12:00:00.000Z");
+  const todayIso = new Date(now.getTime() - 3_600_000).toISOString();
+  threads.appendThreadMessage("a.com", { direction: "out", step: "day0", body: "x", at: todayIso });
+  threads.appendThreadMessage("b.com", { direction: "out", step: "reply", body: "y", at: todayIso });
+  threads.appendThreadMessage("c.com", { direction: "out", step: "linkedin", body: "z", at: todayIso });
+  threads.appendThreadMessage("d.com", { direction: "in", step: "reply", body: "inbound", at: todayIso });
+  threads.appendThreadMessage("e.com", { direction: "out", step: "day0", body: "old", at: "2026-12-01T10:00:00.000Z" });
+  const stats = threads.sendPacingStats(now);
+  assert.equal(stats.today, 2);
+  assert.equal(stats.last7Days, 2);
+  assert.equal(stats.perDay.length, 7);
+});
+
+test("reminders: add, due list, snooze target, remove, and domain purge", async () => {
+  storage.clear();
+  const reminders = await import("../src/lib/reminders.ts");
+  const past = new Date(Date.now() - 86_400_000).toISOString();
+  const future = reminders.daysFromNow(30);
+  reminders.addReminder("due.com", { companyName: "Due Co", dueAt: past, note: "Not now: circle back" });
+  reminders.addReminder("later.com", { companyName: "Later Co", dueAt: future, note: "Next quarter" });
+  assert.equal(reminders.getReminder("due.com")?.companyName, "Due Co");
+  const due = reminders.listDueReminders();
+  assert.deepEqual(due.map((r) => r.domain), ["due.com"]);
+  assert.equal(reminders.listAllReminders().length, 2);
+
+  reminders.addReminder("later.com", { companyName: "Later Co", dueAt: reminders.daysFromNow(7), note: "Snoozed" });
+  assert.equal(reminders.getReminder("later.com")?.note, "Snoozed");
+
+  const summary = purgeDomainData("due.com");
+  assert.ok(summary.cleared.includes("reconnect reminder"));
+  assert.equal(reminders.getReminder("due.com"), null);
+  assert.ok(reminders.getReminder("later.com"));
+  reminders.removeReminder("later.com");
+  assert.equal(reminders.getReminder("later.com"), null);
+});
+
+test("compliance footer includes booking + unsubscribe links and rejects non-http URLs", async () => {
+  storage.clear();
+  const { buildComplianceFooter } = await import("../src/lib/compliance.ts");
+  const { updateWorkspaceCompliance, loadWorkspace } = await import("../src/lib/workspace.ts");
+  const footer = buildComplianceFooter({
+    senderName: "Alex",
+    companyAddress: "123 Main St, Austin TX",
+    optOutLine: "Reply stop to opt out.",
+    appendToDrafts: true,
+    bookingUrl: "https://cal.com/alex/15min",
+    unsubscribeUrl: "https://acme.com/unsubscribe",
+  });
+  assert.ok(footer.includes("Book a 15-min call: https://cal.com/alex/15min"));
+  assert.ok(footer.includes("Unsubscribe: https://acme.com/unsubscribe"));
+  assert.ok(footer.includes("123 Main St"));
+
+  const ws = updateWorkspaceCompliance({
+    senderName: "Alex",
+    companyAddress: "123 Main St",
+    optOutLine: "Reply stop.",
+    appendToDrafts: true,
+    bookingUrl: "javascript:alert(1)",
+    unsubscribeUrl: "https://acme.com/unsub",
+  });
+  assert.equal(ws.compliance.bookingUrl, "");
+  assert.equal(ws.compliance.unsubscribeUrl, "https://acme.com/unsub");
+  assert.equal(loadWorkspace().compliance.unsubscribeUrl, "https://acme.com/unsub");
+});

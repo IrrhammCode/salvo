@@ -14,7 +14,21 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import type { FounderOutcomeStatus } from "@/lib/types";
-import type { ReplyClassification, ReplyTriageResult } from "@/lib/reply-triage";
+import {
+  ALL_REPLY_CLASSES,
+  REPLY_LABELS,
+  nextStepFor,
+  statusFor,
+  type ReplyClassification,
+  type ReplyTriageResult,
+} from "@/lib/reply-triage";
+import {
+  addReminder,
+  daysFromNow,
+  getReminder,
+  removeReminder,
+  type Reminder,
+} from "@/lib/reminders";
 import {
   attachInboundTriage,
   getThread,
@@ -33,7 +47,17 @@ const BADGE_CLASS: Record<ReplyClassification, string> = {
   not_now: "border-amber-300 bg-amber-50 text-amber-900",
   not_interested: "border-stone-300 bg-stone-100 text-stone-800",
   unsubscribe: "border-red-300 bg-red-50 text-red-800",
+  out_of_office: "border-stone-300 bg-stone-100 text-stone-700",
+  referral: "border-accent-border bg-accent-soft text-accent",
   unclear: "border-border bg-surface text-ink",
+};
+
+const STATUS_ACTION_LABEL: Partial<Record<FounderOutcomeStatus, string>> = {
+  lost: "Lost",
+  replied: "Replied",
+  contacted: "Contacted",
+  meeting: "Meeting booked",
+  won: "Won",
 };
 
 function formatWhen(iso: string): string {
@@ -73,6 +97,7 @@ export function ReplyTriagePanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [reminder, setReminder] = useState<Reminder | null>(null);
 
   const refresh = useCallback(() => {
     setThread(getThread(domain));
@@ -89,6 +114,7 @@ export function ReplyTriagePanel({
     setError(null);
     setCopied(false);
     setExpanded({});
+    setReminder(getReminder(domain));
   }, [domain, refresh]);
 
   useEffect(() => {
@@ -186,6 +212,46 @@ export function ReplyTriagePanel({
       "note",
       `Reply triaged as ${result.label} — status set to ${result.suggestedStatus}${didSuppress ? ", domain suppressed" : ""}`,
     );
+  };
+
+  const overrideClass = (cls: ReplyClassification) => {
+    if (!result || result.classification === cls) return;
+    const { suggestedStatus, shouldSuppress } = statusFor(cls);
+    const next: ReplyTriageResult = {
+      ...result,
+      classification: cls,
+      label: REPLY_LABELS[cls],
+      nextStep: nextStepFor(cls),
+      suggestedStatus,
+      shouldSuppress,
+    };
+    setResult(next);
+    setAppliedStatus(undefined);
+    setSuppressedByTriage(false);
+    // Re-attach the corrected triage to the latest inbound message in the thread.
+    const lastInbound = [...thread].reverse().find((m) => m.direction === "in");
+    if (lastInbound) attachInboundTriage(domain, lastInbound.id, next);
+    refresh();
+    logActivity(domain, "note", `Reply triage corrected to ${REPLY_LABELS[cls]}`);
+  };
+
+  const setRemind = (days: number) => {
+    if (!result) return;
+    const r = addReminder(domain, {
+      companyName,
+      dueAt: daysFromNow(days),
+      note: `${REPLY_LABELS[result.classification]}: ${result.summary}`.slice(0, 240),
+    });
+    if (r) {
+      setReminder(r);
+      logActivity(domain, "note", `Reconnect reminder set for ${new Date(r.dueAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`);
+    }
+  };
+
+  const clearReminder = () => {
+    removeReminder(domain);
+    setReminder(null);
+    logActivity(domain, "note", "Reconnect reminder removed");
   };
 
   return (
@@ -425,6 +491,76 @@ export function ReplyTriagePanel({
               </div>
             )}
 
+            {/* Manual override when the model got the class wrong */}
+            <div className="mt-2 flex flex-wrap items-center gap-1">
+              <span className="mr-1 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+                Wrong class?
+              </span>
+              {ALL_REPLY_CLASSES.map((cls) => (
+                <button
+                  key={cls}
+                  type="button"
+                  aria-pressed={result.classification === cls}
+                  onClick={() => overrideClass(cls)}
+                  className={`cursor-pointer rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide transition ${
+                    result.classification === cls
+                      ? "border-ink bg-ink text-canvas"
+                      : "border-border bg-canvas text-ink-muted hover:border-ink hover:text-ink"
+                  }`}
+                >
+                  {REPLY_LABELS[cls]}
+                </button>
+              ))}
+            </div>
+
+            {/* Reconnect reminder for "not now" replies (sequence is stopped, lead isn't lost) */}
+            {(result.classification === "not_now" || reminder) && (
+              <div className="mt-2 rounded-md border border-border bg-canvas px-2.5 py-2">
+                {reminder ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-ink">
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+                        Reminder ·{" "}
+                      </span>
+                      reconnect{" "}
+                      <strong>
+                        {new Date(reminder.dueAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                      </strong>{" "}
+                      — shows up in Today when due.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={clearReminder}
+                      className="cursor-pointer rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+                      Remind me
+                    </span>
+                    {[
+                      { label: "In 2 weeks", days: 14 },
+                      { label: "In 1 month", days: 30 },
+                      { label: "In 3 months", days: 90 },
+                    ].map((opt) => (
+                      <button
+                        key={opt.days}
+                        type="button"
+                        onClick={() => setRemind(opt.days)}
+                        className="cursor-pointer rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-bold text-ink transition hover:border-ink"
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                    <span className="text-[10px] text-ink-muted">— resurfaces in Today on that date.</span>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -436,7 +572,7 @@ export function ReplyTriagePanel({
                 className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-ink bg-ink px-2 py-1 text-[11px] font-bold text-canvas transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Check className="h-3 w-3" />
-                Apply: mark {result.suggestedStatus === "lost" ? "Lost" : "Replied"}
+                Apply: mark {STATUS_ACTION_LABEL[result.suggestedStatus] ?? result.suggestedStatus}
                 {result.shouldSuppress ? " + suppress" : ""}
               </button>
               {appliedStatus && (

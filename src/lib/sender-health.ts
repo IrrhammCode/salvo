@@ -222,3 +222,12 @@ export async function checkSenderDomain(domain: string, selector?: string): Prom
     checkedSelectors: selectors,
   });
 }
+
+/** Look up MX hosts for a domain (used by the contact-email bounce pre-check). */
+export async function lookupMx(domain: string): Promise<{ mxHosts: string[]; reachable: boolean }> {
+  const clean = domain.toLowerCase().replace(/^www\./, "").trim();
+  if (!clean) return { mxHosts: [], reachable: false };
+  const json = await dohQuery(clean, "MX");
+  if (!json) return { mxHosts: [], reachable: false };
+  return { mxHosts: parseDohMxRecords(json), reachable: true };
+}

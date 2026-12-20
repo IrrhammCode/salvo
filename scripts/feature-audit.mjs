@@ -309,11 +309,11 @@ async function main() {
   // Follow-up queue (Today section)
   await ev(`document.getElementById("today")?.scrollIntoView({ block: "start" })`);
   await sleep(600);
-  const queue = await ev(`({ due: document.body.innerText.includes("Today · 1 due"), item: document.body.innerText.includes("Day 3 due") && document.body.innerText.includes("Christopher's Plumbing"), jumpBadge: !!Array.from(document.querySelectorAll('nav[aria-label="Workspace sections"] a')).find(a => a.innerText.includes("Today") && a.innerText.includes("1")) })`);
+  const queue = await ev(`({ due: document.body.innerText.includes("Today · 1 waiting"), item: document.body.innerText.includes("Day 3 due") && document.body.innerText.includes("Christopher's Plumbing"), jumpBadge: !!Array.from(document.querySelectorAll('nav[aria-label="Workspace sections"] a')).find(a => a.innerText.includes("Today") && a.innerText.includes("1")) })`);
   ok("follow-up queue shows Day 3 due item + Today badge", queue.due && queue.item && queue.jumpBadge, JSON.stringify(queue));
   const markSent = await ev(`(() => { const b = Array.from(document.querySelectorAll('#today button')).find(x => x.innerText.includes("Mark sent")); if (!b) return false; b.click(); return true; })()`);
   await sleep(500);
-  const queueAfter = await ev(`document.body.innerText.includes("No follow-ups due right now") || document.body.innerText.includes("Today · 0 due")`);
+  const queueAfter = await ev(`document.body.innerText.includes("No follow-ups due right now") && document.body.innerText.includes("Today · 0 waiting")`);
   ok("Mark sent clears follow-up from queue", markSent && queueAfter);
 
   // Notes + contact person + stage buttons in account drawer (canvas)

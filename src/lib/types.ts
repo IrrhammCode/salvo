@@ -128,6 +128,8 @@ export interface BatchRowResult {
   scoreBreakdown?: ExplainableScore;
   signals: EvidenceSignal[];
   emailSubject: string;
+  /** Optional second subject variant for A/B testing (same rules as emailSubject). */
+  emailSubjectAlt?: string;
   emailBody: string;
   followupDay3: string;
   followupDay7: string;

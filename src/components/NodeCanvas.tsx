@@ -67,12 +67,15 @@ interface NodeCanvasProps {
     rowId: string,
     patch: Partial<{
       emailSubject: string;
+      emailSubjectAlt: string;
       emailBody: string;
       followupDay3: string;
       followupDay7: string;
       linkedinDm: string;
     }>,
   ) => void;
+  /** Request from another section (e.g. Today → Replies) to open an account's drawer. */
+  openAccountRequest?: { domain: string; nonce: number } | null;
 }
 
 type NodeState = "idle" | "running" | "done";
@@ -562,6 +565,7 @@ export function NodeCanvas({
   suppressedDomains,
   onToggleSuppressed,
   onUpdateRowDraft,
+  openAccountRequest,
 }: NodeCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const vpRef = useRef({ x: 0, y: 0, scale: 1 });
@@ -862,6 +866,15 @@ export function NodeCanvas({
       return { scale: nextScale, x: cx - worldX * nextScale, y: cy - worldY * nextScale };
     });
   };
+
+  // Open a specific account's drawer when another section requests it (e.g. Today → Replies).
+  useEffect(() => {
+    if (!openAccountRequest) return;
+    const target = (batch?.rows ?? []).find(
+      (r) => r.domain.toLowerCase() === openAccountRequest.domain.toLowerCase(),
+    );
+    if (target) setSelectedRow(target);
+  }, [openAccountRequest, batch]);
 
   const rows = batch?.rows ?? [];
   const doneRows = rows.filter((r) => r.status === "done");

@@ -33,6 +33,7 @@ export interface ParsedRowOutput {
   scoreBreakdown: ExplainableScore;
   signals: EvidenceSignal[];
   emailSubject: string;
+  emailSubjectAlt?: string;
   emailBody: string;
   followupDay3: string;
   followupDay7: string;
@@ -66,6 +67,7 @@ Core rules:
    - reachability (0-20): strictly public contact, booking, founder/team visibility on site (never claim email verification). If missing, set signalFound=false, score <= 4, reason="No public contact/team signal found."
 4. FOUNDER-GRADE 3-TOUCH OUTBOUND WITH INLINE EVIDENCE LINKS:
    - Subject (emailSubject): specific 3-6 words, 36-50 characters, grounded in their site — no hype, no spam words ("free", "guaranteed"), never "Quick question", "Following up", "Checking in", or "Touching base".
+   - Alt subject (emailSubjectAlt): a second, genuinely different subject angle (same rules) the founder can A/B test — e.g. question vs observation; empty string only for skip.
    - First email (emailBody): under 88 words, plain founder-to-founder tone, ZERO clichés ("I hope this finds you well", "came across your website", "game-changer", "revolutionize", "synergy", "quick question"), zero emoji, no filler sign-off, and NEVER placeholder brackets like "[Your Name]", "[Founder Name]", "[Name]", or "[Company]" — write directly in first person as the founder and end with a plain first-name sign-off (e.g. "— Alex") or no sign-off at all.
    - CRITICAL: In emailBody, weave in the 2 strongest extracted signals when 2 or more exist (1 if only 1 is grounded), each wrapped in its own [[sig:N]]...[[/sig]] marker around the exact short phrase referencing signal id N (e.g. "Noticed on your pricing page that [[sig:1]]custom enterprise tiers require a sales call[[/sig]], and [[sig:2]]your team is hiring two installers[[/sig]]..."). Always close with exactly [[/sig]] (no id inside the closing tag). Two concrete observations beat one — but never pad, and keep the email under 88 words. Keep the text completely natural when markers are stripped.
    - Follow-ups (ONLY if verdict is "contact" or "consider"; leave empty "" if verdict is "skip"):
@@ -107,6 +109,7 @@ Return a single JSON object with EXACTLY these keys:
     { "id": 3, "source": "${input.availableSources[2] || input.availableSources[0] || "homepage"}", "quote": "third exact phrase if available (omit if none)", "whyItMatters": "1 short line" }
   ],
   "emailSubject": "specific natural subject (3-6 words, 36-50 chars, no hype, no 'Quick question'/'Following up')",
+  "emailSubjectAlt": "second subject variant with a different angle (same rules); empty string if skip",
   "emailBody": "concise founder cold email (<88 words) citing the 2 strongest signals with [[sig:1]]exact phrase[[/sig]] and [[sig:2]]exact phrase[[/sig]] inline",
   "followupDay3": "if contact/consider: <45 words fresh angle referencing signal 2 or 1 with [[sig:N]]...[[/sig]], NEVER 'just bumping'; if skip: empty string",
   "followupDay7": "if contact/consider: <40 words crisp closing note referencing site context; if skip: empty string",
@@ -143,7 +146,7 @@ export function buildReangleRowMessages(input: ReangleRowInput): ChatMessage[] {
   const systemPrompt = `You rewrite a solo founder's outbound drafts for a specific outreach angle using ONLY the verified website signals provided.
 Rules:
 1. Keep emailBody under 85 words, plain founder-to-founder tone, ZERO clichés, zero emoji, and NEVER placeholder brackets like "[Your Name]", "[Founder Name]" or "[Name]" — write directly in first person as the founder and end with a plain first-name sign-off or no sign-off at all.
-2. Wrap the exact phrase in emailBody referencing signal N with [[sig:N]]...[[/sig]] markers — cite the 2 strongest signals when 2 or more exist (1 if only 1); always close with exactly [[/sig]], no id inside the closing tag. Keep emailSubject specific (3-6 words, 36-50 chars, no "Quick question"/"Following up").
+2. Wrap the exact phrase in emailBody referencing signal N with [[sig:N]]...[[/sig]] markers — cite the 2 strongest signals when 2 or more exist (1 if only 1); always close with exactly [[/sig]], no id inside the closing tag. Keep emailSubject specific (3-6 words, 36-50 chars, no "Quick question"/"Following up"), and provide emailSubjectAlt as a second subject with a different angle for A/B testing.
 3. Make the new angle unmistakably distinct — angle subject, email, and follow-ups sharply around "${angleObj.label}".
 4. ${
     skipFollowups
@@ -171,6 +174,7 @@ ${sanitizeUntrustedText(input.crawledExcerpt).slice(0, 1400)}
 Return JSON only:
 {
   "emailSubject": "3-6 words tailored to ${angleObj.label}",
+  "emailSubjectAlt": "second subject variant, different angle (3-6 words)",
   "emailBody": "under 85 words with [[sig:1]]referencing phrase[[/sig]] inline",
   "followupDay3": "${skipFollowups ? "" : "under 45 words fresh angle, zero 'just bumping'"}",
   "followupDay7": "${skipFollowups ? "" : "under 38 words crisp closing note"}",
@@ -576,6 +580,14 @@ export function parseRowJsonOutput(
       typeof data.emailSubject === "string"
         ? data.emailSubject.trim()
         : "",
+    emailSubjectAlt:
+      verdict !== "skip" &&
+      typeof data.emailBody === "string" &&
+      data.emailBody.trim().length > 0 &&
+      typeof data.emailSubjectAlt === "string" &&
+      data.emailSubjectAlt.trim().length > 0
+        ? data.emailSubjectAlt.trim()
+        : undefined,
     emailBody:
       verdict !== "skip" && typeof data.emailBody === "string"
         ? data.emailBody.trim()

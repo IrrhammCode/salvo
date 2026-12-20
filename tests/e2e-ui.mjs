@@ -491,6 +491,8 @@ async function main() {
       localStorage.setItem("salvo_storage_reset_v2", "1");
       localStorage.removeItem("salvo_suppression_v1");
       localStorage.removeItem("salvo_offer_library_v1");
+      localStorage.removeItem("salvo_threads_v1");
+      localStorage.removeItem("salvo_reminders_v1");
       localStorage.setItem("salvo_demo_workspace_v1", ${JSON.stringify(JSON.stringify(FIXTURE_WORKSPACE))});
       ${withMemory ? `localStorage.setItem("salvo_angle_memory_v1", ${JSON.stringify(JSON.stringify(FIXTURE_MEMORY))});` : `localStorage.removeItem("salvo_angle_memory_v1");`}
     })()`);
@@ -1749,6 +1751,129 @@ async function main() {
         /ready to send|needs work/i.test(dnsText),
         "DNS verdict badge missing",
       );
+    });
+
+    // ===== 7c. P0/P1 additions: OOO keeps sequence, replies inbox, reminders, override, pacing, analytics =====
+    await test("P0/P1: OOO keeps sequence, Replies inbox in Today, reminders, manual override, pacing + reply analytics", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await seedWorkspace();
+      await sleep(500);
+      const pasteReply = async (text) => {
+        await evalJs(`(() => {
+          const ta = document.querySelector('[role="dialog"] textarea[aria-label="Prospect reply text"]');
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
+          setter.call(ta, ${JSON.stringify(text)});
+          ta.dispatchEvent(new Event("input", { bubbles: true }));
+          return true;
+        })()`);
+        await sleep(150);
+        await evalJs(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Triage reply"))?.click()`);
+      };
+      const readThread = () => evalJs(`JSON.parse(localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || []`);
+
+      // Open Cooper drawer → mark Contacted (logs Email 1)
+      await evalJs(`document.querySelector('[data-account-node="cooperclimatecontrol.com"] button')?.click()`);
+      await sleep(500);
+      await evalJs(`document.querySelector('[role="dialog"] button[aria-label$=" as contacted"]')?.click()`);
+      await sleep(400);
+
+      // Out-of-office reply → triage must NOT stop the sequence
+      await pasteReply("I am out of the office until Monday with limited access to email.");
+      await waitFor(
+        `(() => { const th = JSON.parse(localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || []; return th.length === 2 && Boolean(th[1]?.triage) && Array.from(document.querySelectorAll('[role="dialog"] button')).some((b) => b.innerText.includes("Apply: mark")); })()`,
+        25000,
+        "ooo triage result",
+      ).catch(async (e) => {
+        const diag = await evalJs(`({
+          thread: JSON.parse(localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || null,
+          dialog: (document.querySelector('[role="dialog"]')?.innerText ?? "").slice(-700),
+          hasTextarea: !!document.querySelector('[role="dialog"] textarea[aria-label="Prospect reply text"]'),
+        })`);
+        throw new Error(e.message + " :: " + JSON.stringify(diag));
+      });
+      const ooo = await evalJs(`({
+        applyBtn: Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Apply: mark"))?.innerText ?? "",
+        thread: JSON.parse(localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || [],
+      })`);
+      assert(ooo.applyBtn.includes("Contacted") && !ooo.applyBtn.includes("Lost"), "OOO apply button should mark Contacted (no suppression)");
+      assertEq(ooo.thread[1]?.triage?.classification, "out_of_office", "OOO should classify as out_of_office");
+      await evalJs(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Apply: mark"))?.click()`);
+      await sleep(450);
+      const afterOoo = await evalJs(`({
+        outcome: JSON.parse(localStorage.getItem("salvo_angle_memory_v1") || "{}").outcomes?.["cooperclimatecontrol.com"]?.status ?? null,
+        suppressed: (JSON.parse(localStorage.getItem("salvo_suppression_v1") || "[]")).some((e) => e && e.domain === "cooperclimatecontrol.com"),
+      })`);
+      assertEq(afterOoo.outcome, "contacted", "OOO apply should keep status Contacted");
+      assert(!afterOoo.suppressed, "OOO must never suppress the domain");
+      await evalJs(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await sleep(300);
+
+      // Today → Replies awaiting your answer → Open conversation reopens the drawer on canvas
+      await openTab("today");
+      await sleep(400);
+      const todayText = await evalJs(`document.getElementById("today")?.innerText ?? ""`);
+      assert(/Replies awaiting your answer/i.test(todayText) && /Cooper Climate Control/.test(todayText), "Today should list the unanswered reply");
+      await evalJs(`Array.from(document.querySelectorAll("#today button")).find((b) => b.innerText.includes("Open conversation"))?.click()`);
+      await sleep(800);
+      const reopened = await evalJs(`({
+        dialog: !!document.querySelector('[role="dialog"]'),
+        canvas: !document.querySelector("#flow")?.offsetParent,
+      })`);
+      assert(reopened.dialog && reopened.canvas, "Open conversation should switch to canvas and open the drawer");
+      await sleep(300);
+
+      // "Not now" reply → reminder buttons → stored locally
+      await pasteReply("Not right now — circle back next quarter.");
+      await waitFor(
+        `(() => { const t = document.querySelector('[role="dialog"]')?.innerText ?? ""; return /Not now/i.test(t) && /Remind me/i.test(t); })()`,
+        25000,
+        "not_now triage result",
+      );
+      await evalJs(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.trim() === "In 2 weeks")?.click()`);
+      await sleep(350);
+      const rem = await evalJs(`JSON.parse(localStorage.getItem("salvo_reminders_v1") || "{}")["cooperclimatecontrol.com"] || null`);
+      assert(rem && new Date(rem.dueAt).getTime() > Date.now(), "reminder should be stored with a future due date");
+
+      // Manual override: wrong class → Interested
+      await evalJs(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.getAttribute("aria-pressed") !== null && b.innerText.trim().toLowerCase() === "interested")?.click()`);
+      await sleep(450);
+      const overridden = await evalJs(`({
+        thread: JSON.parse(localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || [],
+        applyBtn: Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Apply: mark"))?.innerText ?? "",
+      })`);
+      assertEq(overridden.thread[2]?.triage?.classification, "interested", "override should update the thread triage");
+      assert(overridden.applyBtn.includes("Replied"), "apply button should follow the overridden class");
+      await evalJs(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await sleep(300);
+
+      // Make the reminder due → appears in Today → Done removes it
+      await evalJs(`(() => {
+        const s = JSON.parse(localStorage.getItem("salvo_reminders_v1") || "{}");
+        s["cooperclimatecontrol.com"].dueAt = new Date(Date.now() - 86400000).toISOString();
+        localStorage.setItem("salvo_reminders_v1", JSON.stringify(s));
+        window.dispatchEvent(new CustomEvent("salvo-reminders-change"));
+        return true;
+      })()`);
+      await openTab("today");
+      await sleep(450);
+      const todayDue = await evalJs(`document.getElementById("today")?.innerText ?? ""`);
+      assert(/Reconnect reminders due/i.test(todayDue) && /Cooper Climate Control/.test(todayDue), "due reminder should appear in Today");
+      await evalJs(`Array.from(document.querySelectorAll("#today button")).find((b) => b.innerText.trim() === "Done")?.click()`);
+      await sleep(350);
+      const remAfter = await evalJs(`Object.keys(JSON.parse(localStorage.getItem("salvo_reminders_v1") || "{}")).length`);
+      assertEq(remAfter, 0, "Done should remove the reminder");
+
+      // Sender health shows local sending pace (Email 1 logged today)
+      await openTab("settings");
+      await sleep(400);
+      const health = await evalJs(`document.getElementById("sender-domain")?.closest("section")?.innerText ?? ""`);
+      assert(/Sending pace/i.test(health) && /Sent today 1\b/i.test(health), "sender health should show sending pace with 1 sent today");
+
+      // Reply outcomes analytics card reflects the thread
+      await openTab("batches");
+      await sleep(400);
+      const batches = await evalJs(`document.getElementById("batches")?.innerText ?? ""`);
+      assert(/Reply outcomes/i.test(batches) && /Interested:/i.test(batches), "reply outcomes card should summarize triage classes");
     });
 
     await test("zero horizontal overflow at 1440×900, 1280×800, 375×812 across /, /login and all /app sections", async () => {

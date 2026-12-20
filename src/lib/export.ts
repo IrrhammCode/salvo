@@ -132,6 +132,7 @@ const AUX_BACKUP_KEYS = [
   "salvo_followup_log_v1",
   "salvo_quality_log_v1",
   "salvo_threads_v1",
+  "salvo_reminders_v1",
   "salvo_retention_days_v1",
 ];
 

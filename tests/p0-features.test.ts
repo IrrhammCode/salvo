@@ -15,7 +15,7 @@ import {
   statusFor,
 } from "../src/lib/reply-triage.ts";
 import { auditEmailHonesty } from "../src/lib/honesty-check.ts";
-import { buildRowMessages } from "../src/lib/prompts.ts";
+import { buildRowMessages, parseRowJsonOutput } from "../src/lib/prompts.ts";
 import type { EvidenceSignal } from "../src/lib/types.ts";
 
 // ---------------- subject lint ----------------
@@ -244,4 +244,115 @@ test("row prompt asks for the 2 strongest signals and specific subject length", 
   assert.ok(/2 strongest extracted signals/.test(sys));
   assert.ok(/36-50/.test(sys));
   assert.ok(/\[\[sig:2\]\]/.test(msgs[1].content));
+});
+
+// ---------------- out-of-office & referral classes ----------------
+
+test("reply classifier handles out-of-office auto-replies and wrong-person referrals", () => {
+  const ooo = classifyReplyDeterministic(
+    "I am out of the office until Monday with limited access to email. For urgent matters contact support@acme.com.",
+  );
+  assert.equal(ooo.classification, "out_of_office");
+  const ooo2 = classifyReplyDeterministic("Automatic reply: I will be returning on Jan 5.");
+  assert.equal(ooo2.classification, "out_of_office");
+  const referral = classifyReplyDeterministic(
+    "I'm not the right person for this — please reach out to Dana in marketing.",
+  );
+  assert.equal(referral.classification, "referral");
+  const referral2 = classifyReplyDeterministic("Forwarding this to my colleague who handles the website.");
+  assert.equal(referral2.classification, "referral");
+
+  // OOO must not stop the sequence: status stays Contacted, no suppression.
+  assert.deepEqual(statusFor("out_of_office"), { suggestedStatus: "contacted", shouldSuppress: false });
+  assert.deepEqual(statusFor("referral"), { suggestedStatus: "replied", shouldSuppress: false });
+
+  const oooTriage = deterministicTriage({
+    replyText: "I am out of the office until Monday.",
+    companyName: "Acme",
+    senderName: "Alex",
+  });
+  assert.equal(oooTriage.classification, "out_of_office");
+  assert.match(oooTriage.nextStep, /sequence/i);
+  assert.ok(oooTriage.draftReply.length > 20);
+
+  const refTriage = deterministicTriage({
+    replyText: "I'm not the right person, please contact Dana.",
+    companyName: "Acme",
+  });
+  assert.equal(refTriage.classification, "referral");
+  assert.match(refTriage.draftReply, /right way|name|email/i);
+
+  const msgs = buildReplyTriageMessages({
+    replyText: "I am out of the office.",
+    companyName: "Acme",
+    offer: "Rebuild local websites",
+  });
+  assert.ok(msgs[0].content.includes('"out_of_office"'));
+  assert.ok(msgs[0].content.includes('"referral"'));
+});
+
+test("alt subject: parsed for drafts, dropped for skip, requested in prompt", () => {
+  const raw = JSON.stringify({
+    companyName: "Acme",
+    verdict: "consider",
+    verdictReason: "Fits",
+    scoreBreakdown: {
+      segmentFit: { score: 28, max: 30, signalFound: true, reason: "match" },
+      budgetSignal: { score: 14, max: 25, signalFound: true, reason: "paid plans" },
+      timingSignal: { score: 10, max: 25, signalFound: true, reason: "live product" },
+      reachability: { score: 4, max: 20, signalFound: false, reason: "No public contact/team signal found." },
+    },
+    signals: [],
+    emailSubject: "Your estimate request flow",
+    emailSubjectAlt: "Is your booking flow losing after-hours jobs?",
+    emailBody: "Hi — quick note about your booking flow.",
+  });
+  const parsed = parseRowJsonOutput(raw, "Acme");
+  assert.equal(parsed.emailSubjectAlt, "Is your booking flow losing after-hours jobs?");
+
+  const skip = parseRowJsonOutput(
+    JSON.stringify({
+      verdict: "skip",
+      verdictReason: "Too big",
+      icpScore: 10,
+      scoreBreakdown: {},
+      signals: [],
+      emailSubject: "x",
+      emailSubjectAlt: "y",
+      emailBody: "",
+    }),
+    "Acme",
+  );
+  assert.equal(skip.emailSubjectAlt, undefined);
+
+  const msgs = buildRowMessages({
+    domain: "acme.com",
+    companyNameGuess: "Acme",
+    offer: "I rebuild local HVAC websites.",
+    angle: "default",
+    crawledText: "Acme HVAC. Call us for estimates.",
+    availableSources: ["homepage"],
+  });
+  assert.ok(msgs[0].content.includes("emailSubjectAlt"));
+  assert.ok(msgs[1].content.includes('"emailSubjectAlt"'));
+});
+
+test("high-confidence unsubscribe / out-of-office rules override a conflicting model class", () => {
+  const oooFallback = deterministicTriage({ replyText: "I am out of the office until Monday." });
+  const oooParsed = parseReplyTriage(
+    JSON.stringify({ classification: "interested", summary: "s", nextStep: "n", draftReply: "d" }),
+    oooFallback,
+  );
+  assert.equal(oooParsed.classification, "out_of_office");
+  assert.equal(oooParsed.suggestedStatus, "contacted");
+  assert.equal(oooParsed.shouldSuppress, false);
+
+  const unsubFallback = deterministicTriage({ replyText: "Please remove me from your list." });
+  const unsubParsed = parseReplyTriage(
+    JSON.stringify({ classification: "not_now", summary: "s", nextStep: "n", draftReply: "d" }),
+    unsubFallback,
+  );
+  assert.equal(unsubParsed.classification, "unsubscribe");
+  assert.equal(unsubParsed.suggestedStatus, "lost");
+  assert.equal(unsubParsed.shouldSuppress, true);
 });

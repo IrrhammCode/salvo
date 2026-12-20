@@ -600,6 +600,7 @@ export function WeeklyPlanBoard({
                       status={selectedRow.status}
                       verdict={selectedRow.verdict}
                       emailSubject={selectedRow.emailSubject}
+                      emailSubjectAlt={selectedRow.emailSubjectAlt}
                       emailBody={selectedRow.emailBody}
                       followupDay3={selectedRow.followupDay3}
                       followupDay7={selectedRow.followupDay7}

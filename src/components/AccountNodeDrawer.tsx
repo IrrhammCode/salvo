@@ -23,6 +23,8 @@ import { AccountNotesPanel } from "@/components/AccountNotesPanel";
 import { SiteChangeNote } from "@/components/SiteChangeNote";
 import { ContactPersonCard } from "@/components/ContactPersonCard";
 import { StatusChain } from "@/components/StatusChain";
+import { logOutboundEmail } from "@/lib/threads";
+import { logActivity } from "@/lib/activity";
 import { ANGLE_OPTIONS, type AngleId, type BatchRowResult, type FounderOutcomeStatus } from "@/lib/types";
 
 interface AccountNodeDrawerProps {
@@ -308,6 +310,17 @@ export function AccountNodeDrawer({
                     {st.label}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSetOutcome(row, "lost");
+                    onToggleSuppressed?.(row.domain, true, row.companyName);
+                    logActivity(row.domain, "suppress", "Email bounced — marked Lost + suppressed");
+                  }}
+                  className="cursor-pointer rounded border border-border bg-canvas px-2 py-0.5 font-mono text-[10px] font-bold text-ink-muted transition hover:border-red-400 hover:text-red-700"
+                >
+                  Bounced
+                </button>
               </div>
               <label className="mt-2.5 flex cursor-pointer items-center gap-2 border-t border-border pt-2 text-[11px] font-semibold text-ink">
                 <input
@@ -357,6 +370,7 @@ export function AccountNodeDrawer({
                 status={row.status}
                 verdict={row.verdict}
                 emailSubject={row.emailSubject}
+                emailSubjectAlt={row.emailSubjectAlt}
                 emailBody={row.emailBody}
                 followupDay3={row.followupDay3}
                 followupDay7={row.followupDay7}
@@ -437,6 +451,18 @@ export function AccountNodeDrawer({
                                 Copy
                               </>
                             )}
+                          </button>
+                        )}
+                        {row.linkedinDm && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              logOutboundEmail(row.domain, { step: "linkedin", body: row.linkedinDm });
+                              logActivity(row.domain, "contact", "LinkedIn DM logged as sent");
+                            }}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:border-ink hover:text-ink"
+                          >
+                            Log as sent
                           </button>
                         )}
                       </>

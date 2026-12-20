@@ -26,7 +26,20 @@ import { SalvoBrand } from "@/components/SalvoLogo";
 import { NodePipeline, EMPTY_WORKSPACE_PROGRESS, type WorkspaceProgress } from "@/components/NodePipeline";
 import { SectionJumpBar } from "@/components/SectionJumpBar";
 import { SenderHealthCard } from "@/components/SenderHealthCard";
-import { logOutboundEmail } from "@/lib/threads";
+import {
+  computeThreadAnalytics,
+  listUnansweredReplies,
+  logOutboundEmail,
+} from "@/lib/threads";
+import {
+  addReminder,
+  daysFromNow,
+  listDueReminders,
+  removeReminder,
+  type Reminder,
+} from "@/lib/reminders";
+import { RepliesQueue, type ReplyQueueItem } from "@/components/RepliesQueue";
+import { RemindersPanel } from "@/components/RemindersPanel";
 import { NodeCanvas } from "@/components/NodeCanvas";
 import { WorkspaceSetupDrawer } from "@/components/WorkspaceSetupDrawer";
 import { FollowUpQueue } from "@/components/FollowUpQueue";
@@ -170,6 +183,9 @@ export function AppShell() {
   const [renameDraft, setRenameDraft] = useState("");
   const [renameNotice, setRenameNotice] = useState(false);
   const [followupTick, setFollowupTick] = useState(0);
+  const [threadTick, setThreadTick] = useState(0);
+  const [remindersTick, setRemindersTick] = useState(0);
+  const [openAccountRequest, setOpenAccountRequest] = useState<{ domain: string; nonce: number } | null>(null);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cadenceDraft, setCadenceDraft] = useState({ day3: 3, day7: 7, breakup: 14 });
   const [cadenceNotice, setCadenceNotice] = useState(false);
@@ -183,6 +199,8 @@ export function AppShell() {
     companyAddress: "",
     optOutLine: "",
     appendToDrafts: false,
+    bookingUrl: "",
+    unsubscribeUrl: "",
   });
   const [complianceNotice, setComplianceNotice] = useState(false);
   const [qualitySummary, setQualitySummary] = useState(() => summarizeQualityLog());
@@ -429,7 +447,14 @@ export function AppShell() {
   }, [store.cadence]);
 
   useEffect(() => {
-    setComplianceDraft({ ...store.compliance });
+    setComplianceDraft({
+      senderName: store.compliance.senderName,
+      companyAddress: store.compliance.companyAddress,
+      optOutLine: store.compliance.optOutLine,
+      appendToDrafts: store.compliance.appendToDrafts,
+      bookingUrl: store.compliance.bookingUrl ?? "",
+      unsubscribeUrl: store.compliance.unsubscribeUrl ?? "",
+    });
   }, [store.compliance]);
 
   // Cmd/Ctrl+K opens the command palette.
@@ -442,6 +467,68 @@ export function AppShell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    const bumpThreads = () => setThreadTick((t) => t + 1);
+    const bumpReminders = () => setRemindersTick((t) => t + 1);
+    window.addEventListener("salvo-thread-change", bumpThreads);
+    window.addEventListener("salvo-reminders-change", bumpReminders);
+    return () => {
+      window.removeEventListener("salvo-thread-change", bumpThreads);
+      window.removeEventListener("salvo-reminders-change", bumpReminders);
+    };
+  }, []);
+
+  const openAccountConversation = useCallback((domain: string) => {
+    setOpenAccountRequest({ domain, nonce: Date.now() });
+    setViewMode("canvas");
+  }, []);
+
+  // Unibox-style queue: inbound replies whose latest message awaits an answer.
+  const unansweredReplies = useMemo<ReplyQueueItem[]>(() => {
+    const rowByDomain = new Map<string, BatchRowResult>();
+    for (const b of store.savedBatches) {
+      for (const r of b.rows) {
+        const k = r.domain.toLowerCase();
+        if (!rowByDomain.has(k)) rowByDomain.set(k, r);
+      }
+    }
+    const out: ReplyQueueItem[] = [];
+    for (const item of listUnansweredReplies()) {
+      const row = rowByDomain.get(item.domain) ?? null;
+      if (!row) continue;
+      out.push({
+        domain: item.domain,
+        companyName: row.companyName || item.domain,
+        message: item.message,
+        row,
+      });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.savedBatches, threadTick]);
+
+  const dueReminders = useMemo(
+    () => listDueReminders(new Date()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [remindersTick],
+  );
+
+  const threadAnalytics = useMemo(
+    () => computeThreadAnalytics(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [threadTick],
+  );
+
+  const handleReminderSnooze = useCallback((r: Reminder) => {
+    addReminder(r.domain, { companyName: r.companyName, dueAt: daysFromNow(7), note: r.note });
+    logActivity(r.domain, "followup", "Reconnect reminder snoozed 7 days");
+  }, []);
+
+  const handleReminderDismiss = useCallback((domain: string) => {
+    removeReminder(domain);
+    logActivity(domain, "note", "Reconnect reminder marked done");
   }, []);
 
   // Local browser notification once per day when follow-ups are due (app open).
@@ -580,6 +667,7 @@ export function AppShell() {
       rowId: string,
       patch: Partial<{
         emailSubject: string;
+        emailSubjectAlt: string;
         emailBody: string;
         followupDay3: string;
         followupDay7: string;
@@ -1027,6 +1115,7 @@ export function AppShell() {
               suppressedDomains={suppressed.map((e) => e.domain)}
               onToggleSuppressed={handleToggleSuppress}
               onUpdateRowDraft={handleUpdateRowDraft}
+              openAccountRequest={openAccountRequest}
               onOpenSections={(id) => {
                 setViewMode("sections");
                 if (id) setTimeout(() => scrollToSection(id), 80);
@@ -1368,16 +1457,50 @@ export function AppShell() {
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-accent">
-                Follow-up queue
+                Today · inbox
               </p>
               <h2 className="mt-1 font-display text-[26px] font-extrabold leading-none tracking-[-0.02em] text-ink">
-                Today · {dueFollowups.length} due
+                Today · {unansweredReplies.length + dueReminders.length + dueFollowups.length} waiting
               </h2>
             </div>
             <span className="font-mono text-[10px] text-ink-subtle">
-              cadence {store.cadence.day3}d / {store.cadence.day7}d / break-up {store.cadence.breakup}d · from Contacted marks
+              {unansweredReplies.length} replies · {dueReminders.length} reminders · {dueFollowups.length} follow-ups · cadence {store.cadence.day3}d / {store.cadence.day7}d / break-up {store.cadence.breakup}d
             </span>
           </div>
+
+          {unansweredReplies.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                  Replies awaiting your answer
+                </h3>
+                <span className="font-mono text-[10px] text-ink-subtle">
+                  from conversation threads · AI triage attached
+                </span>
+              </div>
+              <RepliesQueue items={unansweredReplies} onOpen={openAccountConversation} />
+            </div>
+          )}
+
+          {dueReminders.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                  Reconnect reminders due
+                </h3>
+                <span className="font-mono text-[10px] text-ink-subtle">
+                  from &ldquo;not now&rdquo; replies · sequence is paused, lead is not lost
+                </span>
+              </div>
+              <RemindersPanel
+                items={dueReminders}
+                onOpen={openAccountConversation}
+                onSnooze={handleReminderSnooze}
+                onDismiss={handleReminderDismiss}
+              />
+            </div>
+          )}
+
           {dueFollowups.length > 0 && (
             <ContextHint id="today-queue">
               These are due from your <strong>Contacted</strong> marks + cadence. Copy the draft,
@@ -1521,6 +1644,105 @@ export function AppShell() {
                   </section>
                 );
               })()}
+
+              {/* Reply outcomes from local conversation threads */}
+              <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+                <h2 className="text-sm font-bold tracking-tight text-ink">Reply outcomes</h2>
+                <p className="mt-0.5 text-[11px] text-ink-muted">
+                  Computed from your local conversation threads — how replies were classified by AI triage,
+                  which touch earned the first reply, and how fast prospects answer.
+                </p>
+                {threadAnalytics.threads === 0 ? (
+                  <p className="mt-3 rounded-lg border border-dashed border-border-strong bg-canvas px-3 py-4 text-xs text-ink-muted">
+                    No conversation threads yet. Mark an account <strong>Contacted</strong> and paste a
+                    reply in its drawer to start tracking reply outcomes.
+                  </p>
+                ) : (
+                  <>
+                    <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                      <div className="rounded-lg border border-border bg-canvas px-3 py-2.5">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">Threads</div>
+                        <div className="mt-1 font-mono text-lg font-bold tabular-nums text-ink">{threadAnalytics.threads}</div>
+                      </div>
+                      <div className="rounded-lg border border-border bg-canvas px-3 py-2.5">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">Got a reply</div>
+                        <div className="mt-1 font-mono text-lg font-bold tabular-nums text-emerald-700">{threadAnalytics.withReply}</div>
+                      </div>
+                      <div className="rounded-lg border border-border bg-canvas px-3 py-2.5">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">Median first reply</div>
+                        <div className="mt-1 font-mono text-lg font-bold tabular-nums text-ink">
+                          {threadAnalytics.medianFirstReplyHours === null
+                            ? "—"
+                            : threadAnalytics.medianFirstReplyHours < 24
+                              ? `${Math.round(threadAnalytics.medianFirstReplyHours)}h`
+                              : `${(threadAnalytics.medianFirstReplyHours / 24).toFixed(1)}d`}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-border bg-canvas px-3 py-2.5">
+                        <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">Replies triaged</div>
+                        <div className="mt-1 font-mono text-lg font-bold tabular-nums text-ink">
+                          {Object.values(threadAnalytics.byClass).reduce((a, b) => a + b, 0)}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <div className="rounded-lg border border-border bg-canvas px-3 py-2.5">
+                        <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+                          First reply earned by
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {(
+                            [
+                              ["day0", "Email 1"],
+                              ["day3", "Day 3"],
+                              ["day7", "Day 7"],
+                              ["breakup", "Break-up"],
+                              ["unknown", "Other"],
+                            ] as const
+                          ).map(([key, label]) => (
+                            <span
+                              key={key}
+                              className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink"
+                            >
+                              {label}: <strong className="tabular-nums">{threadAnalytics.firstReplyByTouch[key]}</strong>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-border bg-canvas px-3 py-2.5">
+                        <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+                          Triage classification
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {(
+                            [
+                              ["interested", "Interested"],
+                              ["not_now", "Not now"],
+                              ["referral", "Referral"],
+                              ["out_of_office", "Out of office"],
+                              ["not_interested", "Not interested"],
+                              ["unsubscribe", "Unsubscribe"],
+                              ["unclear", "Unclear"],
+                            ] as const
+                          )
+                            .filter(([key]) => threadAnalytics.byClass[key] > 0)
+                            .map(([key, label]) => (
+                              <span
+                                key={key}
+                                className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink"
+                              >
+                                {label}: <strong className="tabular-nums">{threadAnalytics.byClass[key]}</strong>
+                              </span>
+                            ))}
+                          {Object.values(threadAnalytics.byClass).every((v) => v === 0) && (
+                            <span className="text-[11px] text-ink-muted">No triaged replies yet.</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </section>
 
               {store.savedBatches.length > 0 && (() => {
                 const rows = store.savedBatches.map((b) => {
@@ -2643,6 +2865,34 @@ export function AppShell() {
                     className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 text-xs text-ink outline-none focus:border-ink"
                   />
                 </div>
+                <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="comp-booking" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                      Booking link (optional)
+                    </label>
+                    <input
+                      id="comp-booking"
+                      type="url"
+                      value={complianceDraft.bookingUrl}
+                      onChange={(e) => setComplianceDraft((p) => ({ ...p, bookingUrl: e.target.value }))}
+                      placeholder="https://cal.com/you/15min"
+                      className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 font-mono text-xs text-ink outline-none focus:border-ink"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="comp-unsub" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                      Unsubscribe link (optional)
+                    </label>
+                    <input
+                      id="comp-unsub"
+                      type="url"
+                      value={complianceDraft.unsubscribeUrl}
+                      onChange={(e) => setComplianceDraft((p) => ({ ...p, unsubscribeUrl: e.target.value }))}
+                      placeholder="https://yourdomain.com/unsubscribe"
+                      className="w-full rounded-lg border border-border bg-canvas px-2.5 py-2 font-mono text-xs text-ink outline-none focus:border-ink"
+                    />
+                  </div>
+                </div>
                 <div className="mt-3 flex flex-wrap items-center gap-3">
                   <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
                     <input
@@ -2831,9 +3081,9 @@ export function AppShell() {
                       disabled={retentionDraft <= 0}
                       onClick={() => {
                         const res = purgeOlderThan(retentionDraft);
-                        const total = res.purgedSnapshots + res.purgedChanges + res.purgedNotes + res.purgedActivity + res.purgedFollowups + res.purgedQuality + res.purgedThreads;
+                        const total = res.purgedSnapshots + res.purgedChanges + res.purgedNotes + res.purgedActivity + res.purgedFollowups + res.purgedQuality + res.purgedThreads + res.purgedReminders;
                         setRetentionResult(
-                          `Purged ${total} old item(s): ${res.purgedSnapshots} snapshots, ${res.purgedChanges} changes, ${res.purgedNotes} notes, ${res.purgedActivity} activity, ${res.purgedFollowups} follow-up log, ${res.purgedQuality} trace, ${res.purgedThreads} thread messages.`,
+                          `Purged ${total} old item(s): ${res.purgedSnapshots} snapshots, ${res.purgedChanges} changes, ${res.purgedNotes} notes, ${res.purgedActivity} activity, ${res.purgedFollowups} follow-up log, ${res.purgedQuality} trace, ${res.purgedThreads} thread messages, ${res.purgedReminders} reminders.`,
                         );
                         setFollowupTick((t) => t + 1);
                       }}

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Loader2, ShieldCheck, XCircle } from "lucide-react";
 import { WARMUP_GUIDE, type SenderHealthResult } from "@/lib/sender-health";
+import { sendPacingStats, type PacingStats } from "@/lib/threads";
 
 const STORAGE_KEY = "salvo_sender_domain_v1";
 
@@ -12,6 +13,7 @@ export function SenderHealthCard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SenderHealthResult | null>(null);
+  const [pacing, setPacing] = useState<PacingStats | null>(null);
 
   useEffect(() => {
     try {
@@ -20,6 +22,10 @@ export function SenderHealthCard() {
     } catch {
       // ignore
     }
+    setPacing(sendPacingStats());
+    const refresh = () => setPacing(sendPacingStats());
+    window.addEventListener("salvo-thread-change", refresh);
+    return () => window.removeEventListener("salvo-thread-change", refresh);
   }, []);
 
   const check = async () => {
@@ -162,6 +168,45 @@ export function SenderHealthCard() {
               </ul>
             </div>
           )}
+        </div>
+      )}
+
+      {pacing && (
+        <div className="mt-3 rounded-lg border border-border bg-canvas px-3 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+              Sending pace · from logged threads
+            </span>
+            <span className="font-mono text-[11px] text-ink">
+              Sent today <strong className="tabular-nums">{pacing.today}</strong> · last 7 days{" "}
+              <strong className="tabular-nums">{pacing.last7Days}</strong>
+            </span>
+          </div>
+          <div className="mt-2 flex items-end gap-1.5" aria-hidden="true">
+            {pacing.perDay.map((d) => {
+              const max = Math.max(1, ...pacing.perDay.map((x) => x.count));
+              const h = Math.max(3, Math.round((d.count / max) * 28));
+              return (
+                <div key={d.date} className="flex flex-1 flex-col items-center gap-1">
+                  <div
+                    className={`w-full rounded-sm ${d.count > 0 ? "bg-ink" : "bg-border"}`}
+                    style={{ height: `${h}px` }}
+                    title={`${d.date}: ${d.count}`}
+                  />
+                  <span className="font-mono text-[8px] text-ink-subtle">{d.date.slice(8)}</span>
+                </div>
+              );
+            })}
+          </div>
+          <p
+            className={`mt-1.5 text-[11px] leading-relaxed ${
+              pacing.today > 40 ? "font-semibold text-amber-800" : "text-ink-muted"
+            }`}
+          >
+            {pacing.today > 40
+              ? `${pacing.today} sends today is over the 40/day ceiling — pause and let the mailbox recover.`
+              : "Daily guide: week 1 → 10–15, week 2 → 20–25, then ≤ 40. Every email you log (Contacted, Mark sent, Log reply) counts here."}
+          </p>
         </div>
       )}
 

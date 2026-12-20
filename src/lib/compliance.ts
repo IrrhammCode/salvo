@@ -5,6 +5,8 @@ export interface ComplianceSettings {
   companyAddress: string;
   optOutLine: string;
   appendToDrafts: boolean;
+  bookingUrl?: string;
+  unsubscribeUrl?: string;
 }
 
 export const DEFAULT_OPTOUT_LINE =
@@ -15,6 +17,8 @@ export const DEFAULT_COMPLIANCE: ComplianceSettings = {
   companyAddress: "",
   optOutLine: DEFAULT_OPTOUT_LINE,
   appendToDrafts: false,
+  bookingUrl: "",
+  unsubscribeUrl: "",
 };
 
 export function loadCompliance(): ComplianceSettings {
@@ -30,8 +34,10 @@ export function buildComplianceFooter(settings: ComplianceSettings): string {
   if (!settings.companyAddress.trim() || !settings.optOutLine.trim()) return "";
   const lines: string[] = [];
   if (settings.senderName.trim()) lines.push(`— ${settings.senderName.trim()}`);
+  if (settings.bookingUrl?.trim()) lines.push(`Book a 15-min call: ${settings.bookingUrl.trim()}`);
   lines.push(settings.companyAddress.trim());
   lines.push(settings.optOutLine.trim());
+  if (settings.unsubscribeUrl?.trim()) lines.push(`Unsubscribe: ${settings.unsubscribeUrl.trim()}`);
   return `\n\n---\n${lines.join("\n")}`;
 }
 

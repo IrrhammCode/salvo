@@ -99,6 +99,7 @@ export interface LoadedBatchRequest {
 
 export type RowDraftPatch = Partial<{
   emailSubject: string;
+  emailSubjectAlt: string;
   emailBody: string;
   followupDay3: string;
   followupDay7: string;
@@ -2836,6 +2837,17 @@ export function SalvoWorkspace({
                               {st.label}
                             </button>
                           ))}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleSetOutcome(selectedRow, "lost");
+                              onToggleSuppressed?.(selectedRow.domain, true, selectedRow.companyName);
+                              logActivity(selectedRow.domain, "suppress", "Email bounced — marked Lost + suppressed");
+                            }}
+                            className="cursor-pointer rounded border border-border bg-canvas px-2 py-0.5 font-mono text-[10px] font-bold text-ink-muted transition hover:border-red-400 hover:text-red-700"
+                          >
+                            Bounced
+                          </button>
                         </div>
                         {onToggleSuppressed && (
                           <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-ink">
@@ -3000,6 +3012,7 @@ export function SalvoWorkspace({
                         status={selectedRow.status}
                         verdict={selectedRow.verdict}
                         emailSubject={selectedRow.emailSubject}
+                        emailSubjectAlt={selectedRow.emailSubjectAlt}
                         emailBody={selectedRow.emailBody}
                         followupDay3={selectedRow.followupDay3}
                         followupDay7={selectedRow.followupDay7}
@@ -3086,6 +3099,21 @@ export function SalvoWorkspace({
                                 </>
                               )}
                             </button>
+                            {selectedRow.linkedinDm && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  logOutboundEmail(selectedRow.domain, {
+                                    step: "linkedin",
+                                    body: selectedRow.linkedinDm,
+                                  });
+                                  logActivity(selectedRow.domain, "contact", "LinkedIn DM logged as sent");
+                                }}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:border-ink hover:text-ink"
+                              >
+                                Log as sent
+                              </button>
+                            )}
                             </>
                           )}
                         </div>
