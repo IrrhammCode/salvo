@@ -150,3 +150,29 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 ### Verification
 
 - `pnpm typecheck && pnpm build` clean; taste gate PASS; `pnpm test` 21/21; `pnpm test:e2e` 16/16; zero horizontal overflow at 1280×800 and 375×812.
+
+
+---
+
+## Pass #6 — Full Node Canvas (default `/app` view)
+
+### Research-backed direction
+
+- React Flow / n8n patterns: canvas with pan, zoom, draggable nodes, curved edges, minimap, fit-to-view.
+- NN/g: animation should be brief and serve state; keep motion limited to running signals so multiple pulses do not compete.
+- MDN `prefers-reduced-motion`: travelling pulses hidden; CSS transitions collapse.
+
+### Changes shipped
+
+- **`NodeCanvas`** — full interactive node graph as the default `/app` view:
+  - Stages (`Input → Crawl → Judge → Outreach → Week`) connected to a Verdict hub, account nodes grouped by verdict (contact / consider / skip), and week-lane nodes (Tuesday / Thursday / Skip) with curved SVG edges and travelling signal pulses.
+  - Pan (drag background), zoom (wheel + buttons + fit), draggable nodes, live minimap, status chip, keyboard-accessible node buttons.
+  - Account nodes embed the `ScoreRing` + compact `StatusChain`; clicking opens the new `AccountNodeDrawer` (score breakdown, 3-touch evidence email, honesty audit, LinkedIn DM, outcome chain).
+  - Cold state renders a Start node with both founder presets + Workspace node.
+  - Compact (<640px) layout: single vertical spine at width-fit scale (91% on 375px) so nodes stay readable; pan vertically.
+- **View toggle** `Canvas / Sections` in a slim sticky bar; sections view keeps the existing detailed workspace (pipeline, verdict, filters, weekly board, batches, settings) mounted but hidden so live runs keep streaming while switching.
+- **Tests:** new full-node-canvas E2E (15 canvas nodes, zoom control, account-node drawer, status chain persistence updating the outreach stage stat, view toggle, overflow) — 17/17.
+
+### Verification
+
+- `pnpm typecheck && pnpm build` clean; taste gate PASS; `pnpm test` 21/21; `pnpm test:e2e` 17/17; zero horizontal overflow at 1440/1280/375; screenshots verified for cold/populated canvas, drawer, and mobile spine.

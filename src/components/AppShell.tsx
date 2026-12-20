@@ -23,6 +23,7 @@ import { WeeklyPlanBoard } from "@/components/WeeklyPlanBoard";
 import { SalvoBrand } from "@/components/SalvoLogo";
 import { NodePipeline, EMPTY_WORKSPACE_PROGRESS, type WorkspaceProgress } from "@/components/NodePipeline";
 import { SectionJumpBar } from "@/components/SectionJumpBar";
+import { NodeCanvas } from "@/components/NodeCanvas";
 import {
   clearAngleMemory,
   loadAngleMemory,
@@ -84,6 +85,7 @@ export function AppShell() {
   const [workspaceProgress, setWorkspaceProgress] = useState<WorkspaceProgress>(
     EMPTY_WORKSPACE_PROGRESS,
   );
+  const [viewMode, setViewMode] = useState<"canvas" | "sections">("canvas");
   const [activeBatch, setActiveBatch] = useState<SavedWeeklyBatch | null>(null);
   const [presetRequest, setPresetRequest] = useState<PresetRunRequest | null>(null);
   const [loadedBatchRequest, setLoadedBatchRequest] =
@@ -553,9 +555,75 @@ export function AppShell() {
         </div>
       </header>
 
-      <SectionJumpBar items={jumpItems} />
+      {/* View bar: canvas <-> sections toggle (+ section jump links in sections mode) */}
+      <div className="sticky top-14 z-20 border-b border-border bg-canvas">
+        <div className="flex h-10 items-center justify-between gap-2 px-4 sm:px-6">
+          {viewMode === "sections" ? (
+            <SectionJumpBar items={jumpItems} inline />
+          ) : (
+            <span className="flex min-w-0 items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-ink-subtle">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+              <span className="truncate">Full node canvas</span>
+              <span className="hidden font-normal normal-case tracking-normal text-ink-subtle lg:inline">
+                · drag to pan · scroll to zoom
+              </span>
+            </span>
+          )}
+          <div
+            role="group"
+            aria-label="Workspace view"
+            className="flex shrink-0 items-center rounded-md border border-border bg-surface p-0.5"
+          >
+            <button
+              type="button"
+              data-view-toggle="canvas"
+              aria-pressed={viewMode === "canvas"}
+              onClick={() => setViewMode("canvas")}
+              className={`cursor-pointer rounded px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                viewMode === "canvas"
+                  ? "bg-ink text-canvas"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              Canvas
+            </button>
+            <button
+              type="button"
+              data-view-toggle="sections"
+              aria-pressed={viewMode === "sections"}
+              onClick={() => setViewMode("sections")}
+              className={`cursor-pointer rounded px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                viewMode === "sections"
+                  ? "bg-ink text-canvas"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              Sections
+            </button>
+          </div>
+        </div>
+      </div>
 
       <div id="main-content" tabIndex={-1} className="min-w-0 flex-1 outline-none">
+        {viewMode === "canvas" && (
+          <div className="mx-auto w-full max-w-[1340px] px-4 py-4 sm:px-6">
+            <NodeCanvas
+              batch={weeklyBatch}
+              profileName={activeProfile.name}
+              profileRole={activeProfile.role}
+              memoryStore={memoryStore}
+              progress={workspaceProgress}
+              nexusStatus={nexusStatus}
+              onSetOutcome={handleSetOutcome}
+              onQuickLaunch={handleQuickLaunch}
+              onOpenSections={(id) => {
+                setViewMode("sections");
+                if (id) setTimeout(() => scrollToSection(id), 80);
+              }}
+            />
+          </div>
+        )}
+        <div className={viewMode === "sections" ? "block" : "hidden"}>
         {/* Hero: greeting + honest KPIs + quick-start */}
         <div className="mx-auto flex w-full max-w-[1340px] flex-col gap-5 px-4 py-5 sm:px-6">
               {/* Greeting */}
@@ -1432,6 +1500,7 @@ export function AppShell() {
                   </p>
                 )}
               </section>
+        </div>
         </div>
       </div>
 

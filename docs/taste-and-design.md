@@ -89,7 +89,11 @@ Loaded via `next/font/google` in [layout.tsx](../src/app/layout.tsx):
 #### `/login` — 1-Click Demo Account Entry
 - Editorial two-column layout on alabaster canvas (stacks to one column at 375px): left = eyebrow `Demo access · local only`, `"Sign in to Salvo"` headline, three concise facts, and the honest local-storage footnote box; right = `"Choose a demo founder"` card with two 1-click profile entries (**Irham · Services Founder**, **Alex · SaaS Founder**), each showing a `Pre-loads on entry` checklist, an `Active now` badge for the current local profile, and an `Enter →` pill. Header has Salvo mark + `Back to landing`. Zero password fields or fake OTP forms.
 
-#### `/app` — Single-Page Signal Flow Workspace
+#### `/app` — Full Node Canvas (default) + Sections view
+- **Canvas (default):** `NodeCanvas` renders the whole batch as a draggable/zoomable graph on a dot-grid: 5 stage nodes → Verdict hub → account nodes (score ring + inline status chain) → Tuesday/Thursday/Skip lanes, joined by curved SVG edges with travelling pulses; floating zoom/fit controls, minimap, status chip; clicking an account opens the slide-over `AccountNodeDrawer`. Compact (<640px) uses a vertical spine at width-fit.
+- **Sections toggle:** `Canvas / Sections` in the sticky bar; Sections keeps the detailed page below (still mounted while hidden so live runs keep streaming).
+
+#### `/app` Sections view
 - **Top bar (`h-14`, sticky):** Salvo brand (→ `/`), active Demo Founder badge, live Fireworks Nexus status pill (→ Settings), `How it works` modal button, `Switch demo` link (`/login`).
 - **Section jump bar (`h-10`, sticky below top bar, opaque):** `Flow` · `Results` (when a batch exists) · `This week` (live `N Tue` badge) · `Batches` · `Settings`; highlights the section in view.
 - **Hero:** greeting, 4 honest local KPI cards, ink **Continue This Week's Batch** banner, **Local Angle Performance** (only with real marks). Cold visit shows the 3-step Founder Quick-Start guide instead of the KPI grid.

@@ -281,9 +281,24 @@ async function main() {
     })`);
   }
 
-  // Single-page workspace: sections are always rendered; "opening a tab"
-  // now means scrolling its section into view.
+  // The workspace defaults to the full node canvas; sections live behind the
+  // Canvas / Sections toggle. These helpers switch views and scroll.
+  async function showSections() {
+    await evalJs(`(() => {
+      const b = document.querySelector('[data-view-toggle="sections"]');
+      if (b && b.getAttribute("aria-pressed") !== "true") b.click();
+    })()`);
+    await sleep(300);
+  }
+  async function showCanvas() {
+    await evalJs(`(() => {
+      const b = document.querySelector('[data-view-toggle="canvas"]');
+      if (b && b.getAttribute("aria-pressed") !== "true") b.click();
+    })()`);
+    await sleep(350);
+  }
   async function openTab(tabId) {
+    await showSections();
     const targets = {
       dashboard: "flow",
       researcher: "flow",
@@ -590,6 +605,7 @@ async function main() {
       assert(hasActive, "active profile badge missing on /login");
       await clickFirst('button[aria-label^="Continue as Alex"]');
       await sleep(1100);
+      await showSections();
       const afterAlex = await evalJs(`({
         path: location.pathname + location.search,
         badge: document.querySelector("header").innerText.includes("Alex · Demo"),
@@ -606,6 +622,7 @@ async function main() {
       await goto("/login?next=" + encodeURIComponent("/app?preset=founder-saas&autorun=0"));
       await clickFirst('button[aria-label^="Continue as Irham"]');
       await sleep(1400);
+      await showSections();
       const afterNext = await evalJs(`({
         path: location.pathname + location.search,
         badgeAlex: document.querySelector ? document.querySelector("header").innerText.includes("Alex · Demo") : false,
@@ -626,6 +643,12 @@ async function main() {
       await setViewport(VIEWPORTS[1]);
       await clearStorage();
       await goto("/app");
+      const canvasIdle = await evalJs(`({
+        canvas: !!document.querySelector('[aria-label="Full node canvas"]'),
+        startNode: !!document.querySelector('[data-canvas-node="start"]'),
+      })`);
+      assert(canvasIdle.canvas && canvasIdle.startNode, "cold visit should show the node canvas start node");
+      await showSections();
       const dash = await evalJs(`({
         guide: document.body.innerText.includes("Your first 10 accounts in about 5 seconds"),
         pipeline: document.body.innerText.includes("SIGNAL FLOW") && /no batch yet/i.test(document.body.innerText),
@@ -677,6 +700,7 @@ async function main() {
     await test("populated Dashboard reopens saved batch in Researcher; [[sig:N]] click-to-pin highlights evidence", async () => {
       await setViewport(VIEWPORTS[1]);
       await seedWorkspace();
+      await showSections();
       const dash = await evalJs(`({
         kpis: document.body.innerText.includes("BATCHES RUN") && document.body.innerText.includes("ACCOUNTS JUDGED"),
         cont: document.body.innerText.toLowerCase().includes("continue this week's batch"),
@@ -846,6 +870,7 @@ async function main() {
       await goto("/", 600);
       await evalJs(`localStorage.setItem("salvo_demo_workspace_v1", '{"version":1,"savedBatches":[{"id":"x"'); localStorage.setItem("salvo_angle_memory_v1", '{"outcomes":{"a.com":{"status":"contacted"');`);
       await goto("/app");
+      await showSections();
       const truncated = await evalJs(`({
         welcome: document.body.innerText.includes("Welcome back, Irham"),
         guide: document.body.innerText.includes("Your first 10 accounts"),
@@ -854,6 +879,7 @@ async function main() {
 
       await evalJs(`localStorage.setItem("salvo_demo_workspace_v1", JSON.stringify({ version: 1, activeProfileId: "services", savedBatches: [{ id: "b", savedAt: "2026-12-17T00:00:00.000Z", rows: [null, "x", { domain: "ok.com" }], verdict: { contactFirst: "nope" }, angleSnapshots: { default: { rowDrafts: "no" } } }] })); localStorage.setItem("salvo_angle_memory_v1", JSON.stringify({ runsCount: "x", outcomes: { "ok.com": null, "good.com": { domain: "good.com", status: "replied", angle: "nope" } } }));`);
       await goto("/app");
+      await showSections();
       assert(await evalJs(`document.body.innerText.includes("Welcome back, Irham") && document.body.innerText.includes("BATCHES RUN")`), "malformed storage crashed dashboard");
       for (const tab of ["weekly", "profile", "researcher", "dashboard"]) {
         await openTab(tab);
@@ -867,6 +893,7 @@ async function main() {
       await setViewport(VIEWPORTS[1]);
       await clearStorage();
       await goto("/app?preset=founder-services&autorun=0");
+      await showSections();
       await waitFor(`!!document.querySelector("#domains-input")`, 8000, "domains input");
       const messy = [
         "https://www.LINEAR.app/pricing/",
@@ -917,6 +944,7 @@ async function main() {
         localStorage.setItem("salvo_demo_workspace_v1", JSON.stringify(store));
       })()`);
       await goto("/app");
+      await showSections();
       const clicked = await evalJs(`(() => {
         const rows = Array.from(document.querySelectorAll("table tbody tr"));
         const older = rows[rows.length - 1];
@@ -963,6 +991,74 @@ async function main() {
       assert(csv.noMarkers, "CSV leaked [[sig:N]] markers");
       assert(csv.formulaEscaped, "CSV did not escape formula injection");
       assertEq(csv.lines, 5, "CSV line count (header + 4 qualified rows)");
+    });
+
+    // ===== 6d2. Full node canvas (default view) =====
+    await test("full node canvas: renders graph nodes, opens drawer, toggles sections, zoom controls, no overflow", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await seedWorkspace();
+      await sleep(500);
+      const canvas = await evalJs(`({
+        root: !!document.querySelector('[aria-label="Full node canvas"]'),
+        stages: document.querySelectorAll('[data-canvas-node="stage"]').length,
+        accounts: document.querySelectorAll('[data-canvas-node="account"]').length,
+        lanes: document.querySelectorAll('[data-canvas-node="lane"]').length,
+        edges: document.querySelectorAll('[aria-label="Full node canvas"] svg path').length,
+        sectionsHidden: document.querySelector("#flow")?.offsetParent === null,
+      })`);
+      assert(canvas.root, "node canvas root missing");
+      assertEq(canvas.stages, 5, "canvas should render 5 stage nodes");
+      assertEq(canvas.accounts, 5, "canvas should render 5 account nodes");
+      assertEq(canvas.lanes, 3, "canvas should render 3 week-lane nodes");
+      assert(canvas.edges >= 10, `canvas edges missing (${canvas.edges})`);
+      assert(canvas.sectionsHidden, "sections view should be hidden in canvas mode");
+
+      // Zoom control updates the scale readout
+      const zoomBefore = await evalJs(`document.querySelector('button[aria-label="Zoom in"]')?.parentElement?.innerText ?? ""`);
+      await evalJs(`document.querySelector('button[aria-label="Zoom in"]')?.click()`);
+      await sleep(250);
+      const zoomAfter = await evalJs(`document.querySelector('button[aria-label="Zoom in"]')?.parentElement?.innerText ?? ""`);
+      assert(zoomBefore !== zoomAfter, "zoom control did not change scale");
+
+      // Clicking an account node opens the inspector drawer
+      const opened = await evalJs(`(() => {
+        const node = document.querySelector('[data-account-node="applewoodfixit.com"]');
+        const btn = node?.querySelector("button");
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`);
+      assert(opened, "account node button missing on canvas");
+      await sleep(450);
+      const drawer = await evalJs(`({
+        dialog: !!document.querySelector('[role="dialog"]'),
+        name: document.body.innerText.includes("Applewood Fix It"),
+        emailPanel: document.body.innerText.includes("3-TOUCH OUTREACH"),
+      })`);
+      assert(drawer.dialog && drawer.name, "account node did not open the inspector drawer");
+      assert(drawer.emailPanel, "drawer missing 3-touch outreach panel");
+      await evalJs(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await sleep(250);
+      assert(!(await evalJs(`!!document.querySelector('[role="dialog"]')`)), "Esc must close the canvas drawer");
+
+      // Status chain on a canvas node persists and updates the outreach stage stat
+      await evalJs(`document.querySelector('button[aria-label="Mark Cooper Climate Control as contacted"]')?.click()`);
+      await sleep(400);
+      const afterContact = await evalJs(`({
+        stored: JSON.parse(localStorage.getItem("salvo_angle_memory_v1")).outcomes["cooperclimatecontrol.com"]?.status ?? null,
+        outreachStat: Array.from(document.querySelectorAll('[data-canvas-node="stage"]')).map((n) => n.innerText).join(" "),
+      })`);
+      assertEq(afterContact.stored, "contacted", "canvas status chain did not persist");
+      assert(afterContact.outreachStat.includes("3·1"), `outreach stage stat did not update: ${afterContact.outreachStat}`);
+
+      // Toggle to sections and back
+      await showSections();
+      assert(await evalJs(`document.querySelector("#flow")?.offsetParent !== null`), "sections view did not appear after toggle");
+      await showCanvas();
+      assert(await evalJs(`!!document.querySelector('[aria-label="Full node canvas"]')`), "canvas view did not return after toggle");
+
+      const info = await overflowInfo();
+      assert(info.ok, `canvas overflow: ${info.sw} > ${info.cw}`);
     });
 
     // ===== 6e. Signal Flow: node pipeline, status chain, filters =====
@@ -1057,6 +1153,9 @@ async function main() {
         info = await overflowInfo();
         assert(info.ok, `overflow /login @ ${vp.name}: ${info.sw} > ${info.cw}`);
         await seedWorkspace();
+        await showCanvas();
+        info = await overflowInfo();
+        assert(info.ok, `overflow /app canvas @ ${vp.name}: ${info.sw} > ${info.cw}`);
         for (const tab of ["dashboard", "researcher", "weekly", "profile"]) {
           await openTab(tab);
           await sleep(250);

@@ -10,13 +10,15 @@ export interface JumpItem {
 
 interface SectionJumpBarProps {
   items: JumpItem[];
+  /** Render without the sticky bar chrome (used inside the view toggle row). */
+  inline?: boolean;
 }
 
 /**
  * Slim sticky in-page navigation for the single-page workspace.
  * Highlights the section currently in view; opaque, minimal motion.
  */
-export function SectionJumpBar({ items }: SectionJumpBarProps) {
+export function SectionJumpBar({ items, inline = false }: SectionJumpBarProps) {
   const [active, setActive] = useState(items[0]?.id ?? "");
 
   useEffect(() => {
@@ -36,15 +38,21 @@ export function SectionJumpBar({ items }: SectionJumpBarProps) {
     return () => observer.disconnect();
   }, [items]);
 
+  const navClass = inline
+    ? "min-w-0 flex-1"
+    : "sticky top-14 z-20 border-b border-border bg-canvas";
+  const innerClass = inline
+    ? "flex h-10 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    : "flex h-10 items-center gap-1 overflow-x-auto px-4 sm:px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+
   return (
-    <nav
-      aria-label="Workspace sections"
-      className="sticky top-14 z-20 border-b border-border bg-canvas"
-    >
-      <div className="flex h-10 items-center gap-1 overflow-x-auto px-4 sm:px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <span className="mr-2 hidden shrink-0 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-ink-subtle md:inline">
-          Jump to
-        </span>
+    <nav aria-label="Workspace sections" className={navClass}>
+      <div className={innerClass}>
+        {!inline && (
+          <span className="mr-2 hidden shrink-0 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-ink-subtle md:inline">
+            Jump to
+          </span>
+        )}
         {items.map((item) => {
           const isActive = active === item.id;
           return (

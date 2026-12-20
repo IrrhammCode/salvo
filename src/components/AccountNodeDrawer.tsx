@@ -1,0 +1,210 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Check, Copy, ExternalLink, Globe, MessageSquare, X } from "lucide-react";
+import { EvidenceEmailPanel } from "@/components/EvidenceEmailPanel";
+import { HonestyChecklist } from "@/components/HonestyChecklist";
+import { ScoreBreakdownPanel } from "@/components/ScoreBreakdownPanel";
+import { ScoreRing } from "@/components/ScoreRing";
+import { StatusChain } from "@/components/StatusChain";
+import type { BatchRowResult, FounderOutcomeStatus } from "@/lib/types";
+
+interface AccountNodeDrawerProps {
+  row: BatchRowResult | null;
+  outcome: FounderOutcomeStatus;
+  onSetOutcome: (row: BatchRowResult, status: FounderOutcomeStatus) => void;
+  onClose: () => void;
+}
+
+/**
+ * Slide-over inspector for a node on the canvas. Reuses the existing
+ * ScoreBreakdown, EvidenceEmail, HonestyChecklist panels and the shared
+ * StatusChain so behavior stays identical to the sections view.
+ */
+export function AccountNodeDrawer({
+  row,
+  outcome,
+  onSetOutcome,
+  onClose,
+}: AccountNodeDrawerProps) {
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!row) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [row, onClose]);
+
+  useEffect(() => {
+    setCopiedKey(null);
+  }, [row?.id]);
+
+  if (!row) return null;
+
+  const copy = async (key: string, text: string) => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1600);
+    } catch {
+      // Clipboard may be unavailable in headless/embedded contexts.
+    }
+  };
+
+  return (
+    <div
+      className="animate-fade-in fixed inset-0 z-40 flex justify-end bg-ink/25"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Account inspector — ${row.companyName}`}
+        className="animate-slide-in-right flex h-full w-full max-w-md flex-col border-l border-border bg-surface shadow-[-8px_0_24px_rgba(17,17,16,0.10)]"
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="truncate text-base font-bold text-ink">
+                {row.companyName}
+              </h2>
+              <span
+                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide ${
+                  row.verdict === "contact"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : row.verdict === "consider"
+                      ? "border-amber-200 bg-amber-50 text-amber-800"
+                      : "border-stone-300 bg-stone-100 text-stone-700"
+                }`}
+              >
+                {row.verdict}
+              </span>
+            </div>
+            <a
+              href={`https://${row.domain}`}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-0.5 inline-flex max-w-full items-center gap-1 font-mono text-xs text-ink-subtle hover:text-ink"
+            >
+              <Globe className="h-3 w-3 shrink-0" />
+              <span className="truncate">{row.domain}</span>
+              <ExternalLink className="h-3 w-3 shrink-0" />
+            </a>
+          </div>
+          <div className="flex shrink-0 items-start gap-3">
+            <div className="text-right">
+              <ScoreRing score={row.icpScore} verdict={row.verdict} size={52} />
+              <div className="mt-0.5 font-mono text-[10px] tabular-nums text-ink-subtle">
+                {(row.inferenceMs / 1000).toFixed(2)}s
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close inspector"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-border bg-canvas text-ink-muted transition hover:border-ink hover:text-ink"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+          {row.status === "done" && row.verdictReason && (
+            <p className="rounded-md bg-canvas px-2.5 py-2 text-xs leading-relaxed text-ink-muted">
+              {row.verdict === "skip" && row.disqualifyingSignal
+                ? `Skip — ${row.disqualifyingSignal}`
+                : row.verdictReason}
+            </p>
+          )}
+
+          {row.status === "done" && row.verdict !== "skip" && (
+            <div className="rounded-lg border border-border bg-canvas p-3">
+              <div className="mb-2 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-subtle">
+                Log outcome (local only)
+              </div>
+              <StatusChain
+                subject={row.companyName}
+                status={outcome}
+                onChange={(next) => onSetOutcome(row, next)}
+              />
+            </div>
+          )}
+
+          {row.scoreBreakdown && (
+            <ScoreBreakdownPanel
+              key={`canvas-score-${row.id}`}
+              breakdown={row.scoreBreakdown}
+              defaultOpen
+            />
+          )}
+
+          {row.status === "done" && (
+            <>
+              <EvidenceEmailPanel
+                key={`canvas-evidence-${row.id}`}
+                rowId={row.id}
+                status={row.status}
+                verdict={row.verdict}
+                emailSubject={row.emailSubject}
+                emailBody={row.emailBody}
+                followupDay3={row.followupDay3}
+                followupDay7={row.followupDay7}
+                signals={row.signals}
+                copiedKey={copiedKey}
+                onCopyText={(key, clean) => void copy(key, clean)}
+              />
+              <HonestyChecklist
+                emailBody={row.emailBody}
+                followupDay3={row.followupDay3}
+                followupDay7={row.followupDay7}
+                signals={row.signals}
+                verdict={row.verdict}
+              />
+              <div className="rounded-lg border border-border bg-surface p-3.5">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    LinkedIn DM
+                  </div>
+                  {row.linkedinDm && (
+                    <button
+                      type="button"
+                      onClick={() => void copy(`canvas-dm-${row.id}`, row.linkedinDm)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
+                    >
+                      {copiedKey === `canvas-dm-${row.id}` ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-600" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          Copy
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+                <p className="text-[13px] leading-relaxed text-ink">
+                  {row.linkedinDm || (
+                    <span className="text-xs text-ink-subtle">
+                      No DM drafted for this account.
+                    </span>
+                  )}
+                </p>
+              </div>
+            </>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
