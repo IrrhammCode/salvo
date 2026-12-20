@@ -7,6 +7,7 @@ import { loadCompliance } from "@/lib/compliance";
 import type { EvidenceSignal, RowVerdict } from "@/lib/types";
 
 interface HonestyChecklistProps {
+  emailSubject?: string;
   emailBody: string;
   followupDay3?: string;
   followupDay7?: string;
@@ -16,6 +17,7 @@ interface HonestyChecklistProps {
 }
 
 export function HonestyChecklist({
+  emailSubject,
   emailBody,
   followupDay3,
   followupDay7,
@@ -26,6 +28,7 @@ export function HonestyChecklist({
   const audit = useMemo(
     () =>
       auditEmailHonesty({
+        emailSubject,
         emailBody,
         followupDay3,
         followupDay7,
@@ -39,7 +42,7 @@ export function HonestyChecklist({
             : undefined;
         })(),
       }),
-    [emailBody, followupDay3, followupDay7, signals, verdict, crawledContextText],
+    [emailSubject, emailBody, followupDay3, followupDay7, signals, verdict, crawledContextText],
   );
 
   if (!emailBody.trim()) return null;

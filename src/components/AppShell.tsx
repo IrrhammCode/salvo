@@ -25,6 +25,7 @@ import { WeeklyPlanBoard } from "@/components/WeeklyPlanBoard";
 import { SalvoBrand } from "@/components/SalvoLogo";
 import { NodePipeline, EMPTY_WORKSPACE_PROGRESS, type WorkspaceProgress } from "@/components/NodePipeline";
 import { SectionJumpBar } from "@/components/SectionJumpBar";
+import { SenderHealthCard } from "@/components/SenderHealthCard";
 import { NodeCanvas } from "@/components/NodeCanvas";
 import { WorkspaceSetupDrawer } from "@/components/WorkspaceSetupDrawer";
 import { FollowUpQueue } from "@/components/FollowUpQueue";
@@ -2654,6 +2655,9 @@ export function AppShell() {
                   {complianceNotice && <span className="font-mono text-[11px] text-emerald-700">Saved.</span>}
                 </div>
               </section>
+
+              {/* Sender health (DNS deliverability check) */}
+              <SenderHealthCard />
 
               {/* Quality lab */}
               <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">

@@ -126,6 +126,7 @@ for (const [domain, r] of rows) {
   let honestyLabel = "—";
   if (result.verdict === "contact") {
     const audit = auditEmailHonesty({
+      emailSubject: result.emailSubject,
       emailBody: result.emailBody,
       followupDay3: result.followupDay3,
       followupDay7: result.followupDay7,

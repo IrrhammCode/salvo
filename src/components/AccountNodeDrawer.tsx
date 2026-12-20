@@ -17,6 +17,8 @@ import { ScoreBreakdownPanel } from "@/components/ScoreBreakdownPanel";
 import { ScoreRing } from "@/components/ScoreRing";
 import { DomainIcon } from "@/components/DomainIcon";
 import { extractContactHints } from "@/lib/contact-extract";
+import { rankContactHints } from "@/lib/contact-quality";
+import { ReplyTriagePanel } from "@/components/ReplyTriagePanel";
 import { AccountNotesPanel } from "@/components/AccountNotesPanel";
 import { SiteChangeNote } from "@/components/SiteChangeNote";
 import { ContactPersonCard } from "@/components/ContactPersonCard";
@@ -240,7 +242,7 @@ export function AccountNodeDrawer({
 
           {row.status === "done" &&
             (() => {
-              const hints = extractContactHints(row);
+              const hints = rankContactHints(extractContactHints(row));
               if (hints.length === 0) return null;
               return (
                 <div className="rounded-lg border border-border bg-canvas p-3">
@@ -248,12 +250,20 @@ export function AccountNodeDrawer({
                     Contact hints found on crawled pages · not verified
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {hints.map((email) => (
+                    {hints.map((h) => (
                       <span
-                        key={email}
-                        className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink"
+                        key={h.email}
+                        title={h.detail}
+                        className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                          h.severity === "warn"
+                            ? "border-amber-300 bg-amber-50 text-amber-900"
+                            : h.severity === "ok"
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                              : "border-border bg-surface text-ink"
+                        }`}
                       >
-                        {email}
+                        {h.email}
+                        <span className="ml-1 text-[9px] uppercase opacity-70">{h.label}</span>
                       </span>
                     ))}
                   </div>
@@ -311,6 +321,17 @@ export function AccountNodeDrawer({
             </div>
           )}
 
+          {row.status === "done" && row.verdict !== "skip" && (
+            <ReplyTriagePanel
+              key={`triage-${row.id}`}
+              domain={row.domain}
+              companyName={row.companyName}
+              outcome={outcome}
+              onApplyStatus={(st) => onSetOutcome(row, st)}
+              onSuppress={() => onToggleSuppressed?.(row.domain, true, row.companyName)}
+            />
+          )}
+
           {row.status === "done" && (
             <>
               <SiteChangeNote domain={row.domain} />
@@ -344,6 +365,7 @@ export function AccountNodeDrawer({
                 onUpdateDraft={(patch) => onUpdateDraft?.(row.id, patch)}
               />
               <HonestyChecklist
+                emailSubject={row.emailSubject}
                 emailBody={row.emailBody}
                 followupDay3={row.followupDay3}
                 followupDay7={row.followupDay7}

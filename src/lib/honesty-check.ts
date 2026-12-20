@@ -3,6 +3,7 @@ import {
   stripSignalMarkers,
 } from "./evidence-markup.ts";
 import { verifyQuoteGrounding } from "./grounding.ts";
+import { lintSubjectLine } from "./subject-lint.ts";
 import type { EvidenceSignal, RowVerdict } from "./types.ts";
 
 export interface HonestyCheckItem {
@@ -63,6 +64,7 @@ const LAZY_FOLLOWUP_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
 ];
 
 export function auditEmailHonesty(params: {
+  emailSubject?: string;
   emailBody: string;
   followupDay3?: string;
   followupDay7?: string;
@@ -219,6 +221,29 @@ export function auditEmailHonesty(params: {
       detail: ok
         ? "CAN-SPAM footer appended at copy/export (sender, address, opt-out)"
         : "Add your physical address + opt-out line in Settings → Draft compliance",
+    });
+  }
+
+  // Subject line lint (mobile length, spam-trigger words, template clichés).
+  // Only audited when a subject is supplied and a draft exists to send.
+  if (
+    params.verdict !== "skip" &&
+    cleanBody.length > 0 &&
+    typeof params.emailSubject === "string"
+  ) {
+    const lint = lintSubjectLine(params.emailSubject);
+    const warnIssues = lint.issues.filter((i) => i.severity === "warn");
+    for (const issue of warnIssues) {
+      spamFlags.push(`Subject: ${issue.label}`);
+    }
+    checks.push({
+      id: "subject",
+      label: "Subject line deliverable",
+      passed: lint.ok,
+      detail:
+        warnIssues.length > 0
+          ? warnIssues.map((i) => i.detail).join(" ")
+          : `${lint.charCount} chars, ${lint.wordCount} words — shows fully on mobile, no spam triggers`,
     });
   }
 

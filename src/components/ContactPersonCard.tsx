@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { UserRound } from "lucide-react";
 import { getContactPerson, saveContactPerson, type ContactPerson } from "@/lib/contacts";
+import { classifyEmail, rankContactHints } from "@/lib/contact-quality";
 
 interface ContactPersonCardProps {
   domain: string;
@@ -18,6 +19,10 @@ export function ContactPersonCard({ domain, emailHints = [] }: ContactPersonCard
     setSaved(false);
   };
 
+  const rankedHints = rankContactHints(emailHints);
+  const bestHint = rankedHints[0];
+  const emailQuality = contact.email.trim() ? classifyEmail(contact.email) : null;
+
   return (
     <div className="rounded-lg border border-border bg-canvas p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -25,13 +30,14 @@ export function ContactPersonCard({ domain, emailHints = [] }: ContactPersonCard
           <UserRound className="h-3.5 w-3.5" />
           Contact person (local)
         </div>
-        {emailHints.length > 0 && !contact.email && (
+        {bestHint && !contact.email && (
           <button
             type="button"
-            onClick={() => set({ email: emailHints[0] })}
+            onClick={() => set({ email: bestHint.email })}
+            title={bestHint.detail}
             className="cursor-pointer rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[9px] font-bold text-ink-muted transition hover:border-ink hover:text-ink"
           >
-            Use hint: {emailHints[0]}
+            Use hint: {bestHint.email} · {bestHint.label}
           </button>
         )}
       </div>
@@ -69,6 +75,22 @@ export function ContactPersonCard({ domain, emailHints = [] }: ContactPersonCard
           className="rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-xs text-ink outline-none focus:border-ink"
         />
       </div>
+      {emailQuality && (
+        <p
+          className={`mt-1.5 text-[11px] leading-relaxed ${
+            emailQuality.severity === "warn"
+              ? "font-semibold text-red-700"
+              : emailQuality.severity === "ok"
+                ? "text-emerald-800"
+                : "text-ink-muted"
+          }`}
+        >
+          <span className="font-mono text-[10px] font-bold uppercase tracking-wide">
+            {emailQuality.label}
+          </span>{" "}
+          — {emailQuality.detail}
+        </p>
+      )}
       <div className="mt-2 flex items-center gap-2">
         <button
           type="button"

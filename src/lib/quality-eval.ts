@@ -114,6 +114,7 @@ export function runGoldenEvals(): EvalResult[] {
     // Honesty audit must always produce a deterministic result without throwing.
     try {
       const audit = auditEmailHonesty({
+        emailSubject: parsed.emailSubject,
         emailBody: parsed.emailBody,
         followupDay3: parsed.followupDay3,
         followupDay7: parsed.followupDay7,

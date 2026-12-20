@@ -65,8 +65,9 @@ Core rules:
    - timingSignal (0-25): hiring, recent launch/blog activity, or visible funnel/conversion gap on site. If missing, set signalFound=false, score <= 5, reason="No timing signal found on crawled pages."
    - reachability (0-20): strictly public contact, booking, founder/team visibility on site (never claim email verification). If missing, set signalFound=false, score <= 4, reason="No public contact/team signal found."
 4. FOUNDER-GRADE 3-TOUCH OUTBOUND WITH INLINE EVIDENCE LINKS:
+   - Subject (emailSubject): specific 3-6 words, 36-50 characters, grounded in their site — no hype, no spam words ("free", "guaranteed"), never "Quick question", "Following up", "Checking in", or "Touching base".
    - First email (emailBody): under 88 words, plain founder-to-founder tone, ZERO clichés ("I hope this finds you well", "came across your website", "game-changer", "revolutionize", "synergy", "quick question"), zero emoji, no filler sign-off, and NEVER placeholder brackets like "[Your Name]", "[Founder Name]", "[Name]", or "[Company]" — write directly in first person as the founder and end with a plain first-name sign-off (e.g. "— Alex") or no sign-off at all.
-   - CRITICAL: In emailBody, reference at least 1 extracted signal and wrap the exact short phrase referencing signal id N inside [[sig:N]]...[[/sig]] markers (e.g. "Noticed on your pricing page that [[sig:1]]custom enterprise tiers require a sales call[[/sig]]..."). Always close with exactly [[/sig]] (no id inside the closing tag). Keep the text completely natural when markers are stripped.
+   - CRITICAL: In emailBody, weave in the 2 strongest extracted signals when 2 or more exist (1 if only 1 is grounded), each wrapped in its own [[sig:N]]...[[/sig]] marker around the exact short phrase referencing signal id N (e.g. "Noticed on your pricing page that [[sig:1]]custom enterprise tiers require a sales call[[/sig]], and [[sig:2]]your team is hiring two installers[[/sig]]..."). Always close with exactly [[/sig]] (no id inside the closing tag). Two concrete observations beat one — but never pad, and keep the email under 88 words. Keep the text completely natural when markers are stripped.
    - Follow-ups (ONLY if verdict is "contact" or "consider"; leave empty "" if verdict is "skip"):
      * followupDay3: under 45 words. Approach from a DIFFERENT angle or cite signal #2 using [[sig:2]]...[[/sig]] if available. NEVER write "just bumping", "circling back", "touching base", or "did you see my last email".
      * followupDay7: under 40 words. Sharp, low-friction final note with one concrete takeaway or clean graceful exit referencing the site reality. NEVER needy or pushy.
@@ -105,8 +106,8 @@ Return a single JSON object with EXACTLY these keys:
     { "id": 2, "source": "${input.availableSources[1] || input.availableSources[0] || "homepage"}", "quote": "second exact phrase pulled from site", "whyItMatters": "1 short line" },
     { "id": 3, "source": "${input.availableSources[2] || input.availableSources[0] || "homepage"}", "quote": "third exact phrase if available (omit if none)", "whyItMatters": "1 short line" }
   ],
-  "emailSubject": "short natural subject (3-6 words, no hype)",
-  "emailBody": "concise founder cold email (<88 words) with [[sig:1]]exact referencing phrase[[/sig]] inline",
+  "emailSubject": "specific natural subject (3-6 words, 36-50 chars, no hype, no 'Quick question'/'Following up')",
+  "emailBody": "concise founder cold email (<88 words) citing the 2 strongest signals with [[sig:1]]exact phrase[[/sig]] and [[sig:2]]exact phrase[[/sig]] inline",
   "followupDay3": "if contact/consider: <45 words fresh angle referencing signal 2 or 1 with [[sig:N]]...[[/sig]], NEVER 'just bumping'; if skip: empty string",
   "followupDay7": "if contact/consider: <40 words crisp closing note referencing site context; if skip: empty string",
   "linkedinDm": "conversational LinkedIn DM (<38 words)",
@@ -142,7 +143,7 @@ export function buildReangleRowMessages(input: ReangleRowInput): ChatMessage[] {
   const systemPrompt = `You rewrite a solo founder's outbound drafts for a specific outreach angle using ONLY the verified website signals provided.
 Rules:
 1. Keep emailBody under 85 words, plain founder-to-founder tone, ZERO clichés, zero emoji, and NEVER placeholder brackets like "[Your Name]", "[Founder Name]" or "[Name]" — write directly in first person as the founder and end with a plain first-name sign-off or no sign-off at all.
-2. Wrap the exact phrase in emailBody referencing signal N with [[sig:N]]...[[/sig]] markers (use at least one signal id from the list; always close with exactly [[/sig]], no id inside the closing tag).
+2. Wrap the exact phrase in emailBody referencing signal N with [[sig:N]]...[[/sig]] markers — cite the 2 strongest signals when 2 or more exist (1 if only 1); always close with exactly [[/sig]], no id inside the closing tag. Keep emailSubject specific (3-6 words, 36-50 chars, no "Quick question"/"Following up").
 3. Make the new angle unmistakably distinct — angle subject, email, and follow-ups sharply around "${angleObj.label}".
 4. ${
     skipFollowups

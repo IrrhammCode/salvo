@@ -610,6 +610,7 @@ export function WeeklyPlanBoard({
                       onUpdateDraft={(patch) => onUpdateRowDraft?.(selectedRow.id, patch)}
                     />
                     <HonestyChecklist
+                      emailSubject={selectedRow.emailSubject}
                       emailBody={selectedRow.emailBody}
                       followupDay3={selectedRow.followupDay3}
                       followupDay7={selectedRow.followupDay7}

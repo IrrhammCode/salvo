@@ -1586,6 +1586,106 @@ async function main() {
     });
 
     // ===== 8. Overflow matrix: every route + every tab at 3 viewports =====
+    // ===== 7b. P0 features: reply triage, sender health DNS, contact quality, subject audit =====
+    await test("P0: reply triage classifies + applies outcome, sender health checks DNS, contact quality + subject audit", async () => {
+      await setViewport(VIEWPORTS[1]);
+      await seedWorkspace();
+      await sleep(500);
+
+      // Open Cooper Climate Control account drawer from canvas node
+      const opened = await evalJs(`(() => {
+        const node = document.querySelector('[data-account-node="cooperclimatecontrol.com"]');
+        const btn = node?.querySelector("button");
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`);
+      assert(opened, "account node button missing");
+      await sleep(450);
+
+      const drawerText = await evalJs(`document.querySelector('[role="dialog"]')?.innerText ?? ""`);
+      assert(/Reply triage/i.test(drawerText), "drawer missing Reply triage panel");
+      assert(/Shared inbox|Named mailbox|Free-mail/.test(drawerText), "contact hint quality label missing");
+      assert(/Send-Readiness Audit/i.test(drawerText), "send-readiness audit missing");
+      assert(/Subject line deliverable/i.test(drawerText), "subject line check missing from honesty audit");
+
+      // Paste an unsubscribe reply and triage it
+      const filled = await evalJs(`(() => {
+        const ta = document.querySelector('[role="dialog"] textarea[aria-label="Prospect reply text"]');
+        if (!ta) return false;
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
+        setter.call(ta, "Please unsubscribe me from your list.");
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      })()`);
+      assert(filled, "reply textarea missing");
+      await sleep(150);
+      const clickedTriage = await evalJs(`(() => {
+        const btn = Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Triage reply"));
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`);
+      assert(clickedTriage, "Triage reply button missing");
+      await waitFor(
+        `(() => { const d = document.querySelector('[role="dialog"]'); if (!d) return false; const t = d.innerText; return /Unsubscribe/i.test(t) && /Suggested reply/i.test(t); })()`,
+        25000,
+        "reply triage result",
+      );
+      const triaged = await evalJs(`({
+        applyBtn: Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Apply: mark"))?.innerText ?? "",
+        draft: document.querySelector('[role="dialog"]')?.innerText.includes("removed") ?? false,
+      })`);
+      assert(triaged.applyBtn.includes("Lost") && triaged.applyBtn.includes("suppress"), "apply button should mark Lost + suppress");
+      assert(triaged.draft, "suggested reply draft missing");
+
+      // Apply → outcome Lost + domain suppressed
+      await evalJs(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Apply: mark"))?.click()`);
+      await sleep(450);
+      const applied = await evalJs(`({
+        outcome: JSON.parse(localStorage.getItem("salvo_angle_memory_v1") || "{}").outcomes?.["cooperclimatecontrol.com"]?.status ?? null,
+        suppressed: (JSON.parse(localStorage.getItem("salvo_suppression_v1") || "[]")).some((e) => e && e.domain === "cooperclimatecontrol.com"),
+        appliedNote: document.querySelector('[role="dialog"]')?.innerText.includes("Applied") ?? false,
+      })`);
+      assertEq(applied.outcome, "lost", "triage apply did not mark Lost");
+      assert(applied.suppressed, "unsubscribe triage did not suppress domain");
+      assert(applied.appliedNote, "applied confirmation missing");
+
+      // Close drawer
+      await evalJs(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await sleep(250);
+
+      // Sender health card in Settings: check DNS for stripe.com
+      await openTab("settings");
+      await sleep(300);
+      assert(await evalJs(`document.body.innerText.includes("Sender health (deliverability)")`), "sender health card missing");
+      const dnsFocused = await evalJs(`(() => {
+        const input = document.getElementById("sender-domain");
+        if (!input) return false;
+        input.focus();
+        input.select();
+        return true;
+      })()`);
+      assert(dnsFocused, "sender domain input missing");
+      await S("Input.insertText", { text: "stripe.com" });
+      await sleep(250);
+      await evalJs(`Array.from(document.querySelectorAll("#settings button")).find((b) => b.innerText.includes("Check DNS"))?.click()`);
+      await waitFor(
+        `(() => { const t = document.getElementById("settings")?.innerText ?? ""; return /ready to send|needs work|dns check failed|network error|dns lookup failed/i.test(t); })()`,
+        15000,
+        "dns check result",
+      );
+      const dnsText = await evalJs(`document.getElementById("settings")?.innerText ?? ""`);
+      assert(
+        dnsText.includes("MX records") && dnsText.includes("SPF") && dnsText.includes("DKIM") && dnsText.includes("DMARC"),
+        "DNS checklist rows missing",
+      );
+      assert(
+        /ready to send|needs work/i.test(dnsText),
+        "DNS verdict badge missing",
+      );
+    });
+
     await test("zero horizontal overflow at 1440×900, 1280×800, 375×812 across /, /login and all /app sections", async () => {
       for (const vp of VIEWPORTS) {
         await setViewport(vp);

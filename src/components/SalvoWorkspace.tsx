@@ -34,6 +34,8 @@ import { StatusChain } from "@/components/StatusChain";
 import { ScoreRing } from "@/components/ScoreRing";
 import { DomainIcon } from "@/components/DomainIcon";
 import { extractContactHints } from "@/lib/contact-extract";
+import { rankContactHints } from "@/lib/contact-quality";
+import { ReplyTriagePanel } from "@/components/ReplyTriagePanel";
 import { recordCrawlSnapshot } from "@/lib/site-changes";
 import { logActivity } from "@/lib/activity";
 import { appendQualityLog } from "@/lib/quality-eval";
@@ -819,6 +821,7 @@ export function SalvoWorkspace({
               {
                 const ctxRow = rowsRef.current.find((r) => r.id === payload.rowId);
                 const audit = auditEmailHonesty({
+                  emailSubject: resData.emailSubject || "",
                   emailBody: resData.emailBody || "",
                   followupDay3: resData.followupDay3,
                   followupDay7: resData.followupDay7,
@@ -1547,6 +1550,7 @@ export function SalvoWorkspace({
             {
               const ctxRow = rowsRef.current.find((r) => r.id === row.id);
               const audit = auditEmailHonesty({
+                emailSubject: resData.emailSubject || "",
                 emailBody: resData.emailBody || "",
                 followupDay3: resData.followupDay3,
                 followupDay7: resData.followupDay7,
@@ -2719,7 +2723,7 @@ export function SalvoWorkspace({
 
                     {selectedRow.status === "done" &&
                       (() => {
-                        const hints = extractContactHints(selectedRow);
+                        const hints = rankContactHints(extractContactHints(selectedRow));
                         if (hints.length === 0) return null;
                         return (
                           <div className="mt-2 rounded-md border border-border bg-canvas px-2.5 py-2">
@@ -2727,12 +2731,20 @@ export function SalvoWorkspace({
                               Contact hints found on crawled pages · not verified
                             </div>
                             <div className="mt-1 flex flex-wrap gap-1.5">
-                              {hints.map((email) => (
+                              {hints.map((h) => (
                                 <span
-                                  key={email}
-                                  className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink"
+                                  key={h.email}
+                                  title={h.detail}
+                                  className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                                    h.severity === "warn"
+                                      ? "border-amber-300 bg-amber-50 text-amber-900"
+                                      : h.severity === "ok"
+                                        ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                                        : "border-border bg-surface text-ink"
+                                  }`}
                                 >
-                                  {email}
+                                  {h.email}
+                                  <span className="ml-1 text-[9px] uppercase opacity-70">{h.label}</span>
                                 </span>
                               ))}
                             </div>
@@ -2831,6 +2843,19 @@ export function SalvoWorkspace({
                           </label>
                         )}
                       </div>
+                    )}
+
+                    {selectedRow.status === "done" && selectedRow.verdict !== "skip" && (
+                      <ReplyTriagePanel
+                        key={`triage-${selectedRow.id}`}
+                        domain={selectedRow.domain}
+                        companyName={selectedRow.companyName}
+                        outcome={selectedOutcomeStatus}
+                        onApplyStatus={(st) => handleSetOutcome(selectedRow, st)}
+                        onSuppress={() =>
+                          onToggleSuppressed?.(selectedRow.domain, true, selectedRow.companyName)
+                        }
+                      />
                     )}
                   </div>
 
@@ -2977,6 +3002,7 @@ export function SalvoWorkspace({
 
                       {selectedRow.status === "done" && (
                         <HonestyChecklist
+                          emailSubject={selectedRow.emailSubject}
                           emailBody={selectedRow.emailBody}
                           followupDay3={selectedRow.followupDay3}
                           followupDay7={selectedRow.followupDay7}
