@@ -1,21 +1,7 @@
 import Link from "next/link";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  Ban,
-  CalendarDays,
-  Check,
-  CheckCircle2,
-  Gauge,
-  Mail,
-  Minus,
-  MousePointerClick,
-  Zap,
-} from "lucide-react";
-import { AnatomyStepper } from "@/components/AnatomyStepper";
+import { ArrowRight, ArrowUpRight, Check, Minus, Zap } from "lucide-react";
 import { DemoProfileLauncher } from "@/components/DemoProfileLauncher";
 import { FaqAccordion } from "@/components/FaqAccordion";
-import { HeroFlowDemo } from "@/components/HeroFlowDemo";
 import { LandingNav, ScrollProgress } from "@/components/LandingNav";
 import { Reveal } from "@/components/Reveal";
 import { SalvoBrand } from "@/components/SalvoLogo";
@@ -97,13 +83,11 @@ export default function LandingPage() {
         {/* Hero — above the fold on 1280×800 */}
         <section className="border-b border-border">
           <div className="mx-auto max-w-[1180px] px-4 pb-10 pt-10 sm:px-6 sm:pb-12 sm:pt-14">
-            <div className="grid gap-8 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)] lg:items-center lg:gap-10">
-            <div className="min-w-0">
             <p className="animate-fade-up flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-accent">
               <span className="animate-pulse-dot h-1.5 w-1.5 rounded-full bg-accent" />
               Built for founder-led sales · Powered by Fireworks Nexus
             </p>
-            <h1 className="animate-fade-up stagger-1 mt-5 max-w-[960px] font-display text-[42px] font-extrabold leading-[0.95] tracking-[-0.04em] text-ink sm:text-[56px] lg:text-[62px]">
+            <h1 className="animate-fade-up stagger-1 mt-5 max-w-[960px] font-display text-[42px] font-extrabold leading-[0.95] tracking-[-0.04em] text-ink sm:text-[62px] lg:text-[76px]">
               You don&apos;t need 500 leads. You need the{" "}
               <span className="text-accent">right 10</span> this week.
             </h1>
@@ -130,9 +114,6 @@ export default function LandingPage() {
                 <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
               </Link>
             </div>
-            </div>
-            <HeroFlowDemo />
-            </div>
           </div>
 
           {/* Honest Proof Strip — real architecture facts only */}
@@ -155,8 +136,8 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Before vs After */}
-        <section className="border-b border-border bg-canvas">
+        {/* Before vs After (also the "How it works" anchor) */}
+        <section id="how" className="scroll-mt-16 border-b border-border bg-canvas">
           <div className="mx-auto max-w-[1180px] px-4 py-16 sm:px-6">
             <Reveal>
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
@@ -294,261 +275,6 @@ export default function LandingPage() {
                   </p>
                 </article>
               </div>
-            </Reveal>
-          </div>
-        </section>
-
-        {/* Visual Product Anatomy */}
-        <section id="how" className="scroll-mt-16 border-b border-border">
-          <div className="mx-auto max-w-[1180px] px-4 py-16 sm:px-6">
-            <Reveal>
-              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-                <div>
-                  <p className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-ink-subtle">
-                    Product anatomy · static preview
-                  </p>
-                  <h2 className="mt-2 max-w-2xl font-display text-[32px] font-extrabold leading-[1.02] tracking-[-0.03em] text-ink sm:text-[42px]">
-                    Judgment first. Evidence on click. A plan you can actually
-                    send.
-                  </h2>
-                </div>
-                <p className="max-w-xs text-xs leading-relaxed text-ink-muted">
-                  Three screens from a real batch — laid out exactly as the
-                  workspace renders them. Scores are summed in code, never
-                  guessed by the model.
-                </p>
-              </div>
-            </Reveal>
-
-            <AnatomyStepper
-              steps={[
-                { label: "The Verdict", hint: "Who's worth Tuesday — and who to skip" },
-                { label: "Click-to-Trace Evidence", hint: "Every claim traces to a live page" },
-                { label: "Weekly Plan + Follow-Ups", hint: "Tuesday wave, Thursday wave, skips excluded" },
-              ]}
-              panels={[
-              /* 1 · The Verdict */
-              <article key="anatomy-1" className="card-lift flex h-full flex-col rounded-xl border border-border bg-surface p-5 shadow-[0_1px_2px_rgba(17,17,16,0.03)]">
-                  <div className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-ink-subtle">
-                    01 · The Verdict
-                  </div>
-                  <h3 className="mt-1.5 text-base font-bold tracking-tight text-ink">
-                    Who&apos;s worth Tuesday — and who to skip
-                  </h3>
-
-                  <div className="mt-4 overflow-hidden rounded-lg border border-border">
-                    <div className="flex items-center gap-2 bg-ink px-3 py-2 text-canvas">
-                      <span className="animate-pulse-dot h-1.5 w-1.5 rounded-full bg-accent" />
-                      <span className="font-mono text-[10px] font-bold uppercase tracking-[0.12em]">
-                        The Verdict · This Week&apos;s 10
-                      </span>
-                    </div>
-                    <div className="p-3">
-                      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-800">
-                        <CheckCircle2 className="h-3 w-3" />
-                        Worth Your Tuesday — contact these first
-                      </div>
-                      <div className="mt-2 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-canvas px-2.5 py-2">
-                          <div className="min-w-0">
-                            <div className="truncate text-xs font-bold text-ink">
-                              #1 · Applewood Fix-It
-                            </div>
-                            <div className="truncate font-mono text-[10px] text-ink-subtle">
-                              applewoodfixit.com
-                            </div>
-                          </div>
-                          <span className="font-mono text-sm font-bold tabular-nums text-ink">
-                            84
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-canvas px-2.5 py-2">
-                          <div className="min-w-0">
-                            <div className="truncate text-xs font-bold text-ink">
-                              #2 · Baker Brothers Plumbing
-                            </div>
-                            <div className="truncate font-mono text-[10px] text-ink-subtle">
-                              bakerbrothersplumbing.com
-                            </div>
-                          </div>
-                          <span className="font-mono text-sm font-bold tabular-nums text-ink">
-                            79
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="mt-3 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-stone-600">
-                        <Ban className="h-3 w-3" />
-                        Skip — save your shot
-                      </div>
-                      <div className="mt-2 rounded-md border border-border bg-surface-subtle px-2.5 py-2">
-                        <div className="text-xs font-bold text-ink">
-                          roto-rooter.com
-                        </div>
-                        <div className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
-                          National franchise chain — owner-operator offer
-                          doesn&apos;t fit. No follow-ups drafted.
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </article>,
-
-              /* 2 · Click-to-Trace Evidence */
-              <article key="anatomy-2" className="card-lift flex h-full flex-col rounded-xl border border-border bg-surface p-5 shadow-[0_1px_2px_rgba(17,17,16,0.03)]">
-                  <div className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-ink-subtle">
-                    02 · Click-to-Trace Evidence
-                  </div>
-                  <h3 className="mt-1.5 text-base font-bold tracking-tight text-ink">
-                    Every claim traces back to a live page
-                  </h3>
-
-                  <div className="mt-4 flex flex-1 flex-col rounded-lg border border-border bg-canvas p-3">
-                    <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
-                      Email 1 · draft
-                    </div>
-                    <p className="mt-2 text-[13px] leading-relaxed text-ink">
-                      Saw your{" "}
-                      <span className="rounded border border-accent-border bg-accent-soft px-1 py-0.5 font-medium text-accent">
-                        online booking page
-                        <span className="ml-1 align-super font-mono text-[9px]">1</span>
-                      </span>{" "}
-                      — if a call rolls to voicemail during a July install rush,
-                      does the estimate follow-up go out automatically?
-                    </p>
-
-                    <div className="mt-3 flex items-center gap-1.5 font-mono text-[10px] text-ink-subtle">
-                      <MousePointerClick className="h-3 w-3 text-accent" />
-                      click [1] → lights up the source
-                    </div>
-
-                    <div className="mt-2 rounded-md border border-accent-border bg-surface p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] uppercase text-ink-muted">
-                          Pricing
-                        </span>
-                        <span className="font-mono text-[10px] text-ink-subtle">
-                          live crawl
-                        </span>
-                      </div>
-                      <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
-                        &ldquo;Book a technician online in under 60 seconds — 24/7
-                        scheduling across the metro area.&rdquo;
-                      </p>
-                    </div>
-
-                    <div className="mt-auto pt-3">
-                      <div className="rounded-md border border-border bg-surface px-3 py-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
-                            Score equation
-                          </span>
-                          <span className="font-mono text-[10px] text-ink-subtle">
-                            summed in code
-                          </span>
-                        </div>
-                        <div className="mt-1 whitespace-nowrap font-mono text-sm font-bold tabular-nums text-ink">
-                          84 = 26 + 22 + 20 + 16
-                        </div>
-                        <div className="mt-1.5 grid grid-cols-4 gap-1 font-mono text-[9px] uppercase tracking-wide text-ink-subtle">
-                          <span>Segment /30</span>
-                          <span>Budget /25</span>
-                          <span>Timing /25</span>
-                          <span>Access /20</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </article>,
-
-              /* 3 · Weekly Plan + Follow-Ups */
-              <article key="anatomy-3" className="card-lift flex h-full flex-col rounded-xl border border-border bg-surface p-5 shadow-[0_1px_2px_rgba(17,17,16,0.03)]">
-                  <div className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-ink-subtle">
-                    03 · Weekly Plan + Follow-Ups
-                  </div>
-                  <h3 className="mt-1.5 text-base font-bold tracking-tight text-ink">
-                    Tuesday wave, Thursday wave, skips excluded
-                  </h3>
-
-                  <div className="mt-4 space-y-2">
-                    <div className="rounded-lg border border-border bg-canvas p-2.5">
-                      <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-                        <CalendarDays className="h-3 w-3 text-accent" />
-                        Today (Tuesday)
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] text-emerald-800">
-                          applewoodfixit.com
-                        </span>
-                        <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] text-emerald-800">
-                          bakerbrothersplumbing.com
-                        </span>
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-border bg-canvas p-2.5">
-                      <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-                        Thursday Wave
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
-                          teamaustin.com
-                        </span>
-                        <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
-                          abacusplumbing.net
-                        </span>
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-border bg-surface-subtle p-2.5">
-                      <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-stone-600">
-                        Skip Entirely
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        <span className="rounded border border-stone-300 bg-stone-100 px-1.5 py-0.5 font-mono text-[10px] text-stone-700">
-                          roto-rooter.com
-                        </span>
-                        <span className="rounded border border-stone-300 bg-stone-100 px-1.5 py-0.5 font-mono text-[10px] text-stone-700">
-                          servpro.com
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 rounded-lg border border-border bg-canvas p-2.5">
-                    <div className="flex items-center gap-1.5">
-                      <Mail className="h-3 w-3 text-ink-muted" />
-                      <div className="inline-flex rounded-md border border-border bg-surface p-0.5 font-mono text-[10px]">
-                        <span className="rounded px-1.5 py-0.5 text-ink-subtle">
-                          Email 1
-                        </span>
-                        <span className="rounded bg-ink px-1.5 py-0.5 font-medium text-canvas">
-                          Day 3
-                        </span>
-                        <span className="rounded px-1.5 py-0.5 text-ink-subtle">
-                          Day 7
-                        </span>
-                      </div>
-                    </div>
-                    <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-                      &ldquo;One more detail I noticed on your careers page —
-                      you&apos;re hiring two dispatchers. Text-back usually
-                      removes the busiest callback window first. Worth a
-                      look?&rdquo;
-                    </p>
-                    <p className="mt-2 font-mono text-[10px] text-ink-subtle">
-                      New signal on Day 3 · low-pressure close on Day 7 · Skip
-                      rows get none
-                    </p>
-                  </div>
-                </article>,
-              ]}
-            />
-
-            <Reveal>
-              <p className="mt-4 flex items-center gap-1.5 font-mono text-[10px] text-ink-subtle">
-                <Gauge className="h-3 w-3" />
-                Static layout preview using real preset domains — run the
-                workspace for live scores and drafts.
-              </p>
             </Reveal>
           </div>
         </section>

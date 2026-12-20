@@ -194,3 +194,13 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 
 - `pnpm typecheck && pnpm build` clean; taste gate PASS; `pnpm test` 21/21; `pnpm test:e2e` 17/17 — canvas test now covers toolbar controls, 5-angle re-angle node, batches node, filter dimming, CSV export content, and Edit-inputs jump.
 - 10-account canvas fits one screen at 1920×1015 (79%) and 1280×800 (59%), zero overflow.
+
+
+---
+
+## Pass #8 — Remove All Mock / Static-Preview Content
+
+- Deleted the mock hero demo (`HeroFlowDemo`) and the static Product Anatomy previews (`AnatomyStepper` + hardcoded sample companies/scores) from the landing page; removed both component files.
+- Hero restored to a full-width editorial layout; `#how` anchor now points to the Before/After section so navigation stays intact.
+- Landing now shows only honest architecture facts and real demo-entry links; every account/score appears only after a real live batch in the workspace.
+- E2E landing test updated to assert no "static preview" / "Product anatomy" / mock company names remain (17/17); docs aligned.

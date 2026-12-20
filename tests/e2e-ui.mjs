@@ -517,7 +517,7 @@ async function main() {
     });
 
     // ===== 1b. Landing interactive motion & new sections =====
-    await test("landing: hero flow demo phases, anatomy stepper, FAQ accordion, scroll progress, skip link", async () => {
+    await test("landing: no mock/static previews, FAQ accordion, scroll progress, skip link", async () => {
       await clearStorage();
       await setViewport({ name: "1280x800", width: 1280, height: 800 });
       await goto("/");
@@ -525,29 +525,13 @@ async function main() {
       const skip = await evalJs(`!!document.querySelector('a[href="#main-content"]')`);
       assert(skip, "skip-to-content link missing");
 
-      // Hero flow demo: manual phase switching + pause control
-      const paused = await evalJs(`(() => {
-        const btn = document.querySelector('button[aria-label="Pause animation"]');
-        if (!btn) return false;
-        btn.click();
-        return true;
-      })()`);
-      assert(paused, "hero demo pause control missing");
-      await evalJs(`Array.from(document.querySelectorAll('button')).find(b => b.innerText.includes("JUDGE"))?.click()`);
-      await sleep(250);
-      const judgeVisible = await evalJs(`document.body.innerText.includes("Worth Your Tuesday — contact these 3 first")`);
-      assert(judgeVisible, "hero demo judge phase not shown");
-      await evalJs(`Array.from(document.querySelectorAll('button')).find(b => b.innerText.includes("DRAFT"))?.click()`);
-      await sleep(250);
-      const draftVisible = await evalJs(`document.body.innerText.includes("Email 1 · grounded draft")`);
-      assert(draftVisible, "hero demo draft phase not shown");
-
-      // Anatomy stepper switches active card
-      const stepped = await clickText("button", "Click-to-Trace Evidence");
-      assert(stepped, "anatomy step button missing");
-      await sleep(250);
-      const pressed = await evalJs(`Array.from(document.querySelectorAll("button")).find(b => b.innerText.includes("Click-to-Trace Evidence"))?.getAttribute("aria-pressed")`);
-      assertEq(pressed, "true", "anatomy stepper active state");
+      // No mock / static-preview sample content may ship on the landing page
+      const noMocks = await evalJs(`({
+        staticPreview: document.body.innerText.toLowerCase().includes("static preview"),
+        anatomy: document.body.innerText.toLowerCase().includes("product anatomy"),
+        mockCompany: document.body.innerText.includes("Applewood Fix-It") || document.body.innerText.includes("Baker Brothers Plumbing"),
+      })`);
+      assert(!noMocks.staticPreview && !noMocks.anatomy && !noMocks.mockCompany, "mock/static preview content still on landing page");
 
       // FAQ accordion toggles with aria-expanded
       const faqClicked = await clickText("button", "Does Salvo send emails");
