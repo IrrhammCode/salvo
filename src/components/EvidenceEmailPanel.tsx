@@ -117,7 +117,10 @@ export function EvidenceEmailPanel({
       <div className="rounded-lg border border-border bg-surface p-3.5">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <Mail className="h-3.5 w-3.5 text-ink-muted" />
+            <Mail className="h-3.5 w-3.5 text-accent" />
+            <span className="text-[11px] font-bold uppercase tracking-wider text-ink">
+              3-Touch Outreach
+            </span>
             <div className="inline-flex rounded-md border border-border bg-canvas p-0.5 text-[11px]">
               <button
                 type="button"
@@ -210,7 +213,7 @@ export function EvidenceEmailPanel({
         {effectiveTab === "day0" && emailSubject && (
           <div className="mb-2 border-b border-border pb-2 text-xs">
             <span className="font-mono text-ink-subtle">Subject: </span>
-            <span className="font-semibold text-ink">{emailSubject}</span>
+            <span className="font-bold text-ink">{emailSubject}</span>
           </div>
         )}
 
@@ -284,7 +287,7 @@ export function EvidenceEmailPanel({
       {signals.length > 0 && (
         <div className="rounded-lg border border-border bg-canvas p-3">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
               Evidence Chain ({signals.length} pulled from live site)
             </span>
             {pinnedSignalId !== null && (
@@ -329,7 +332,7 @@ export function EvidenceEmailPanel({
                       >
                         {sig.id}
                       </span>
-                      <span className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-ink-muted">
+                      <span className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-ink-muted">
                         {sig.source}
                       </span>
                     </div>

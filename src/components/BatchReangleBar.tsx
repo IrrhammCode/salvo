@@ -41,13 +41,13 @@ export function BatchReangleBar({
       : null;
 
   return (
-    <section className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_2px_rgba(17,17,16,0.03)]">
+    <section className="animate-fade-up rounded-xl border border-border bg-surface p-4 shadow-[0_1px_2px_rgba(17,17,16,0.03)]">
       {/* Live Whole-Batch Re-Angle Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Zap className="h-4 w-4 fill-accent text-accent" />
           <div>
-            <div className="text-xs font-semibold text-ink">
+            <div className="text-xs font-bold text-ink">
               Re-angle all {doneRowCount} accounts live (~2s, zero re-crawl)
             </div>
             <div className="text-[11px] text-ink-muted">
@@ -110,7 +110,7 @@ export function BatchReangleBar({
       {testedAngles.length >= 2 && (
         <div className="mt-4 border-t border-border pt-3.5">
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
               <Sparkles className="h-3.5 w-3.5 text-accent" />
               Compare Angles ({testedAngles.length} tested on this batch)
             </div>
@@ -141,11 +141,11 @@ export function BatchReangleBar({
                 >
                   <div className="flex w-full items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-semibold text-ink">
+                      <span className="text-xs font-bold text-ink">
                         {snap.label}
                       </span>
                       {isWinner && (
-                        <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent">
+                        <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-bold text-accent">
                           Strongest
                         </span>
                       )}
@@ -173,7 +173,7 @@ export function BatchReangleBar({
 
                   {snap.strongestHook && (
                     <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-ink-muted">
-                      <span className="font-semibold text-ink">
+                      <span className="font-bold text-ink">
                         {snap.strongestCompany}:
                       </span>{" "}
                       {snap.strongestHook}

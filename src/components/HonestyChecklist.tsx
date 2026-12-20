@@ -44,7 +44,7 @@ export function HonestyChecklist({
   return (
     <div className="rounded-lg border border-border bg-canvas p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
           <ShieldCheck className="h-3.5 w-3.5 text-ink" />
           <span>Send-Readiness Audit</span>
         </div>
@@ -73,7 +73,7 @@ export function HonestyChecklist({
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
             )}
             <div className="min-w-0 flex-1">
-              <span className="font-semibold text-ink">{check.label}: </span>
+              <span className="font-bold text-ink">{check.label}: </span>
               <span className="text-ink-muted">{check.detail}</span>
             </div>
           </div>

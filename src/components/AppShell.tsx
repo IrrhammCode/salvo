@@ -26,6 +26,7 @@ import {
   type PresetRunRequest,
 } from "@/components/SalvoWorkspace";
 import { WeeklyPlanBoard } from "@/components/WeeklyPlanBoard";
+import { SalvoBrand } from "@/components/SalvoLogo";
 import {
   clearAngleMemory,
   loadAngleMemory,
@@ -82,14 +83,6 @@ function formatSavedAt(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
-}
-
-function SalvoMark() {
-  return (
-    <span className="flex h-7 w-7 items-center justify-center rounded-md bg-ink text-canvas">
-      <Zap className="h-3.5 w-3.5 fill-accent text-accent" />
-    </span>
-  );
 }
 
 function batchShortLabel(batch: SavedWeeklyBatch): string {
@@ -503,16 +496,13 @@ export function AppShell() {
               href="/"
               className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:hidden"
             >
-              <SalvoMark />
-              <span className="hidden text-[15px] font-semibold tracking-tight text-ink sm:inline">
-                Salvo
-              </span>
+              <SalvoBrand size="sm" />
             </Link>
-            <span className="truncate text-[13px] font-semibold tracking-tight text-ink sm:text-sm lg:hidden">
+            <span className="truncate text-[13px] font-bold tracking-tight text-ink sm:text-sm lg:hidden">
               {currentNav.label}
             </span>
             <span className="hidden items-center gap-2 lg:flex">
-              <span className="text-sm font-semibold tracking-tight text-ink">
+              <span className="text-sm font-bold tracking-tight text-ink">
                 {currentNav.label}
               </span>
               <span className="font-mono text-[10px] text-ink-subtle">
@@ -530,7 +520,7 @@ export function AppShell() {
             </span>
             <span
               title={`${activeProfile.name} · Demo founder`}
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-accent-border bg-accent-soft font-mono text-[10px] font-semibold text-accent sm:hidden"
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-accent-border bg-accent-soft font-mono text-[10px] font-bold text-accent sm:hidden"
             >
               {activeProfile.initials}
             </span>
@@ -606,15 +596,7 @@ export function AppShell() {
         {/* Slim persistent left sidebar (desktop) */}
         <aside className="hidden w-[236px] shrink-0 border-r border-border bg-canvas lg:sticky lg:top-14 lg:flex lg:h-[calc(100vh-3.5rem)] lg:flex-col lg:overflow-y-auto">
           <div className="flex h-12 shrink-0 items-center border-b border-border/70 px-4">
-            <Link
-              href="/"
-              className="flex items-center gap-2.5 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              <SalvoMark />
-              <span className="text-[15px] font-semibold tracking-tight text-ink">
-                Salvo
-              </span>
-            </Link>
+            <SalvoBrand href="/" size="md" />
           </div>
 
           <nav
@@ -630,7 +612,7 @@ export function AppShell() {
                   type="button"
                   onClick={() => selectTab(item.id)}
                   aria-current={active ? "page" : undefined}
-                  className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition ${
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition-all duration-200 ${
                     active
                       ? "bg-ink text-canvas"
                       : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
@@ -718,12 +700,12 @@ export function AppShell() {
               title={`${activeProfile.email} · manage demo profile`}
               className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-surface p-2.5 text-left transition hover:border-ink"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-ink font-mono text-[10px] font-semibold text-canvas">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-ink font-mono text-[10px] font-bold text-canvas">
                 {activeProfile.initials}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
-                  <span className="truncate text-xs font-semibold text-ink">
+                  <span className="truncate text-xs font-bold text-ink">
                     {activeProfile.name}
                   </span>
                   <span className="shrink-0 rounded border border-accent-border bg-accent-soft px-1 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wide text-accent">
@@ -748,14 +730,14 @@ export function AppShell() {
         {/* Tab content */}
         <div className="min-w-0 flex-1">
           {tab === "dashboard" && (
-            <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-5 sm:px-6">
+            <div className="animate-tab-in mx-auto flex w-full max-w-[1200px] flex-col gap-5 px-4 py-5 sm:px-6">
               {/* Greeting */}
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <p className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-accent">
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-accent">
                     {activeProfile.role} · {activeProfile.presetTag}
                   </p>
-                  <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-ink">
+                  <h1 className="mt-1.5 font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-ink">
                     Welcome back, {activeProfile.name}
                   </h1>
                   <p className="mt-1 max-w-2xl text-xs leading-relaxed text-ink-muted">
@@ -766,7 +748,7 @@ export function AppShell() {
                 <button
                   type="button"
                   onClick={() => selectTab("researcher")}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-ink px-3.5 py-2 text-xs font-semibold text-canvas transition hover:bg-ink/90"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-ink px-3.5 py-2 text-xs font-bold text-canvas transition hover:bg-ink/90"
                 >
                   Open Researcher
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -783,10 +765,10 @@ export function AppShell() {
                   <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
                     <div className="flex flex-wrap items-end justify-between gap-2">
                       <div>
-                        <p className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-accent">
+                        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-accent">
                           Founder quick-start
                         </p>
-                        <h2 className="mt-1 text-base font-semibold tracking-tight text-ink">
+                        <h2 className="mt-1 text-base font-bold tracking-tight text-ink">
                           Your first 10 accounts in about 5 seconds
                         </h2>
                       </div>
@@ -811,13 +793,13 @@ export function AppShell() {
                       ].map((step, idx) => (
                         <li
                           key={step.title}
-                          className="flex items-start gap-2.5 rounded-lg border border-border bg-canvas p-3"
+                          className="flex items-start gap-2.5 rounded-lg border border-border bg-canvas p-3 transition-colors hover:border-border-strong"
                         >
-                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-ink font-mono text-[10px] font-semibold tabular-nums text-canvas">
+                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-ink font-mono text-[10px] font-bold tabular-nums text-canvas">
                             {idx + 1}
                           </span>
                           <span className="min-w-0">
-                            <span className="block text-xs font-semibold text-ink">
+                            <span className="block text-xs font-bold text-ink">
                               {step.title}
                             </span>
                             <span className="mt-0.5 block text-[11px] leading-relaxed text-ink-muted">
@@ -832,7 +814,7 @@ export function AppShell() {
                   {/* Prominent 1-click launch cards */}
                   <section>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="text-sm font-semibold tracking-tight text-ink">
+                      <h2 className="text-sm font-bold tracking-tight text-ink">
                         Launch your first weekly batch
                       </h2>
                       <span className="font-mono text-[11px] text-ink-subtle">
@@ -847,7 +829,7 @@ export function AppShell() {
                             key={preset.id}
                             type="button"
                             onClick={() => handleQuickLaunch(preset.id)}
-                            className="group flex cursor-pointer flex-col items-start rounded-xl border border-border bg-surface p-5 text-left transition hover:border-ink"
+                            className="card-lift group flex cursor-pointer flex-col items-start rounded-xl border border-border bg-surface p-5 text-left hover:border-ink"
                           >
                             <span className="flex w-full items-center justify-between gap-2">
                               <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-accent">
@@ -857,7 +839,7 @@ export function AppShell() {
                                 {preset.domains.length} domains
                               </span>
                             </span>
-                            <span className="mt-2 block text-base font-semibold tracking-tight text-ink">
+                            <span className="mt-2 block text-base font-bold tracking-tight text-ink">
                               {isServices
                                 ? "Launch Services Batch"
                                 : "Launch SaaS Batch"}
@@ -883,7 +865,7 @@ export function AppShell() {
                                 +{preset.domains.length - 4} more
                               </span>
                             </span>
-                            <span className="mt-auto inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white transition group-hover:bg-accent-hover">
+                            <span className="mt-auto inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-bold text-white transition group-hover:bg-accent-hover">
                               <Play className="h-2.5 w-2.5 fill-current" />
                               Launch 10 Accounts Live (~5s)
                               <ArrowRight className="h-3.5 w-3.5" />
@@ -899,7 +881,7 @@ export function AppShell() {
                       <button
                         type="button"
                         onClick={() => selectTab("researcher")}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-ink"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-bold text-ink transition hover:border-ink"
                       >
                         Or paste your own 10 domains
                         <ArrowUpRight className="h-3.5 w-3.5" />
@@ -911,44 +893,44 @@ export function AppShell() {
                 <>
               {/* 4 honest local KPI cards */}
               <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className="rounded-xl border border-border bg-surface px-4 py-3.5">
+                <div className="animate-fade-up stagger-1 rounded-xl border border-border bg-surface px-4 py-3.5 transition-colors hover:border-border-strong">
                   <div className="text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
                     Batches Run
                   </div>
-                  <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ink">
+                  <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-ink">
                     {kpis.batchesRun}
                   </div>
                   <div className="mt-0.5 text-[11px] text-ink-muted">
                     real batches saved locally
                   </div>
                 </div>
-                <div className="rounded-xl border border-border bg-surface px-4 py-3.5">
+                <div className="animate-fade-up stagger-2 rounded-xl border border-border bg-surface px-4 py-3.5 transition-colors hover:border-border-strong">
                   <div className="text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
                     Accounts Judged
                   </div>
-                  <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ink">
+                  <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-ink">
                     {kpis.accountsJudged}
                   </div>
                   <div className="mt-0.5 text-[11px] text-ink-muted">
                     across your saved batches
                   </div>
                 </div>
-                <div className="rounded-xl border border-border bg-surface px-4 py-3.5">
+                <div className="animate-fade-up stagger-3 rounded-xl border border-border bg-surface px-4 py-3.5 transition-colors hover:border-border-strong">
                   <div className="text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
                     Worth Tuesday
                   </div>
-                  <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-emerald-700">
+                  <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-emerald-700">
                     {kpis.worthTuesday}
                   </div>
                   <div className="mt-0.5 text-[11px] text-ink-muted">
                     Contact verdicts in saved batches
                   </div>
                 </div>
-                <div className="rounded-xl border border-border bg-surface px-4 py-3.5">
+                <div className="animate-fade-up stagger-4 rounded-xl border border-border bg-surface px-4 py-3.5 transition-colors hover:border-border-strong">
                   <div className="text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
                     Contacted / Replied
                   </div>
-                  <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ink">
+                  <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-ink">
                     {kpis.contacted}
                     <span className="text-ink-subtle"> / </span>
                     <span className="text-emerald-700">{kpis.replied}</span>
@@ -964,10 +946,10 @@ export function AppShell() {
                 <section className="rounded-xl bg-ink p-4 text-canvas sm:p-5">
                   <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                     <div className="min-w-0">
-                      <p className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-accent">
+                      <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-accent">
                         Continue this week&apos;s batch
                       </p>
-                      <h2 className="mt-1 truncate text-base font-semibold tracking-tight text-canvas">
+                      <h2 className="mt-1 truncate text-base font-bold tracking-tight text-canvas">
                         {weeklyBatch.presetTag ?? "Custom batch"}
                       </h2>
                       <p className="mt-0.5 line-clamp-1 max-w-xl text-xs text-canvas/70">
@@ -991,7 +973,7 @@ export function AppShell() {
                       <button
                         type="button"
                         onClick={() => handleOpenWeeklyPlan(weeklyBatch)}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-accent-hover"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-bold text-white transition hover:bg-accent-hover"
                       >
                         Open Weekly Plan
                         <ArrowRight className="h-3.5 w-3.5" />
@@ -999,7 +981,7 @@ export function AppShell() {
                       <button
                         type="button"
                         onClick={() => handleOpenSavedBatch(weeklyBatch)}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-canvas/25 px-3.5 py-2 text-xs font-semibold text-canvas transition hover:border-canvas"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-canvas/25 px-3.5 py-2 text-xs font-bold text-canvas transition hover:border-canvas"
                       >
                         Open in Researcher
                       </button>
@@ -1013,7 +995,7 @@ export function AppShell() {
                 <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <h2 className="text-sm font-semibold tracking-tight text-ink">
+                      <h2 className="text-sm font-bold tracking-tight text-ink">
                         Local Angle Performance
                       </h2>
                       <p className="mt-0.5 text-[11px] text-ink-muted">
@@ -1038,7 +1020,7 @@ export function AppShell() {
                           className="rounded-lg border border-border bg-canvas p-3"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-xs font-semibold text-ink">
+                            <span className="truncate text-xs font-bold text-ink">
                               {entry.label}
                             </span>
                             {memorySummary.recommendedAngle === entry.angle && (
@@ -1076,7 +1058,7 @@ export function AppShell() {
               {/* Quick-Launch Presets */}
               <section>
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold tracking-tight text-ink">
+                  <h2 className="text-sm font-bold tracking-tight text-ink">
                     Quick-launch a weekly batch
                   </h2>
                   <span className="font-mono text-[11px] text-ink-subtle">
@@ -1089,7 +1071,7 @@ export function AppShell() {
                       key={preset.id}
                       type="button"
                       onClick={() => handleQuickLaunch(preset.id)}
-                      className="group flex cursor-pointer flex-col items-start rounded-xl border border-border bg-surface p-4 text-left transition hover:border-ink"
+                      className="card-lift group flex cursor-pointer flex-col items-start rounded-xl border border-border bg-surface p-4 text-left hover:border-ink"
                     >
                       <div className="flex w-full items-center justify-between gap-2">
                         <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-accent">
@@ -1101,7 +1083,7 @@ export function AppShell() {
                           <ArrowUpRight className="h-3.5 w-3.5" />
                         </span>
                       </div>
-                      <div className="mt-1.5 text-sm font-semibold text-ink">
+                      <div className="mt-1.5 text-sm font-bold text-ink">
                         {preset.name}
                       </div>
                       <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
@@ -1129,7 +1111,7 @@ export function AppShell() {
               <section className="overflow-hidden rounded-xl border border-border bg-surface">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
                   <div>
-                    <h2 className="text-sm font-semibold tracking-tight text-ink">
+                    <h2 className="text-sm font-bold tracking-tight text-ink">
                       Recent Weekly Batches
                     </h2>
                     <p className="text-[11px] text-ink-muted">
@@ -1330,7 +1312,7 @@ export function AppShell() {
           )}
 
           {/* Researcher — always mounted so a live run survives tab switches */}
-          <div className={tab === "researcher" ? "block" : "hidden"}>
+          <div className={tab === "researcher" ? "animate-tab-in block" : "hidden"}>
             <SalvoWorkspace
               key={`${activeProfile.id}-${workspaceNonce}`}
               embedded
@@ -1348,6 +1330,7 @@ export function AppShell() {
           </div>
 
           {tab === "weekly" && (
+            <div className="animate-tab-in">
             <WeeklyPlanBoard
               batch={weeklyBatch}
               profileName={activeProfile.name}
@@ -1355,12 +1338,13 @@ export function AppShell() {
               onSetOutcome={handleSetOutcome}
               onRunPreset={handleQuickLaunch}
             />
+            </div>
           )}
 
           {tab === "profile" && (
-            <div className="mx-auto flex w-full max-w-[960px] flex-col gap-5 px-4 py-5 sm:px-6">
+            <div className="animate-tab-in mx-auto flex w-full max-w-[960px] flex-col gap-5 px-4 py-5 sm:px-6">
               <div>
-                <h1 className="text-xl font-semibold tracking-tight text-ink">
+                <h1 className="font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-ink">
                   Demo Profile
                 </h1>
                 <p className="mt-1 text-xs leading-relaxed text-ink-muted">
@@ -1371,7 +1355,7 @@ export function AppShell() {
 
               {/* Switch demo profile */}
               <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
-                <h2 className="text-sm font-semibold tracking-tight text-ink">
+                <h2 className="text-sm font-bold tracking-tight text-ink">
                   Switch demo profile
                 </h2>
                 <p className="mt-0.5 text-[11px] text-ink-muted">
@@ -1386,7 +1370,7 @@ export function AppShell() {
                         key={profile.id}
                         type="button"
                         onClick={() => handleSwitchProfile(profile.id)}
-                        className={`flex cursor-pointer flex-col rounded-xl border p-4 text-left transition ${
+                        className={`card-lift flex cursor-pointer flex-col rounded-xl border p-4 text-left ${
                           isActive
                             ? "border-ink bg-canvas"
                             : "border-border bg-canvas hover:border-border-strong"
@@ -1394,11 +1378,11 @@ export function AppShell() {
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2.5">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-ink font-mono text-[11px] font-semibold text-canvas">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-ink font-mono text-[11px] font-bold text-canvas">
                               {profile.initials}
                             </span>
                             <div className="min-w-0">
-                              <div className="text-sm font-semibold text-ink">
+                              <div className="text-sm font-bold text-ink">
                                 {profile.name}
                               </div>
                               <div className="text-[11px] text-ink-muted">
@@ -1431,7 +1415,7 @@ export function AppShell() {
               <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-sm font-semibold tracking-tight text-ink">
+                    <h2 className="text-sm font-bold tracking-tight text-ink">
                       Default offer &amp; target buyer · {activeProfile.name}
                     </h2>
                     <p className="mt-0.5 text-[11px] text-ink-muted">
@@ -1457,7 +1441,7 @@ export function AppShell() {
                   <div>
                     <label
                       htmlFor="profile-offer"
-                      className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-muted"
+                      className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-ink-muted"
                     >
                       Default offer (1–2 lines)
                     </label>
@@ -1475,7 +1459,7 @@ export function AppShell() {
                   <div className="max-w-md">
                     <label
                       htmlFor="profile-persona"
-                      className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-muted"
+                      className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-ink-muted"
                     >
                       Default target buyer
                     </label>
@@ -1499,7 +1483,7 @@ export function AppShell() {
                     disabled={
                       offerDraft.trim().length < 10 || personaDraft.trim().length < 2
                     }
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-bold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Check className="h-3.5 w-3.5" />
                     Save defaults
@@ -1516,7 +1500,7 @@ export function AppShell() {
               <section className="rounded-xl border border-border bg-surface p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-sm font-semibold tracking-tight text-ink">
+                    <h2 className="text-sm font-bold tracking-tight text-ink">
                       Fireworks Nexus status &amp; speed test
                     </h2>
                     <p className="mt-0.5 text-[11px] text-ink-muted">
@@ -1544,7 +1528,7 @@ export function AppShell() {
                     <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
                       Status
                     </div>
-                    <div className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-ink">
+                    <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-ink">
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
                           health
@@ -1567,7 +1551,7 @@ export function AppShell() {
                     <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
                       Default model
                     </div>
-                    <div className="mt-1 truncate font-mono text-xs font-semibold text-ink">
+                    <div className="mt-1 truncate font-mono text-xs font-bold text-ink">
                       {health?.defaultModel ?? "—"}
                     </div>
                   </div>
@@ -1575,7 +1559,7 @@ export function AppShell() {
                     <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
                       Routed label
                     </div>
-                    <div className="mt-1 truncate font-mono text-xs font-semibold text-ink">
+                    <div className="mt-1 truncate font-mono text-xs font-bold text-ink">
                       {health?.defaultModelShort ?? "—"}
                     </div>
                   </div>
@@ -1589,7 +1573,7 @@ export function AppShell() {
                 <div className="mt-4 border-t border-border pt-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="text-xs font-semibold text-ink">
+                      <div className="text-xs font-bold text-ink">
                         Speed test
                       </div>
                       <p className="mt-0.5 text-[11px] text-ink-muted">
@@ -1601,7 +1585,7 @@ export function AppShell() {
                       type="button"
                       onClick={() => void handleNexusPing()}
                       disabled={pingRunning}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-accent-hover disabled:cursor-wait disabled:opacity-60"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-bold text-white transition hover:bg-accent-hover disabled:cursor-wait disabled:opacity-60"
                     >
                       {pingRunning ? (
                         <>
@@ -1632,7 +1616,7 @@ export function AppShell() {
                           </div>
                           <div
                             title={pingResult.model}
-                            className="mt-1 truncate font-mono text-xs font-semibold text-ink"
+                            className="mt-1 truncate font-mono text-xs font-bold text-ink"
                           >
                             {pingResult.model}
                           </div>
@@ -1641,7 +1625,7 @@ export function AppShell() {
                           <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
                             TTFT
                           </div>
-                          <div className="mt-1 font-mono text-xs font-semibold tabular-nums text-ink">
+                          <div className="mt-1 font-mono text-xs font-bold tabular-nums text-ink">
                             {Math.round(pingResult.ttftMs)} ms
                           </div>
                         </div>
@@ -1649,7 +1633,7 @@ export function AppShell() {
                           <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
                             Decode speed
                           </div>
-                          <div className="mt-1 font-mono text-xs font-semibold tabular-nums text-ink">
+                          <div className="mt-1 font-mono text-xs font-bold tabular-nums text-ink">
                             {Math.round(pingResult.tokensPerSec)} tok/s
                           </div>
                         </div>
@@ -1657,7 +1641,7 @@ export function AppShell() {
                           <div className="font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
                             Tokens · total
                           </div>
-                          <div className="mt-1 font-mono text-xs font-semibold tabular-nums text-ink">
+                          <div className="mt-1 font-mono text-xs font-bold tabular-nums text-ink">
                             {pingResult.completionTokens} ·{" "}
                             {(pingResult.elapsedMs / 1000).toFixed(2)}s
                           </div>
@@ -1677,7 +1661,7 @@ export function AppShell() {
               <section className="rounded-xl border border-red-200 bg-surface p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="max-w-lg">
-                    <h2 className="flex items-center gap-1.5 text-sm font-semibold tracking-tight text-ink">
+                    <h2 className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-ink">
                       <ShieldCheck className="h-4 w-4 text-ink-muted" />
                       Clear All Local Data
                     </h2>
@@ -1694,7 +1678,7 @@ export function AppShell() {
                         setConfirmClear(true);
                         setClearedNotice(false);
                       }}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-800 transition hover:border-red-300 hover:bg-red-100"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-800 transition hover:border-red-300 hover:bg-red-100"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       Clear All Local Data
@@ -1703,7 +1687,7 @@ export function AppShell() {
                 </div>
                 {confirmClear && (
                   <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3">
-                    <p className="text-xs font-semibold text-red-900">
+                    <p className="text-xs font-bold text-red-900">
                       Clear everything saved in this browser?
                     </p>
                     <p className="mt-1 text-[11px] leading-relaxed text-red-800">
@@ -1717,7 +1701,7 @@ export function AppShell() {
                       <button
                         type="button"
                         onClick={handleClearAllLocalData}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-red-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-red-800"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-red-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-red-800"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Yes, clear everything
@@ -1725,7 +1709,7 @@ export function AppShell() {
                       <button
                         type="button"
                         onClick={() => setConfirmClear(false)}
-                        className="inline-flex cursor-pointer items-center rounded-lg border border-border bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-ink"
+                        className="inline-flex cursor-pointer items-center rounded-lg border border-border bg-surface px-3.5 py-2 text-xs font-bold text-ink transition hover:border-ink"
                       >
                         Cancel
                       </button>
@@ -1747,7 +1731,7 @@ export function AppShell() {
       {/* How it works dialog */}
       {howOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4"
+          className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setHowOpen(false);
           }}
@@ -1756,16 +1740,16 @@ export function AppShell() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="app-how-it-works-title"
-            className="w-full max-w-lg rounded-xl border border-border bg-surface p-5 shadow-[0_8px_24px_rgba(17,17,16,0.12)]"
+            className="animate-scale-in w-full max-w-lg rounded-xl border border-border bg-surface p-5 shadow-[0_8px_24px_rgba(17,17,16,0.12)]"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-accent">
+                <div className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-accent">
                   How it works
                 </div>
                 <h2
                   id="app-how-it-works-title"
-                  className="mt-1 text-base font-semibold tracking-tight text-ink"
+                  className="mt-1 text-base font-bold tracking-tight text-ink"
                 >
                   Ten accounts, judged and drafted in ~5 seconds
                 </h2>
@@ -1800,11 +1784,11 @@ export function AppShell() {
                 },
               ].map((step, idx) => (
                 <li key={step.title} className="flex items-start gap-3">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-ink font-mono text-[10px] font-semibold tabular-nums text-canvas">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-ink font-mono text-[10px] font-bold tabular-nums text-canvas">
                     {idx + 1}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-ink">{step.title}</div>
+                    <div className="text-xs font-bold text-ink">{step.title}</div>
                     <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
                       {step.body}
                     </p>

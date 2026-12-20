@@ -92,11 +92,11 @@ export function WeeklyRhythmPanel({
   return (
     <div className="space-y-4">
       {/* Wave 1: Today / Tuesday */}
-      <div className="overflow-hidden rounded-xl border border-emerald-200 bg-surface">
+      <div className="animate-fade-up overflow-hidden rounded-xl border border-emerald-200 bg-surface shadow-[0_1px_2px_rgba(17,17,16,0.04)]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200/80 bg-emerald-50/70 px-4 py-2.5">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-700" />
-            <span className="text-xs font-semibold text-emerald-950">
+            <span className="text-xs font-bold text-emerald-950">
               Today (Tuesday) — Priority Wave ({grouped.today.length})
             </span>
           </div>
@@ -114,7 +114,7 @@ export function WeeklyRhythmPanel({
                   <div
                     key={row.id}
                     onClick={() => onSelectRow(row.id)}
-                    className={`cursor-pointer rounded-lg border p-3 transition ${
+                    className={`cursor-pointer rounded-lg border p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(17,17,16,0.06)] ${
                       selected
                         ? "border-accent bg-accent-soft/45"
                         : "border-border bg-canvas/60 hover:border-ink"
@@ -122,14 +122,14 @@ export function WeeklyRhythmPanel({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-ink font-mono text-[10px] font-semibold text-canvas">
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-ink font-mono text-[10px] font-bold text-canvas">
                           {idx + 1}
                         </span>
-                        <span className="truncate text-xs font-semibold text-ink">
+                        <span className="truncate text-xs font-bold text-ink">
                           {row.companyName}
                         </span>
                       </div>
-                      <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-emerald-800">
+                      <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-emerald-800">
                         {row.icpScore}/100
                       </span>
                     </div>
@@ -172,7 +172,7 @@ export function WeeklyRhythmPanel({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-canvas px-4 py-2.5">
           <div className="flex items-center gap-2">
             <Calendar className="h-4 w-4 text-ink-muted" />
-            <span className="text-xs font-semibold text-ink">
+            <span className="text-xs font-bold text-ink">
               Thursday Wave — Second Pass ({grouped.thursday.length})
             </span>
           </div>
@@ -191,17 +191,17 @@ export function WeeklyRhythmPanel({
                   <div
                     key={row.id}
                     onClick={() => onSelectRow(row.id)}
-                    className={`cursor-pointer rounded-lg border p-3 transition ${
+                    className={`cursor-pointer rounded-lg border p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_12px_rgba(17,17,16,0.06)] ${
                       selected
                         ? "border-accent bg-accent-soft/45"
                         : "border-border bg-canvas/60 hover:border-ink"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold text-ink">
+                      <span className="truncate text-xs font-bold text-ink">
                         {row.companyName}
                       </span>
-                      <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-amber-800">
+                      <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-amber-800">
                         {row.icpScore}/100
                       </span>
                     </div>
@@ -229,7 +229,7 @@ export function WeeklyRhythmPanel({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-subtle/80 px-4 py-2.5">
           <div className="flex items-center gap-2">
             <Ban className="h-4 w-4 text-stone-600" />
-            <span className="text-xs font-semibold text-stone-800">
+            <span className="text-xs font-bold text-stone-800">
               Skip Entirely — Save Your Shot ({grouped.skip.length})
             </span>
           </div>
@@ -254,7 +254,7 @@ export function WeeklyRhythmPanel({
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold text-ink">
+                      <span className="truncate text-xs font-bold text-ink">
                         {row.companyName}
                       </span>
                       <span className="shrink-0 font-mono text-[10px] tabular-nums text-stone-500">

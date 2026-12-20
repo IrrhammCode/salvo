@@ -30,6 +30,7 @@ import {
   Zap,
 } from "lucide-react";
 import { BatchReangleBar } from "@/components/BatchReangleBar";
+import { SalvoBrand } from "@/components/SalvoLogo";
 import { EvidenceEmailPanel } from "@/components/EvidenceEmailPanel";
 import { HonestyChecklist } from "@/components/HonestyChecklist";
 import { ScoreBreakdownPanel } from "@/components/ScoreBreakdownPanel";
@@ -195,20 +196,20 @@ function buildAngleSnapshot(
 function VerdictBadge({ verdict }: { verdict: BatchRowResult["verdict"] }) {
   if (verdict === "contact") {
     return (
-      <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
+      <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-emerald-800">
         Contact
       </span>
     );
   }
   if (verdict === "consider") {
     return (
-      <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-amber-800">
+      <span className="inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-amber-800">
         Consider
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center rounded-md border border-stone-300 bg-stone-100 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-stone-700">
+    <span className="inline-flex items-center rounded-md border border-stone-300 bg-stone-100 px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-stone-700">
       Skip
     </span>
   );
@@ -233,7 +234,7 @@ function ScorePill({
   return (
     <div className="flex flex-col items-end gap-0.5">
       <div className="flex items-center gap-2">
-        <span className="w-7 text-right font-mono text-sm font-semibold tabular-nums text-ink">
+        <span className="w-7 text-right font-mono text-sm font-bold tabular-nums text-ink">
           {score}
         </span>
         <div className="h-1.5 w-14 overflow-hidden rounded-full bg-surface-subtle">
@@ -1670,17 +1671,10 @@ export function SalvoWorkspace({
       <header className="sticky top-0 z-30 border-b border-border bg-canvas">
         <div className="mx-auto flex h-14 max-w-[1340px] items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-ink text-canvas">
-              <Zap className="h-3.5 w-3.5 fill-accent text-accent" />
-            </div>
-            <div className="flex items-baseline gap-2.5">
-              <span className="text-[15px] font-semibold tracking-tight text-ink">
-                Salvo
-              </span>
-              <span className="hidden text-xs text-ink-subtle sm:inline">
-                The outbound researcher for founders who sell it themselves
-              </span>
-            </div>
+            <SalvoBrand size="md" />
+            <span className="hidden text-xs text-ink-subtle sm:inline">
+              The outbound researcher for founders who sell it themselves
+            </span>
           </div>
 
           <div className="flex items-center gap-2 text-xs">
@@ -1743,8 +1737,9 @@ export function SalvoWorkspace({
           <section className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_2px_rgba(17,17,16,0.03)] sm:p-5">
             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
               <div className="max-w-2xl">
-                <h1 className="text-lg font-semibold tracking-tight text-ink sm:text-xl">
-                  You don&apos;t need 500 leads. You need the right 10 this week.
+                <h1 className="font-display text-[28px] font-extrabold leading-[1] tracking-[-0.03em] text-ink sm:text-[36px]">
+                  You don&apos;t need 500 leads. You need the{" "}
+                  <span className="text-accent">right 10</span> this week.
                 </h1>
                 <p className="mt-1 text-xs leading-relaxed text-ink-muted sm:text-sm">
                   Paste 10 accounts and your offer. Salvo crawls live sites in parallel, tells you which 3 deserve your Tuesday and which to skip, and drafts grounded emails with Day-3/Day-7 follow-ups in ~5 seconds — no Clay budget, no SDR.
@@ -1778,7 +1773,7 @@ export function SalvoWorkspace({
                   key={preset.id}
                   type="button"
                   onClick={() => applyPreset(preset, true)}
-                  className="group flex cursor-pointer flex-col items-start rounded-xl border border-border bg-canvas p-3.5 text-left transition hover:border-ink"
+                  className="card-lift group flex cursor-pointer flex-col items-start rounded-xl border border-border bg-canvas p-3.5 text-left hover:border-ink"
                 >
                   <div className="flex w-full items-start justify-between gap-2">
                     <span className="min-w-0 font-mono text-[11px] font-medium uppercase leading-snug tracking-wider text-accent">
@@ -1786,10 +1781,10 @@ export function SalvoWorkspace({
                     </span>
                     <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-mono text-[11px] text-ink-muted group-hover:text-ink">
                       Run 10 live
-                      <ArrowUpRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                      <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                     </span>
                   </div>
-                  <div className="mt-1 text-sm font-semibold text-ink">
+                  <div className="mt-1 text-sm font-bold text-ink">
                     {preset.name}
                   </div>
                   <p className="mt-0.5 text-xs text-ink-muted">
@@ -1822,7 +1817,7 @@ export function SalvoWorkspace({
           >
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="shrink-0 rounded border border-accent-border bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-accent">
+                <span className="shrink-0 rounded border border-accent-border bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-accent">
                   {activePreset ? activePreset.tag : "Custom batch"}
                 </span>
                 <span
@@ -1883,7 +1878,7 @@ export function SalvoWorkspace({
                   <button
                     type="button"
                     onClick={handleStop}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-ink bg-ink px-2.5 py-1 text-[11px] font-semibold text-canvas transition hover:bg-ink/90"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-ink bg-ink px-2.5 py-1 text-[11px] font-bold text-canvas transition hover:bg-ink/90"
                   >
                     <Square className="h-2.5 w-2.5 fill-current" />
                     Stop
@@ -1893,7 +1888,7 @@ export function SalvoWorkspace({
                     type="button"
                     onClick={() => void runBatch()}
                     disabled={parsedDomains.length === 0 || offer.trim().length < 10}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <RotateCcw className="h-3 w-3" />
                     Re-run
@@ -1909,7 +1904,7 @@ export function SalvoWorkspace({
           {rows.length > 0 && (
             <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
                   Switch preset
                 </span>
                 {FOUNDER_PRESETS.map((preset) => {
@@ -1955,7 +1950,7 @@ export function SalvoWorkspace({
               <div>
                 <label
                   htmlFor="offer-input"
-                  className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-muted"
+                  className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-ink-muted"
                 >
                   What You Sell
                 </label>
@@ -1973,7 +1968,7 @@ export function SalvoWorkspace({
                 <div>
                   <label
                     htmlFor="persona-input"
-                    className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-muted"
+                    className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-ink-muted"
                   >
                     Who You&apos;re Writing To
                   </label>
@@ -1991,7 +1986,7 @@ export function SalvoWorkspace({
                   <div className="mb-1.5 flex items-center justify-between gap-2">
                     <label
                       htmlFor="angle-select"
-                      className="text-xs font-semibold uppercase tracking-wider text-ink-muted"
+                      className="text-xs font-bold uppercase tracking-wider text-ink-muted"
                     >
                       Starting Angle
                     </label>
@@ -2025,7 +2020,7 @@ export function SalvoWorkspace({
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <label
                   htmlFor="domains-input"
-                  className="text-xs font-semibold uppercase tracking-wider text-ink-muted"
+                  className="text-xs font-bold uppercase tracking-wider text-ink-muted"
                 >
                   This Week&apos;s 10 Accounts
                 </label>
@@ -2068,7 +2063,7 @@ export function SalvoWorkspace({
                 <button
                   type="button"
                   onClick={handleStop}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border-strong bg-surface px-4 py-2 text-sm font-semibold text-ink transition hover:bg-surface-subtle"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border-strong bg-surface px-4 py-2 text-sm font-bold text-ink transition hover:bg-surface-subtle"
                 >
                   <Square className="h-3.5 w-3.5 fill-current" />
                   Stop Run
@@ -2078,7 +2073,7 @@ export function SalvoWorkspace({
                   type="button"
                   onClick={() => void runBatch()}
                   disabled={parsedDomains.length === 0 || offer.trim().length < 10}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Zap className="h-3.5 w-3.5 fill-current" />
                   Research{" "}
@@ -2107,7 +2102,7 @@ export function SalvoWorkspace({
                   </span>
                 )}
               </div>
-              <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ink">
+              <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-ink">
                 {(telemetry.elapsedMs / 1000).toFixed(2)}s
               </div>
               <div className="mt-0.5 text-[11px] text-ink-subtle">
@@ -2120,7 +2115,7 @@ export function SalvoWorkspace({
               <div className="text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
                 Tokens Streamed
               </div>
-              <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-ink">
+              <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-ink">
                 {telemetry.totalTokens.toLocaleString()}
               </div>
               <div className="mt-0.5 font-mono text-[11px] tabular-nums text-ink-subtle">
@@ -2134,7 +2129,7 @@ export function SalvoWorkspace({
               <div className="text-[11px] font-medium uppercase tracking-wider text-accent">
                 Research Compression
               </div>
-              <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-ink sm:whitespace-nowrap sm:text-xl">
+              <div className="mt-1 font-mono text-lg font-bold tabular-nums text-ink sm:whitespace-nowrap sm:text-xl">
                 {formatManualTimeLabel(telemetry.totalRows)} →{" "}
                 <span className="text-accent">
                   {(telemetry.elapsedMs / 1000).toFixed(1)}s
@@ -2149,7 +2144,7 @@ export function SalvoWorkspace({
               <div className="text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
                 This Week&apos;s Cut
               </div>
-              <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-mono text-xl font-semibold tabular-nums sm:text-2xl">
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-mono text-xl font-bold tabular-nums sm:text-2xl">
                 <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
                   <span className="text-emerald-700">{contactCount}</span>
                   <span className="font-sans text-[11px] font-normal text-ink-subtle">
@@ -2353,7 +2348,7 @@ export function SalvoWorkspace({
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="truncate text-sm font-semibold text-ink">
+                                <span className="truncate text-sm font-bold text-ink">
                                   {row.companyName}
                                 </span>
                                 <span className="break-all font-mono text-[11px] text-ink-subtle">
@@ -2499,7 +2494,7 @@ export function SalvoWorkspace({
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="truncate text-base font-semibold text-ink">
+                          <h2 className="truncate text-base font-bold text-ink">
                             {selectedRow.companyName}
                           </h2>
                           {selectedRow.status === "done" && (
@@ -2520,7 +2515,7 @@ export function SalvoWorkspace({
 
                       {selectedRow.status === "done" && (
                         <div className="shrink-0 text-right">
-                          <div className="font-mono text-2xl font-semibold tabular-nums text-ink">
+                          <div className="font-mono text-2xl font-bold tabular-nums text-ink">
                             {selectedRow.icpScore}
                             <span className="text-xs font-normal text-ink-subtle">
                               /100
@@ -2538,7 +2533,7 @@ export function SalvoWorkspace({
                       <p className="mt-2 rounded-md bg-canvas px-2.5 py-2 text-xs leading-relaxed text-ink-muted">
                         {selectedRow.verdict === "skip" && selectedRow.disqualifyingSignal ? (
                           <>
-                            <span className="font-mono text-[10px] font-semibold uppercase text-stone-600">
+                            <span className="font-mono text-[10px] font-bold uppercase text-stone-600">
                               Skip —{" "}
                             </span>
                             {selectedRow.disqualifyingSignal}
@@ -2604,7 +2599,7 @@ export function SalvoWorkspace({
                   {(selectedRow.status === "blocked" || selectedRow.status === "error") && (
                     <div className="flex flex-1 flex-col gap-4 p-4">
                       <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-950">
-                        <div className="font-semibold">
+                        <div className="font-bold">
                           {selectedRow.status === "blocked"
                             ? "Automated crawl blocked on this domain"
                             : "Row generation failed"}
@@ -2615,7 +2610,7 @@ export function SalvoWorkspace({
                       </div>
 
                       <div>
-                        <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                        <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-ink-muted">
                           Manual Fallback Note (1–2 sentences)
                         </label>
                         <textarea
@@ -2644,7 +2639,7 @@ export function SalvoWorkspace({
                               manualNote: manualNotes[selectedRow.id],
                             })
                           }
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-bold text-white transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <Sparkles className="h-3.5 w-3.5" />
                           Judge &amp; Draft From Note
@@ -2680,7 +2675,7 @@ export function SalvoWorkspace({
 
                       {selectedRow.status === "done" && (
                         <div>
-                          <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+                          <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
                             <span>Re-angle just this account (~1s)</span>
                             {reanglingRowId === selectedRow.id && (
                               <span className="inline-flex items-center gap-1 font-mono text-accent">
@@ -2742,7 +2737,7 @@ export function SalvoWorkspace({
 
                       <div className="rounded-lg border border-border bg-surface p-3.5">
                         <div className="mb-2 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
                             <MessageSquare className="h-3.5 w-3.5" />
                             LinkedIn DM
                           </div>
@@ -2791,7 +2786,7 @@ export function SalvoWorkspace({
       {/* "How it works" lightweight dialog — Esc or click outside closes */}
       {!embedded && howOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4"
+          className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setHowOpen(false);
           }}
@@ -2800,16 +2795,16 @@ export function SalvoWorkspace({
             role="dialog"
             aria-modal="true"
             aria-labelledby="how-it-works-title"
-            className="w-full max-w-lg rounded-xl border border-border bg-surface p-5 shadow-[0_8px_24px_rgba(17,17,16,0.12)]"
+            className="animate-scale-in w-full max-w-lg rounded-xl border border-border bg-surface p-5 shadow-[0_8px_24px_rgba(17,17,16,0.12)]"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-accent">
+                <div className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-accent">
                   How it works
                 </div>
                 <h2
                   id="how-it-works-title"
-                  className="mt-1 text-base font-semibold tracking-tight text-ink"
+                  className="mt-1 text-base font-bold tracking-tight text-ink"
                 >
                   Ten accounts, judged and drafted in ~5 seconds
                 </h2>
@@ -2844,11 +2839,11 @@ export function SalvoWorkspace({
                 },
               ].map((step, idx) => (
                 <li key={step.title} className="flex items-start gap-3">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-ink font-mono text-[10px] font-semibold tabular-nums text-canvas">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-ink font-mono text-[10px] font-bold tabular-nums text-canvas">
                     {idx + 1}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-ink">{step.title}</div>
+                    <div className="text-xs font-bold text-ink">{step.title}</div>
                     <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
                       {step.body}
                     </p>

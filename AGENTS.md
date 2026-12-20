@@ -38,7 +38,8 @@ Detailed references live in `docs/`:
   - Ink `#111110` (`text-ink`), Muted `#5C5B57` (`text-ink-muted`), Subtle `#8B8982` (`text-ink-subtle`)
   - Hairline borders `#E6E4DE` (`border-border`), Strong `#D3D0C8` (`border-border-strong`)
   - **Single Accent:** Signal Vermilion `#E54D1F` (`bg-accent` / `text-accent`), Soft `#FFF2ED` (`bg-accent-soft`)
-- **Typography:** `Plus Jakarta Sans` (UI) + `JetBrains Mono` (domains, scores, timers, tok/s, source pills). Always apply `tabular-nums` to all timers, scores, and token counters.
+- **Typography:** `Archivo` (display headlines at weight 800–900, tight tracking; UI at 400–600) + `JetBrains Mono` (domains, scores, timers, tok/s, source pills). Always apply `tabular-nums` to all timers, scores, and token counters.
+- **Brand Mark & Motion:** Custom Salvo mark (`src/components/SalvoLogo.tsx`) — three ascending volley strokes on an ink tile, leading stroke vermilion. Motion is tasteful and stateful: staggered hero fade-up, scroll reveals (`Reveal`), route transition (`src/app/template.tsx`), tab/drawer/modal transitions, card hover lift. All motion respects `prefers-reduced-motion`. No decorative blobs, loops, or bounce gimmicks.
 - **Strictly BANNED (0 matches allowed in `src/`):**
   - Purple / indigo / violet hues or decorative gradients (`purple-*`, `indigo-*`, `violet-*`, `bg-gradient-to-*`)
   - Glassmorphism (`backdrop-blur-*`)

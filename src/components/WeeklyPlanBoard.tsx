@@ -44,20 +44,20 @@ interface WeeklyPlanBoardProps {
 function VerdictTag({ verdict }: { verdict: RowVerdict }) {
   if (verdict === "contact") {
     return (
-      <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-emerald-800">
+      <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-emerald-800">
         Contact
       </span>
     );
   }
   if (verdict === "consider") {
     return (
-      <span className="inline-flex items-center rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-amber-800">
+      <span className="inline-flex items-center rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-amber-800">
         Consider
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center rounded border border-stone-300 bg-stone-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-stone-700">
+    <span className="inline-flex items-center rounded border border-stone-300 bg-stone-100 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-stone-700">
       Skip
     </span>
   );
@@ -182,16 +182,16 @@ export function WeeklyPlanBoard({
     return (
       <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 px-4 py-5 sm:px-6">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-ink">Weekly Plan</h1>
+          <h1 className="font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-ink">Weekly Plan</h1>
           <p className="mt-1 text-xs text-ink-muted">
             Your Tuesday wave, Thursday wave, and skips — laid out as a 3-column board.
           </p>
         </div>
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border-strong bg-surface px-6 py-14 text-center">
+        <div className="animate-scale-in flex flex-col items-center justify-center rounded-xl border border-dashed border-border-strong bg-surface px-6 py-14 text-center">
           <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-canvas text-ink-muted">
             <CalendarDays className="h-5 w-5" />
           </span>
-          <h2 className="mt-3 text-base font-semibold tracking-tight text-ink">
+          <h2 className="mt-3 text-base font-bold tracking-tight text-ink">
             No weekly batch loaded yet
           </h2>
           <p className="mt-1 max-w-md text-xs leading-relaxed text-ink-muted">
@@ -203,7 +203,7 @@ export function WeeklyPlanBoard({
             <button
               type="button"
               onClick={() => onRunPreset("founder-services")}
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-accent-hover"
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-bold text-white transition hover:bg-accent-hover"
             >
               <Play className="h-3 w-3 fill-current" />
               Run Services preset (~5s)
@@ -211,7 +211,7 @@ export function WeeklyPlanBoard({
             <button
               type="button"
               onClick={() => onRunPreset("founder-saas")}
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-ink"
+              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3.5 py-2 text-xs font-bold text-ink transition hover:border-ink"
             >
               <Play className="h-3 w-3 fill-current" />
               Run SaaS preset (~5s)
@@ -234,14 +234,14 @@ export function WeeklyPlanBoard({
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-ink">
+            <div className="truncate text-sm font-bold text-ink">
               {row.companyName}
             </div>
             <div className="truncate font-mono text-[11px] text-ink-subtle">
               {row.domain}
             </div>
           </div>
-          <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-ink">
+          <span className="shrink-0 font-mono text-sm font-bold tabular-nums text-ink">
             {row.status === "done" ? row.icpScore : "—"}
           </span>
         </div>
@@ -316,7 +316,7 @@ export function WeeklyPlanBoard({
     <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-4 px-4 py-5 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-ink">Weekly Plan</h1>
+          <h1 className="font-display text-[34px] font-extrabold leading-none tracking-[-0.03em] text-ink">Weekly Plan</h1>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-ink-muted">
             {batch.presetTag ?? "Custom batch"} · saved {formatSavedLabel(batch.savedAt)}{" "}
             · {profileName}&apos;s local workspace. Click any account to inspect the
@@ -332,7 +332,7 @@ export function WeeklyPlanBoard({
             type="button"
             onClick={handleCopyQualified}
             disabled={qualifiedRows.length === 0}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink transition hover:border-ink disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1.5 text-[11px] font-bold text-ink transition hover:border-ink disabled:cursor-not-allowed disabled:opacity-50"
           >
             {copiedKey === "wk-copy-qualified" ? (
               <>
@@ -350,7 +350,7 @@ export function WeeklyPlanBoard({
             type="button"
             onClick={handleExportCsv}
             disabled={qualifiedRows.length === 0}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-ink px-2.5 py-1.5 text-[11px] font-semibold text-canvas transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-ink px-2.5 py-1.5 text-[11px] font-bold text-canvas transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Download className="h-3 w-3" />
             Export CSV (No Skips)
@@ -383,7 +383,7 @@ export function WeeklyPlanBoard({
           className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle"
         >
           <div
-            className="h-full rounded-full bg-accent transition-all"
+            className="bar-grow h-full rounded-full bg-accent transition-all duration-500"
             style={{ width: `${tuesdayProgressPct}%` }}
           />
         </div>
@@ -393,16 +393,16 @@ export function WeeklyPlanBoard({
       </div>
 
       <div className="grid gap-3 lg:grid-cols-3">
-        {columns.map((col) => (
+        {columns.map((col, colIdx) => (
           <section
             key={col.key}
-            className={`flex min-w-0 flex-col gap-2.5 rounded-xl border border-border p-3.5 ${col.tone}`}
+            className={`animate-fade-up stagger-${colIdx + 1} flex min-w-0 flex-col gap-2.5 rounded-xl border border-border p-3.5 ${col.tone}`}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 {col.icon}
                 <div>
-                  <h2 className="text-sm font-semibold tracking-tight text-ink">
+                  <h2 className="text-sm font-bold tracking-tight text-ink">
                     {col.title}
                   </h2>
                   <p className="text-[11px] text-ink-subtle">{col.helper}</p>
@@ -426,7 +426,7 @@ export function WeeklyPlanBoard({
       {/* Right-side Account Inspector drawer */}
       {selectedRow && (
         <div
-          className="fixed inset-0 z-40 flex justify-end bg-ink/25"
+          className="animate-fade-in fixed inset-0 z-40 flex justify-end bg-ink/25"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setSelectedRowId(null);
           }}
@@ -435,12 +435,12 @@ export function WeeklyPlanBoard({
             role="dialog"
             aria-modal="true"
             aria-label={`Account inspector — ${selectedRow.companyName}`}
-            className="flex h-full w-full max-w-md flex-col border-l border-border bg-surface shadow-[-8px_0_24px_rgba(17,17,16,0.10)]"
+            className="animate-slide-in-right flex h-full w-full max-w-md flex-col border-l border-border bg-surface shadow-[-8px_0_24px_rgba(17,17,16,0.10)]"
           >
             <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="truncate text-base font-semibold text-ink">
+                  <h2 className="truncate text-base font-bold text-ink">
                     {selectedRow.companyName}
                   </h2>
                   {selectedRow.status === "done" && (
@@ -460,7 +460,7 @@ export function WeeklyPlanBoard({
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {selectedRow.status === "done" && (
-                  <span className="font-mono text-lg font-semibold tabular-nums text-ink">
+                  <span className="font-mono text-lg font-bold tabular-nums text-ink">
                     {selectedRow.icpScore}
                     <span className="text-[11px] font-normal text-ink-subtle">/100</span>
                   </span>
@@ -571,7 +571,7 @@ export function WeeklyPlanBoard({
                     />
                     <div className="rounded-lg border border-border bg-surface p-3.5">
                       <div className="mb-2 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-muted">
                           <MessageSquare className="h-3.5 w-3.5" />
                           LinkedIn DM
                         </div>
@@ -608,7 +608,7 @@ export function WeeklyPlanBoard({
                   </>
                 ) : (
                   <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-950">
-                    <div className="flex items-center gap-1.5 font-semibold">
+                    <div className="flex items-center gap-1.5 font-bold">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       This account did not finish in the saved batch
                     </div>

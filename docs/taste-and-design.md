@@ -11,7 +11,7 @@ This document is the authoritative design contract for both humans and **Nexus-r
 1. **Typography Carries Hierarchy Alone:** If a section needs a neon glow, giant gradient badge, or floating emoji to explain what's important, the typography has failed. Contrast comes from weight, scale, uppercase monospace tracking, and crisp 1px hairlines.
 2. **Warm Paper + Deep Ink + ONE Accent:** Cold clinical white (`#FFFFFF` everywhere) feels generic; dark-mode purple glows scream *"AI slop."* Salvo uses warm alabaster canvas (`#FAFAF8`), pure white elevated cards (`#FFFFFF`), hairline stone borders (`#E6E4DE`), deep ink (`#111110`), and **one decisive brand accent**: Signal Vermilion (`#E54D1F`).
 3. **Editorial Restraint, Product First:** `/` is a crisp **Swiss Editorial Landing Page** — Linear/Resend discipline, not a marketing template: slim header, one decisive editorial headline above the fold on a 13" laptop (1280×800), an honest architecture proof strip, three static product-anatomy cards, and a 1-click demo access band. Zero fake social proof, zero pricing tiers, zero hype. `/login` is a centered 1-click demo account chooser. `/app` is the real product: a cold visit auto-selects the default demo profile and lands on the Dashboard with the founder greeting, honest local KPIs, Quick-Launch presets, and Recent Weekly Batches — the Researcher workspace (thesis, presets, command bar) is one click away.
-4. **Motion Only Serves State & Speed:** Zero decorative background animations, zero hover bounce gimmicks. The only motion that earns screen space is **live streaming telemetry** (`tabular-nums` timer + token counter + pulsing LIVE indicator) and crisp interactive evidence highlighting (`[[sig:N]]`).
+4. **Motion Only Serves State & Speed:** Zero decorative background animations, zero hover bounce gimmicks. Motion is crisp and purposeful: staggered hero fade-up, scroll reveals, route/tab/drawer/modal transitions, subtle card hover lift, live streaming telemetry (`tabular-nums` timer + token counter + pulsing LIVE indicator), and interactive evidence highlighting (`[[sig:N]]`). All motion respects `prefers-reduced-motion`.
 5. **High-Density Clarity via Progressive Disclosure:** Show clean scannable summaries in the 10-row matrix (`Company`, `Verdict`, `Score + Mini Equation`, `Top Evidence Quote`), and reveal full depth (4-component score breakdown, 3-touch cadence, interactive evidence chain, honesty checklist) cleanly in the sticky right-hand Inspector.
 
 ---
@@ -46,12 +46,14 @@ Defined in [globals.css](../src/app/globals.css). **Never invent ad-hoc hex colo
 ## 3. Typography & Rhythm Specification
 
 Loaded via `next/font/google` in [layout.tsx](../src/app/layout.tsx):
-- **Primary UI Sans:** `Plus Jakarta Sans` (`--font-sans`) — crisp geometric clarity, warm and confident without being sterile.
+- **Display Grotesk:** `Archivo` (`--font-display`) at weight 800–900 with tight tracking (`-0.03em` to `-0.04em`) — bold, assertive editorial headlines and section titles. Accent phrases in Signal Vermilion, no italics.
+- **Primary UI Sans:** `Archivo` (`--font-sans`) at weight 400–600 — clean grotesk for body copy, controls, and dense workspace UI.
 - **Technical Monospace:** `JetBrains Mono` (`--font-mono`) — domains, timers, token counts, tok/s, score equations, source pills, verdict badges, keyboard hints.
 
 | Element | Font | Size & Weight | Tracking / Leading | Required Utility |
 |---|---|---|---|---|
-| Page headline (cold visit) | Sans | `18px–20px` (`text-lg sm:text-xl`), `font-semibold` | `tracking-tight` | — |
+| Hero / landing headline | Display Grotesk | `42px–76px`, `font-extrabold` (800) | `leading-[0.95] tracking-[-0.04em]` | accent phrase in `text-accent` |
+| Page headline (cold visit) | Display Grotesk | `28px–36px`, `font-extrabold` | `leading-[1.02] tracking-[-0.03em]` | — |
 | Editorial Verdict lead insight | Sans | `15px` (`text-[15px]`), `font-medium` | `leading-relaxed` | Max width `max-w-4xl` |
 | HUD Telemetry numerals | Mono | `24px` (`text-2xl`), `font-semibold` | Normal | **`tabular-nums` mandatory** (prevents digit jitter) |
 | Section mastheads / labels | Sans / Mono | `11px` (`text-[11px]`), `font-semibold uppercase` | `tracking-wider` (`0.08em`–`0.12em`) | `text-ink-muted` or `text-ink-subtle` |
@@ -75,12 +77,14 @@ Loaded via `next/font/google` in [layout.tsx](../src/app/layout.tsx):
 ### Route Blueprints (Multi-Route Product)
 
 #### `/` — Editorial Landing Page
-1. **Slim Header (`h-14`, sticky, solid `bg-canvas`, NO blur):** Salvo mark (ink square + vermilion Zap) · `How it works` · `Demo accounts` · `Sign in` (`/login`) · vermilion **`Open Demo App →`** (`/app`).
-2. **Hero (above the fold on 1280×800):** Mono eyebrow `Built for founder-led sales · Powered by Fireworks Nexus`; editorial headline *"You don't need 500 leads. You need the right 10 this week."*; subheadline; two CTAs — primary vermilion **`Open Demo Workspace →`** (`/app`) + secondary **`Run 10 Accounts Live (~5s) →`** (`/app?preset=founder-services&autorun=1`).
+1. **Slim Header (`h-14`, sticky, solid `bg-canvas`, NO blur):** Salvo mark + `Salvo.` wordmark · `How it works` · `Demo accounts` · `Sign in` (`/login`) · vermilion **`Open Demo App →`** (`/app`). A 2px vermilion scroll-progress line tracks reading position; mobile gets a secondary hairline row with section links.
+2. **Hero (above the fold on 1280×800):** Two-column on desktop — left: mono eyebrow `Built for founder-led sales · Powered by Fireworks Nexus`; editorial headline *"You don't need 500 leads. You need the right 10 this week."*; subheadline; two CTAs — primary vermilion **`Open Demo Workspace →`** (`/app`) + secondary **`Run 10 Accounts Live (~5s) →`** (`/app?preset=founder-services&autorun=1`). Right: animated **How a batch runs** static-preview card (Crawl → Judge → Draft auto-cycles, clickable, respects reduced motion).
 3. **Honest Proof Strip:** 4 hairline-divided facts only — `10 live sites crawled in parallel (3s cap per domain)` · `~5s full batch on Fireworks Nexus` · `~2s whole-batch re-angle (zero re-crawl)` · `Explainable 4-part score summed in code`. Zero invented user counts, logos, or testimonials; no developer jargon like "SSRF-guarded" on the founder-facing strip.
-4. **Product Anatomy (`#how`):** 3 static Swiss-editorial preview cards — (1) **The Verdict** (*Worth Your Tuesday* vs *Skip — Save Your Shot*), (2) **Click-to-Trace Evidence** (`[[sig:1]]` → `PRICING` + score equation), (3) **Weekly Plan + Day-3/Day-7 Follow-Ups**. Clearly labeled as static previews.
-5. **Judge Demo Access (`#demo`):** 2 cards to enter directly as **Irham (Services Founder)** or **Alex (SaaS Founder)** in 1 click (sets active profile in `localStorage` → `/app`).
-6. **Footer:** Quiet hairline footer with `Built with Nexus / Fireworks Ultra-fast`.
+4. **Who it's for band:** 3 honest scope cards — Built for (solo founders & 2–3 person teams) · Not built for (spam blasts, invented metrics, auto-sending) · Every line is checkable (evidence on click, score summed in code).
+5. **Product Anatomy (`#how`):** Interactive auto-advancing stepper over 3 Swiss-editorial preview cards — (1) **The Verdict** (*Worth Your Tuesday* vs *Skip — Save Your Shot*), (2) **Click-to-Trace Evidence** (`[[sig:1]]` → `PRICING` + score equation), (3) **Weekly Plan + Day-3/Day-7 Follow-Ups**. Clearly labeled as static previews; clicking/hovering a card focuses it.
+6. **Judge Demo Access (`#demo`):** 2 cards to enter directly as **Irham (Services Founder)** or **Alex (SaaS Founder)** in 1 click (sets active profile in `localStorage` → `/app`).
+7. **FAQ (`#faq`):** Animated accordion with four honest answers (no account/database, no sending/CRM, code-summed scores, what Skip means).
+8. **Closing CTA band + Footer:** Ink band *"Ten accounts. One verdict. About five seconds."* with both CTAs; quiet hairline footer with `Built with Nexus / Fireworks Ultra-fast`.
 
 #### `/login` — 1-Click Demo Account Entry
 - Editorial two-column layout on alabaster canvas (stacks to one column at 375px): left = eyebrow `Demo access · local only`, `"Sign in to Salvo"` headline, three concise facts, and the honest local-storage footnote box; right = `"Choose a demo founder"` card with two 1-click profile entries (**Irham · Services Founder**, **Alex · SaaS Founder**), each showing a `Pre-loads on entry` checklist, an `Active now` badge for the current local profile, and an `Enter →` pill. Header has Salvo mark + `Back to landing`. Zero password fields or fake OTP forms.

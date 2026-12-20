@@ -29,12 +29,12 @@ export function VerdictPanel({
   const angleLabel = verdict ? getAngleOption(verdict.angle).label : "";
 
   return (
-    <section className="overflow-hidden rounded-xl border border-ink/20 bg-surface shadow-[0_1px_3px_rgba(17,17,16,0.06)]">
+    <section className="animate-fade-up overflow-hidden rounded-xl border border-ink/20 bg-surface shadow-[0_1px_3px_rgba(17,17,16,0.06)]">
       {/* Top Editorial Masthead */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-ink px-5 py-3 text-canvas">
         <div className="flex items-center gap-2.5">
           <span className="h-2 w-2 rounded-full bg-accent" />
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em]">
+          <span className="font-mono text-[11px] font-bold uppercase tracking-[0.12em]">
             The Verdict · This Week&apos;s {totalRows}
           </span>
         </div>
@@ -80,7 +80,7 @@ export function VerdictPanel({
         <div className="divide-y divide-border">
           {/* Pattern Across Batch — Editorial Lead */}
           <div className="bg-canvas/60 px-5 py-4">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
               Pattern Across This Batch
             </div>
             <p className="mt-1.5 max-w-4xl text-[15px] font-medium leading-relaxed text-ink">
@@ -100,7 +100,7 @@ export function VerdictPanel({
               <div className="mb-3 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 text-emerald-700" />
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-ink">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-ink">
                     Worth Your Tuesday — Contact These {verdict.contactFirst.length} First
                   </h2>
                 </div>
@@ -125,18 +125,18 @@ export function VerdictPanel({
                             : "border-border bg-canvas/50 hover:border-ink"
                         }`}
                       >
-                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-ink font-mono text-[11px] font-semibold text-canvas">
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-ink font-mono text-[11px] font-bold text-canvas">
                           {idx + 1}
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-semibold text-ink">
+                            <span className="text-sm font-bold text-ink">
                               {pick.companyName}
                             </span>
                             <span className="font-mono text-[11px] text-ink-subtle">
                               {pick.domain}
                             </span>
-                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-emerald-800">
+                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums text-emerald-800">
                               {pick.icpScore}/100
                             </span>
                           </div>
@@ -161,7 +161,7 @@ export function VerdictPanel({
               <div className="mb-3 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Ban className="h-4 w-4 text-stone-600" />
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-ink">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-ink">
                     Skip — Save Your Shot ({verdict.skipList.length})
                   </h2>
                 </div>
@@ -187,7 +187,7 @@ export function VerdictPanel({
                         }`}
                       >
                         <div className="flex w-full items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-ink">
+                          <span className="text-xs font-bold text-ink">
                             {skip.companyName}
                           </span>
                           <span className="font-mono text-[10px] text-ink-subtle">
@@ -195,7 +195,7 @@ export function VerdictPanel({
                           </span>
                         </div>
                         <p className="mt-1 text-xs leading-snug text-ink-muted">
-                          <span className="font-mono text-[10px] font-semibold uppercase text-stone-500">
+                          <span className="font-mono text-[10px] font-bold uppercase text-stone-500">
                             Disqualifier:{" "}
                           </span>
                           {skip.disqualifyingSignal}

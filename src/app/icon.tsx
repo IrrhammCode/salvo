@@ -17,8 +17,25 @@ export default function Icon() {
           borderRadius: 14,
         }}
       >
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
-          <path d="M13.5 2 4.5 13.5h6.2L9.8 22l9.7-12h-6.6L13.5 2Z" fill="#E54D1F" />
+        <svg width="56" height="56" viewBox="0 0 32 32" fill="none">
+          <path
+            d="M7.75 18.5 15.25 11"
+            stroke="#FAFAF8"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <path
+            d="M12.25 21.75 19.75 14.25"
+            stroke="#FAFAF8"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <path
+            d="M16.75 25 24.25 17.5"
+            stroke="#E54D1F"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
         </svg>
       </div>
     ),

@@ -54,7 +54,7 @@ export function ScoreBreakdownPanel({
         className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
             Score Breakdown
           </span>
           <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-ink">
@@ -84,7 +84,7 @@ export function ScoreBreakdownPanel({
               <div key={item.label} className="bg-surface/70 px-3 py-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-ink">
+                    <span className="text-xs font-bold text-ink">
                       {item.label}
                     </span>
                     {!item.component.signalFound && (
@@ -96,11 +96,11 @@ export function ScoreBreakdownPanel({
                   <div className="flex items-center gap-2">
                     <div className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-subtle">
                       <div
-                        className={`h-full rounded-full ${barColor}`}
+                        className={`bar-grow h-full rounded-full ${barColor}`}
                         style={{ width: `${Math.max(4, pct)}%` }}
                       />
                     </div>
-                    <span className="w-11 text-right font-mono text-xs font-semibold tabular-nums text-ink">
+                    <span className="w-11 text-right font-mono text-xs font-bold tabular-nums text-ink">
                       {item.component.score}/{item.component.max}
                     </span>
                   </div>
