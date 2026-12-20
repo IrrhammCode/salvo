@@ -14,6 +14,7 @@ export const USER_DATA_KEYS = [
   "salvo_site_snapshots_v1",
   "salvo_site_changes_v1",
   "salvo_quality_log_v1",
+  "salvo_threads_v1",
   "salvo_storage_reset_v2",
 ];
 
@@ -94,6 +95,7 @@ export function purgeDomainData(domainInput: string): PurgeSummary {
     ["salvo_site_snapshots_v1", "crawl snapshot"],
     ["salvo_site_changes_v1", "site change"],
     ["salvo_followup_log_v1", "follow-up log"],
+    ["salvo_threads_v1", "conversation thread"],
   ];
   for (const [key, label] of maps) {
     const raw = read<Record<string, unknown>>(s, key, {});
@@ -125,13 +127,14 @@ export interface RetentionSummary {
   purgedActivity: number;
   purgedFollowups: number;
   purgedQuality: number;
+  purgedThreads: number;
 }
 
 /** Purge auxiliary local data older than `days` (keeps saved batches intact). */
 export function purgeOlderThan(days: number, now: Date = new Date()): RetentionSummary {
   const s = storage();
   const summary: RetentionSummary = {
-    purgedSnapshots: 0, purgedChanges: 0, purgedNotes: 0, purgedActivity: 0, purgedFollowups: 0, purgedQuality: 0,
+    purgedSnapshots: 0, purgedChanges: 0, purgedNotes: 0, purgedActivity: 0, purgedFollowups: 0, purgedQuality: 0, purgedThreads: 0,
   };
   if (!s || days <= 0) return summary;
   const cutoff = now.getTime() - days * 86_400_000;
@@ -176,6 +179,15 @@ export function purgeOlderThan(days: number, now: Date = new Date()): RetentionS
   const keptQ = qlog.filter((e) => !older(e?.at));
   summary.purgedQuality = qlog.length - keptQ.length;
   write(s, "salvo_quality_log_v1", keptQ);
+
+  const threads = read<Record<string, Array<{ at?: string }>>>(s, "salvo_threads_v1", {});
+  for (const [k, list] of Object.entries(threads)) {
+    const kept = Array.isArray(list) ? list.filter((m) => !older(m?.at)) : [];
+    summary.purgedThreads += (Array.isArray(list) ? list.length : 0) - kept.length;
+    if (kept.length > 0) threads[k] = kept;
+    else delete threads[k];
+  }
+  write(s, "salvo_threads_v1", threads);
   return summary;
 }
 

@@ -327,6 +327,8 @@ export function AccountNodeDrawer({
               domain={row.domain}
               companyName={row.companyName}
               outcome={outcome}
+              initialSubject={row.emailSubject}
+              initialBody={row.emailBody}
               onApplyStatus={(st) => onSetOutcome(row, st)}
               onSuppress={() => onToggleSuppressed?.(row.domain, true, row.companyName)}
             />

@@ -124,7 +124,7 @@ for (const [domain, r] of rows) {
   }
 
   let honestyLabel = "—";
-  if (result.verdict === "contact") {
+  if (result.verdict !== "skip") {
     const audit = auditEmailHonesty({
       emailSubject: result.emailSubject,
       emailBody: result.emailBody,
@@ -174,6 +174,7 @@ for (const { domain, result, audit, wordCount } of contactRows) {
 // ---- summary ----
 const doneRows = [...rows.values()].filter((r) => r.status === "done");
 const contactCount = doneRows.filter((r) => r.result.verdict === "contact").length;
+const considerCount = doneRows.filter((r) => r.result.verdict === "consider").length;
 const skipCount = doneRows.filter((r) => r.result.verdict === "skip").length;
 const blockedCount = [...rows.values()].filter((r) => r.status === "blocked" || r.status === "error").length;
 const avgScore = doneRows.length
@@ -187,7 +188,7 @@ const skipDraftLeak = doneRows.filter(
 ).length;
 
 console.log("\n=== SCORECARD ===");
-console.log(`rows: ${rows.size} · done ${doneRows.length} · contact ${contactCount} · skip ${skipCount} · blocked/error ${blockedCount}`);
+console.log(`rows: ${rows.size} · done ${doneRows.length} · contact ${contactCount} · consider ${considerCount} · skip ${skipCount} · blocked/error ${blockedCount}`);
 console.log(`avg score ${avgScore} · avg crawl ${avgCrawl}ms · avg inference ${avgInfer}ms · batch total ${batchDone ? (batchDone.totalElapsedMs / 1000).toFixed(1) + "s" : "—"}`);
 console.log(`tokens ${batchDone?.totalTokens ?? "—"} · retries ${batchDone?.retriesTotal ?? 0} · hedge ${batchDone?.hedgeTotal ?? 0} · retrying events ${retryingEvents}`);
 console.log(`signals ${totalSignals} · ungrounded dropped ${totalUngrounded} · empty quotes ${emptyQuoteSignals} · truncated quotes ${truncatedQuoteSignals}`);

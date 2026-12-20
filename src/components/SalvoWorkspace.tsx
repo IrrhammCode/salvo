@@ -36,6 +36,7 @@ import { DomainIcon } from "@/components/DomainIcon";
 import { extractContactHints } from "@/lib/contact-extract";
 import { rankContactHints } from "@/lib/contact-quality";
 import { ReplyTriagePanel } from "@/components/ReplyTriagePanel";
+import { logOutboundEmail } from "@/lib/threads";
 import { recordCrawlSnapshot } from "@/lib/site-changes";
 import { logActivity } from "@/lib/activity";
 import { appendQualityLog } from "@/lib/quality-eval";
@@ -489,6 +490,13 @@ export function SalvoWorkspace({
 
   const handleSetOutcome = useCallback(
     (row: BatchRowResult, status: FounderOutcomeStatus) => {
+      if (status === "contacted") {
+        logOutboundEmail(row.domain, {
+          step: "day0",
+          subject: row.emailSubject,
+          body: row.emailBody,
+        });
+      }
       logActivity(
         row.domain,
         "status",
@@ -2851,6 +2859,8 @@ export function SalvoWorkspace({
                         domain={selectedRow.domain}
                         companyName={selectedRow.companyName}
                         outcome={selectedOutcomeStatus}
+                        initialSubject={selectedRow.emailSubject}
+                        initialBody={selectedRow.emailBody}
                         onApplyStatus={(st) => handleSetOutcome(selectedRow, st)}
                         onSuppress={() =>
                           onToggleSuppressed?.(selectedRow.domain, true, selectedRow.companyName)

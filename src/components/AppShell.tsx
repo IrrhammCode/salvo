@@ -26,6 +26,7 @@ import { SalvoBrand } from "@/components/SalvoLogo";
 import { NodePipeline, EMPTY_WORKSPACE_PROGRESS, type WorkspaceProgress } from "@/components/NodePipeline";
 import { SectionJumpBar } from "@/components/SectionJumpBar";
 import { SenderHealthCard } from "@/components/SenderHealthCard";
+import { logOutboundEmail } from "@/lib/threads";
 import { NodeCanvas } from "@/components/NodeCanvas";
 import { WorkspaceSetupDrawer } from "@/components/WorkspaceSetupDrawer";
 import { FollowUpQueue } from "@/components/FollowUpQueue";
@@ -633,6 +634,14 @@ export function AppShell() {
 
   const handleSetOutcome = useCallback(
     (row: BatchRowResult, status: FounderOutcomeStatus) => {
+      if (status === "contacted") {
+        // Log the first email into the conversation thread (idempotent per domain).
+        logOutboundEmail(row.domain, {
+          step: "day0",
+          subject: row.emailSubject,
+          body: row.emailBody,
+        });
+      }
       setMemoryStore((prev) =>
         setDomainOutcome(prev, {
           domain: row.domain,
@@ -657,6 +666,11 @@ export function AppShell() {
 
   const handleFollowupMarkSent = useCallback((item: DueFollowup) => {
     markFollowupSent(item.domain, item.step);
+    logOutboundEmail(item.domain, {
+      step: item.step,
+      subject: item.subject,
+      body: item.body,
+    });
     logActivity(item.domain, "followup", `${item.label} follow-up marked sent`);
     setFollowupTick((t) => t + 1);
   }, []);
@@ -2817,9 +2831,9 @@ export function AppShell() {
                       disabled={retentionDraft <= 0}
                       onClick={() => {
                         const res = purgeOlderThan(retentionDraft);
-                        const total = res.purgedSnapshots + res.purgedChanges + res.purgedNotes + res.purgedActivity + res.purgedFollowups + res.purgedQuality;
+                        const total = res.purgedSnapshots + res.purgedChanges + res.purgedNotes + res.purgedActivity + res.purgedFollowups + res.purgedQuality + res.purgedThreads;
                         setRetentionResult(
-                          `Purged ${total} old item(s): ${res.purgedSnapshots} snapshots, ${res.purgedChanges} changes, ${res.purgedNotes} notes, ${res.purgedActivity} activity, ${res.purgedFollowups} follow-up log, ${res.purgedQuality} trace.`,
+                          `Purged ${total} old item(s): ${res.purgedSnapshots} snapshots, ${res.purgedChanges} changes, ${res.purgedNotes} notes, ${res.purgedActivity} activity, ${res.purgedFollowups} follow-up log, ${res.purgedQuality} trace, ${res.purgedThreads} thread messages.`,
                         );
                         setFollowupTick((t) => t + 1);
                       }}

@@ -1609,12 +1609,30 @@ async function main() {
       assert(/Send-Readiness Audit/i.test(drawerText), "send-readiness audit missing");
       assert(/Subject line deliverable/i.test(drawerText), "subject line check missing from honesty audit");
 
-      // Paste an unsubscribe reply and triage it
+      // Mark Contacted → Email 1 is logged into the conversation thread
+      const contacted = await evalJs(`(() => {
+        const b = document.querySelector('[role="dialog"] button[aria-label="Mark Cooper Climate Control as contacted"]');
+        if (!b) return false;
+        b.click();
+        return true;
+      })()`);
+      assert(contacted, "status chain Contacted button missing in drawer");
+      await sleep(450);
+      const afterContact = await evalJs(`({
+        drawer: document.querySelector('[role="dialog"]')?.innerText ?? "",
+        thread: JSON.parse(localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || [],
+      })`);
+      assert(/Conversation history/i.test(afterContact.drawer), "conversation history missing after Contacted");
+      assertEq(afterContact.thread.length, 1, "Contacted should log Email 1 into the thread");
+      assertEq(afterContact.thread[0].step, "day0", "first thread message should be Email 1");
+      assert(!afterContact.thread[0].body.includes("[[sig:"), "thread body should strip signal markers");
+
+      // Paste an interested reply and triage it (model sees the thread history)
       const filled = await evalJs(`(() => {
         const ta = document.querySelector('[role="dialog"] textarea[aria-label="Prospect reply text"]');
         if (!ta) return false;
         const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
-        setter.call(ta, "Please unsubscribe me from your list.");
+        setter.call(ta, "Yes — how much does it cost for a shop like ours?");
         ta.dispatchEvent(new Event("input", { bubbles: true }));
         return true;
       })()`);
@@ -1628,16 +1646,63 @@ async function main() {
       })()`);
       assert(clickedTriage, "Triage reply button missing");
       await waitFor(
-        `(() => { const d = document.querySelector('[role="dialog"]'); if (!d) return false; const t = d.innerText; return /Unsubscribe/i.test(t) && /Suggested reply/i.test(t); })()`,
+        `(() => { const d = document.querySelector('[role="dialog"]'); if (!d) return false; const t = d.innerText; return /Interested/i.test(t) && !!d.querySelector('textarea[aria-label="Suggested reply draft"]'); })()`,
         25000,
         "reply triage result",
       );
       const triaged = await evalJs(`({
-        applyBtn: Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Apply: mark"))?.innerText ?? "",
-        draft: document.querySelector('[role="dialog"]')?.innerText.includes("removed") ?? false,
+        drawer: document.querySelector('[role="dialog"]')?.innerText ?? "",
+        draft: document.querySelector('[role="dialog"] textarea[aria-label="Suggested reply draft"]')?.value ?? "",
+        thread: JSON.parse(localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || [],
       })`);
-      assert(triaged.applyBtn.includes("Lost") && triaged.applyBtn.includes("suppress"), "apply button should mark Lost + suppress");
-      assert(triaged.draft, "suggested reply draft missing");
+      assert(triaged.draft.length > 20, "editable suggested reply draft missing");
+      assert(/Reply received/i.test(triaged.drawer) && /AI ·/.test(triaged.drawer), "history should show inbound reply with AI triage");
+      assertEq(triaged.thread.length, 2, "inbound reply should be logged in the thread");
+      assertEq(triaged.thread[1].direction, "in", "second thread message should be inbound");
+      assertEq(triaged.thread[1].triage?.classification, "interested", "triage should attach to inbound message");
+
+      // Edit the draft, then log it as sent → outbound reply appears in the thread
+      const edited = await evalJs(`(() => {
+        const ta = document.querySelector('[role="dialog"] textarea[aria-label="Suggested reply draft"]');
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
+        setter.call(ta, ta.value + " (edited)");
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+        return ta.value;
+      })()`);
+      assert(edited.includes("(edited)"), "draft edit failed");
+      await sleep(100);
+      await evalJs(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Log reply as sent"))?.click()`);
+      await sleep(450);
+      const afterSend = await evalJs(`({
+        drawer: document.querySelector('[role="dialog"]')?.innerText ?? "",
+        thread: JSON.parse(localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || [],
+      })`);
+      assert(/Your reply/i.test(afterSend.drawer) && /logged as sent/i.test(afterSend.drawer), "sent reply should appear in history");
+      assertEq(afterSend.thread.length, 3, "sent reply should be logged in the thread");
+      assertEq(afterSend.thread[2].direction, "out", "third thread message should be outbound");
+      assert(afterSend.thread[2].body.includes("(edited)"), "sent reply should use the edited draft");
+
+      // Second reply (multi-turn): unsubscribe → triage → apply Lost + suppress
+      await evalJs(`(() => {
+        const ta = document.querySelector('[role="dialog"] textarea[aria-label="Prospect reply text"]');
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
+        setter.call(ta, "Actually, please unsubscribe me from your list.");
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      })()`);
+      await sleep(150);
+      await evalJs(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Triage reply"))?.click()`);
+      await waitFor(
+        `(() => { const t = document.querySelector('[role="dialog"]')?.innerText ?? ""; const th = JSON.parse(localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || []; return th.length === 4 && /Unsubscribe/i.test(t) && Array.from(document.querySelectorAll('[role="dialog"] button')).some((b) => b.innerText.includes("Apply: mark")); })()`,
+        25000,
+        "second reply triage result",
+      );
+      const second = await evalJs(`({
+        applyBtn: Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Apply: mark"))?.innerText ?? "",
+        thread: JSON.parse(localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || [],
+      })`);
+      assert(second.applyBtn.includes("Lost") && second.applyBtn.includes("suppress"), "apply button should mark Lost + suppress");
+      assertEq(second.thread[3].triage?.classification, "unsubscribe", "second triage should classify unsubscribe");
 
       // Apply → outcome Lost + domain suppressed
       await evalJs(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Apply: mark"))?.click()`);

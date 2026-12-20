@@ -5,6 +5,7 @@ import {
   buildReplyTriageMessages,
   deterministicTriage,
   parseReplyTriage,
+  type ReplyTriageHistoryItem,
   type ReplyTriageResult,
 } from "@/lib/reply-triage";
 
@@ -17,6 +18,7 @@ interface ReplyRequestBody {
   companyName?: string;
   offer?: string;
   senderName?: string;
+  history?: Array<{ direction?: string; at?: string; body?: string }>;
 }
 
 export async function POST(req: NextRequest) {
@@ -46,6 +48,15 @@ export async function POST(req: NextRequest) {
   const offer = String(body.offer ?? "").trim().slice(0, 2000);
   const senderName = String(body.senderName ?? "").trim().slice(0, 60);
 
+  const history: ReplyTriageHistoryItem[] = (Array.isArray(body.history) ? body.history : [])
+    .filter((h) => h && (h.direction === "in" || h.direction === "out") && typeof h.body === "string" && h.body.trim())
+    .slice(-8)
+    .map((h) => ({
+      direction: h.direction === "out" ? ("out" as const) : ("in" as const),
+      at: typeof h.at === "string" ? h.at.slice(0, 32) : undefined,
+      body: String(h.body).slice(0, 1200),
+    }));
+
   const fallback = deterministicTriage({ replyText, companyName, offer, senderName });
 
   if (!getFireworksApiKey()) {
@@ -54,7 +65,7 @@ export async function POST(req: NextRequest) {
 
   const startedAt = performance.now();
   try {
-    const messages = buildReplyTriageMessages({ replyText, companyName, offer, senderName });
+    const messages = buildReplyTriageMessages({ replyText, companyName, offer, senderName, history });
     let finalContent = "";
     let completionTokens = 0;
     for await (const evt of streamFireworksCompletion({
