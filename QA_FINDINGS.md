@@ -488,3 +488,12 @@ Gate after fixes: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19, feat
   - Re-angle (Cost & Margin): **1.17s**, subject "Cut wasted outbound spend", marker `[[sig:2]]` utuh ✅
   - Verdict: **1.0s**, editorial pattern + contactFirst ✅
 - Gate: typecheck/build clean, taste PASS, unit 43/43→(dengan file lama) 43, E2E 19/19.
+
+## Pass #28 — Engine hardening (output model invalid, validasi verdict, test crawler)
+
+- **Retry sekali saat output model kosong/tidak bisa di-parse:** `parseRowJsonOutput` kini melempar error jelas untuk output non-JSON atau objek kosong (`{}`), dan route `/api/batch` + `/api/row` me-retry stream Fireworks satu kali (`row_retrying` event) sebelum jatuh ke `row_error` — sebelumnya objek kosong diam-diam tersimpan sebagai row skip tanpa bukti.
+- **Verdict anti-halusinasi domain:** `contactFirst` dan `skipList` dari `/api/verdict` kini hanya menerima domain yang benar-benar ada di rows batch (pick karangan model dibuang, fallback deterministik dipakai).
+- **Grounding threshold configurable:** `SALVO_GROUNDING_MIN_OVERLAP` (default 0.8, clamp 0.5–1.0).
+- **Test crawler baru:** `tests/engine-crawler.test.ts` — ekstraksi title/meta/OG, pembersihan HTML (strip nav/script/footer, budget `maxChars`), `discoverSubpages` (prioritas + cap 2 subpage, tolak eksternal/aset), `guessCompanyName`, `decodeHtmlEntities`, env grounding, dan guard parse.
+- **Probe live (4 domain asli):** done 4/4, blocked 0, 0 ungrounded, total **3.9s**, routed `deepseek-v4p1-flash-1214-ultrafast`, token 2632, retries 0.
+- Gate: typecheck/build clean, unit **62/62**, live E2E **17/17**, taste PASS.

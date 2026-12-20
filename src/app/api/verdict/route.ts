@@ -83,7 +83,9 @@ export async function POST(req: NextRequest) {
               reason: String(item.reason || matched?.verdictReason || "").trim(),
             };
           })
-          .filter((item) => item.domain.length > 0)
+          // Only keep picks that map to a real row in this batch — never let the
+          // model invent a domain that wasn't judged.
+          .filter((item) => rowByDomain.has(item.domain.toLowerCase()))
       : fallback.contactFirst;
 
     const skipList = Array.isArray(parsed.skipList)
@@ -102,7 +104,7 @@ export async function POST(req: NextRequest) {
               ).trim(),
             };
           })
-          .filter((item) => item.domain.length > 0)
+          .filter((item) => rowByDomain.has(item.domain.toLowerCase()))
       : fallback.skipList;
 
     const verdict: BatchVerdict = {

@@ -1466,7 +1466,7 @@ export function AppShell() {
                       <div>
                         <h2 className="text-sm font-bold tracking-tight text-ink">Angle × outcome</h2>
                         <p className="mt-0.5 text-[11px] text-ink-muted">
-                          Real local marks across saved batches — reply rate is replied (or better) ÷ contacted.
+                          Real local marks across saved batches — reply % is replied (or better) ÷ contacted.
                         </p>
                       </div>
                       <button

@@ -39,7 +39,11 @@ export function verifyQuoteGrounding(quote: string, context: string): QuoteGroun
   const contextTokens = new Set(cNorm.split(" "));
   const matched = qTokens.filter((t) => contextTokens.has(t)).length;
   const overlap = matched / qTokens.length;
-  return { grounded: overlap >= 0.8, overlap, substring: false };
+  const configured = Number(process.env.SALVO_GROUNDING_MIN_OVERLAP || 0.8);
+  const minOverlap = Number.isFinite(configured)
+    ? Math.min(1, Math.max(0.5, configured))
+    : 0.8;
+  return { grounded: overlap >= minOverlap, overlap, substring: false };
 }
 
 /** Drop evidence signals whose quote cannot be found in the crawled text. */

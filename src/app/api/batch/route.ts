@@ -170,10 +170,6 @@ export async function POST(req: NextRequest) {
               availableSources,
             });
 
-            let rawBuffer = "";
-            let lastEmitAt = 0;
-            let lastTokens = 0;
-
             const onParentAbort = () => rowAbort.abort();
             if (req.signal.aborted) rowAbort.abort();
             else req.signal.addEventListener("abort", onParentAbort, { once: true });
@@ -181,7 +177,10 @@ export async function POST(req: NextRequest) {
             else batchAbort.signal.addEventListener("abort", onParentAbort, { once: true });
             const rowTimer = setTimeout(() => rowAbort.abort(), ROW_TIMEOUT_MS);
 
-            try {
+            const consumeRowOnce = async () => {
+            let rawBuffer = "";
+            let lastEmitAt = 0;
+            let lastTokens = 0;
             for await (const evt of streamFireworksCompletionHedged({
               messages,
               temperature: 0.3,
@@ -255,27 +254,63 @@ export async function POST(req: NextRequest) {
                   crawl.combinedText,
                 );
 
-                completedRows += 1;
-
-                send("row_done", {
-                  rowId,
-                  index,
-                  domain,
-                  result: parsed,
-                  angle,
-                  crawlMs: crawl.crawlMs,
-                  inferenceMs: evt.elapsedMs,
-                  ttftMs: evt.ttftMs,
-                  completionTokens: evt.completionTokens,
-                  tokensPerSec: evt.tokensPerSec,
-                  retries: evt.retries ?? 0,
-                  hedgeUsed: Boolean(evt.hedgeUsed),
-                  ungroundedSignals: parsed.ungroundedSignals ?? 0,
-                  batchTotalTokens: totalTokens,
-                  batchElapsedMs: Math.round(performance.now() - batchStartedAt),
-                });
+                return { parsed, evt };
               }
             }
+            throw new Error("Model stream ended without a completion.");
+            };
+
+            const retryingEvent = (reason: string) =>
+              send("row_retrying", { rowId, index, domain, reason });
+            const isUnparseable = (err: unknown) =>
+              err instanceof Error &&
+              /^Model returned (unparseable JSON output|an empty JSON object)/.test(
+                err.message,
+              );
+            const attemptWithRetry = async () => {
+              try {
+                const first = await consumeRowOnce();
+                const p = first.parsed;
+                const isEmptyOutput =
+                  !p.emailBody &&
+                  (p.signals?.length ?? 0) === 0 &&
+                  !p.disqualifyingSignal;
+                if (isEmptyOutput) {
+                  retryingEvent("Empty model output — retrying once.");
+                  return await consumeRowOnce();
+                }
+                return first;
+              } catch (err) {
+                if (isUnparseable(err) && !rowAbort.signal.aborted && !req.signal.aborted) {
+                  retryingEvent("Unparseable model output — retrying once.");
+                  return await consumeRowOnce();
+                }
+                throw err;
+              }
+            };
+
+            try {
+              const { parsed, evt } = await attemptWithRetry();
+
+              completedRows += 1;
+
+              send("row_done", {
+                rowId,
+                index,
+                domain,
+                result: parsed,
+                angle,
+                crawlMs: crawl.crawlMs,
+                inferenceMs: evt.elapsedMs,
+                ttftMs: evt.ttftMs,
+                completionTokens: evt.completionTokens,
+                tokensPerSec: evt.tokensPerSec,
+                retries: evt.retries ?? 0,
+                hedgeUsed: Boolean(evt.hedgeUsed),
+                ungroundedSignals: parsed.ungroundedSignals ?? 0,
+                batchTotalTokens: totalTokens,
+                batchElapsedMs: Math.round(performance.now() - batchStartedAt),
+              });
             } finally {
               clearTimeout(rowTimer);
               req.signal.removeEventListener("abort", onParentAbort);

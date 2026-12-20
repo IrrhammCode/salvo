@@ -131,9 +131,6 @@ export async function POST(req: NextRequest) {
           availableSources: sources,
         });
 
-        let rawBuffer = "";
-        let lastEmitAt = 0;
-
         const controllerRow = new AbortController();
         rowAbort = controllerRow;
         const onParentAbort = () => controllerRow.abort();
@@ -141,51 +138,92 @@ export async function POST(req: NextRequest) {
         else req.signal.addEventListener("abort", onParentAbort, { once: true });
         const rowTimer = setTimeout(() => controllerRow.abort(), ROW_TIMEOUT_MS);
 
-        try {
-        for await (const evt of streamFireworksCompletion({
-          messages,
-          temperature: 0.3,
-          maxTokens: 1120,
-          signal: controllerRow.signal,
-        })) {
-          if (evt.type === "token") {
-            rawBuffer += evt.text;
-            if (evt.estimatedTokens > MAX_ROW_TOKENS) {
-              throw new Error(
-                `Row exceeded the ${MAX_ROW_TOKENS}-token budget and was stopped.`,
+        const consumeOnce = async () => {
+          let rawBuffer = "";
+          let lastEmitAt = 0;
+          for await (const evt of streamFireworksCompletion({
+            messages,
+            temperature: 0.3,
+            maxTokens: 1120,
+            signal: controllerRow.signal,
+          })) {
+            if (evt.type === "token") {
+              rawBuffer += evt.text;
+              if (evt.estimatedTokens > MAX_ROW_TOKENS) {
+                throw new Error(
+                  `Row exceeded the ${MAX_ROW_TOKENS}-token budget and was stopped.`,
+                );
+              }
+              const now = performance.now();
+              if (now - lastEmitAt >= 65) {
+                lastEmitAt = now;
+                send("row_token", {
+                  domain,
+                  rawPreview: rawBuffer,
+                  rowTokens: evt.estimatedTokens,
+                });
+              }
+            } else if (evt.type === "done") {
+              const parsed = parseRowJsonOutput(
+                evt.content,
+                companyNameGuess,
+                sources[0] || "homepage",
+                contextText,
               );
+              return { parsed, evt };
             }
-            const now = performance.now();
-            if (now - lastEmitAt >= 65) {
-              lastEmitAt = now;
-              send("row_token", {
-                domain,
-                rawPreview: rawBuffer,
-                rowTokens: evt.estimatedTokens,
-              });
-            }
-          } else if (evt.type === "done") {
-            const parsed = parseRowJsonOutput(
-              evt.content,
-              companyNameGuess,
-              sources[0] || "homepage",
-              contextText,
-            );
-            send("row_done", {
-              domain,
-              result: parsed,
-              angle,
-              crawlMs,
-              inferenceMs: evt.elapsedMs,
-              ttftMs: evt.ttftMs,
-              completionTokens: evt.completionTokens,
-              tokensPerSec: evt.tokensPerSec,
-              crawledContextText: contextText,
-              retries: evt.retries ?? 0,
-              ungroundedSignals: parsed.ungroundedSignals ?? 0,
-            });
           }
-        }
+          throw new Error("Model stream ended without a completion.");
+        };
+
+        const isUnparseable = (err: unknown) =>
+          err instanceof Error &&
+          /^Model returned (unparseable JSON output|an empty JSON object)/.test(
+            err.message,
+          );
+        const attemptWithRetry = async () => {
+          try {
+            const first = await consumeOnce();
+            const p = first.parsed;
+            const isEmptyOutput =
+              !p.emailBody &&
+              (p.signals?.length ?? 0) === 0 &&
+              !p.disqualifyingSignal;
+            if (isEmptyOutput) {
+              send("row_retrying", {
+                domain,
+                reason: "Empty model output — retrying once.",
+              });
+              return await consumeOnce();
+            }
+            return first;
+          } catch (err) {
+            if (isUnparseable(err) && !controllerRow.signal.aborted && !req.signal.aborted) {
+              send("row_retrying", {
+                domain,
+                reason: "Unparseable model output — retrying once.",
+              });
+              return await consumeOnce();
+            }
+            throw err;
+          }
+        };
+
+        try {
+          const { parsed, evt } = await attemptWithRetry();
+          send("row_done", {
+            domain,
+            result: parsed,
+            angle,
+            crawlMs,
+            inferenceMs: evt.elapsedMs,
+            ttftMs: evt.ttftMs,
+            completionTokens: evt.completionTokens,
+            tokensPerSec: evt.tokensPerSec,
+            crawledContextText: contextText,
+            retries: evt.retries ?? 0,
+            ungroundedSignals: parsed.ungroundedSignals ?? 0,
+          });
         } finally {
           clearTimeout(rowTimer);
           req.signal.removeEventListener("abort", onParentAbort);

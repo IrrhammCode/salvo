@@ -1,5 +1,5 @@
-import { normalizeDomainInput, parseDomainList } from "./domains";
-import type { CrawledPage, CrawlResult, CrawlSourceType } from "./types";
+import { normalizeDomainInput, parseDomainList } from "./domains.ts";
+import type { CrawledPage, CrawlResult, CrawlSourceType } from "./types.ts";
 
 export { normalizeDomainInput, parseDomainList };
 
@@ -25,7 +25,7 @@ const BLOCK_SIGNATURES = [
   /incapsula incident id/i,
 ];
 
-function guessCompanyName(domain: string, pageTitle?: string): string {
+export function guessCompanyName(domain: string, pageTitle?: string): string {
   if (pageTitle) {
     const cleaned = pageTitle.split(/[|\-–—·:]/)[0]?.trim();
     if (cleaned && cleaned.length >= 2 && cleaned.length <= 42) {
@@ -40,7 +40,7 @@ function guessCompanyName(domain: string, pageTitle?: string): string {
     .join(" ");
 }
 
-function decodeHtmlEntities(text: string): string {
+export function decodeHtmlEntities(text: string): string {
   return text
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
@@ -57,7 +57,7 @@ function decodeHtmlEntities(text: string): string {
     .replace(/&[a-z]+;/gi, " ");
 }
 
-function extractTitleAndMeta(html: string): { title: string; description: string } {
+export function extractTitleAndMeta(html: string): { title: string; description: string } {
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   let title = titleMatch
     ? decodeHtmlEntities(titleMatch[1]).replace(/\s+/g, " ").trim()
@@ -89,7 +89,7 @@ function extractTitleAndMeta(html: string): { title: string; description: string
   return { title, description };
 }
 
-function htmlToCleanText(html: string, maxChars: number): string {
+export function htmlToCleanText(html: string, maxChars: number): string {
   const { title, description } = extractTitleAndMeta(html);
 
   const headings: string[] = [];
@@ -177,7 +177,7 @@ interface CandidateSubpage {
   priority: number;
 }
 
-function discoverSubpages(html: string, baseUrl: string): CandidateSubpage[] {
+export function discoverSubpages(html: string, baseUrl: string): CandidateSubpage[] {
   let origin: string;
   let baseHost: string;
   try {

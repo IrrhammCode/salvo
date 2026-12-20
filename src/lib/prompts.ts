@@ -439,7 +439,21 @@ export function parseRowJsonOutput(
   defaultSource: CrawlSourceType = "homepage",
   groundingContext?: string,
 ): ParsedRowOutput {
-  const data = safeParseLlmJson<Record<string, unknown>>(rawContent);
+  let data: Record<string, unknown>;
+  try {
+    data = safeParseLlmJson<Record<string, unknown>>(rawContent);
+  } catch {
+    throw new Error("Model returned unparseable JSON output.");
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Model returned unparseable JSON output.");
+  }
+  // Guard against schema-empty objects (e.g. the model emitted "{}") so the
+  // route retries once instead of silently persisting a blank skip row.
+  const coreKeys = ["icpScore", "verdict", "signals", "scoreBreakdown", "emailBody"];
+  if (!coreKeys.some((k) => k in data)) {
+    throw new Error("Model returned an empty JSON object.");
+  }
 
   const rawBreakdown = (data.scoreBreakdown ?? {}) as Record<
     string,
