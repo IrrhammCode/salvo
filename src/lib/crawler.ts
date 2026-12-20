@@ -6,7 +6,7 @@ export { normalizeDomainInput, parseDomainList };
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-const HOMEPAGE_TIMEOUT_MS = 2600;
+const HOMEPAGE_TIMEOUT_MS = 2000;
 const SUBPAGE_TIMEOUT_MS = 1600;
 const TOTAL_CRAWL_BUDGET_MS = 3000;
 const MIN_SUBPAGE_BUDGET_MS = 500;
@@ -431,9 +431,10 @@ export async function crawlDomain(rawDomain: string): Promise<CrawlResult> {
   let homeFetch = await fetchHtml(normalizedUrl, HOMEPAGE_TIMEOUT_MS);
   if (
     !homeFetch.ok &&
-    homeFetch.status === 0 &&
-    !/timed out/i.test(homeFetch.blockedReason || "") &&
-    !domain.startsWith("www.")
+    !domain.startsWith("www.") &&
+    // Retry the www variant on DNS/TLS failures AND on timeouts/redirect stalls —
+    // many sites 308-redirect apex → www, which eats the timeout budget.
+    (homeFetch.status === 0 || /timed out/i.test(homeFetch.blockedReason || ""))
   ) {
     const remainingRetry = Math.max(
       900,

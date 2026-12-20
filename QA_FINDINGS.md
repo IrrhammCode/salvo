@@ -474,3 +474,17 @@ Gate after fixes: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19, feat
 - **Angle × outcome analytics**: Batches card aggregating accounts/contacted/replied+ (replied/meeting/won) per angle from real local marks, with reply rate and **Export angle CSV**.
 - Unit **54/54** (new `tests/data-controls.test.ts`: purge single domain, empty-batch drop, retention purge, persistence), E2E 19/19, feature audit **41/41** (added angle card/CSV, hint show/dismiss/reset, data-controls card, erase domain, retention purge), taste gate PASS.
 - Deferred (need backend/credentials): server-side auth + Neon sync, passkeys, Web Push VAPID, multi-workspace/team, Chrome extension.
+
+
+---
+
+## Pass #27 — Live pipeline run untuk signalcut.tech (+ crawler fix)
+
+- **Bug ditemukan & diperbaiki:** domain milik user `signalcut.tech` 308-redirect ke `www.signalcut.tech`; crawler hanya me-retry `www.` pada kegagalan DNS/TLS, bukan timeout — sehingga redirect chain menghabiskan budget 2.6s dan row selalu blocked. Fix: homepage timeout diturunkan ke 2.0s dan retry `www.` kini juga berlaku untuk timeout/redirect stall (dalam budget total 3s).
+- **Pipeline penuh setelah fix (semua via server :3000 + Fireworks asli):**
+  - Precheck: `signalcut.tech` → redirect 308 → `www.signalcut.tech` ✅
+  - Batch (1 domain, customTone): **2.52s**, crawl homepage+pricing 926ms, model `deepseek-v4p1-flash-1214-ultrafast`, TTFT 949ms, 1.219 tok/s ✅
+  - Row: company "SignalCut", verdict **contact**, skor **76**, 3 signals **0 ungrounded**, customTone dipatuhi (draft blunt, pendek) ✅
+  - Re-angle (Cost & Margin): **1.17s**, subject "Cut wasted outbound spend", marker `[[sig:2]]` utuh ✅
+  - Verdict: **1.0s**, editorial pattern + contactFirst ✅
+- Gate: typecheck/build clean, taste PASS, unit 43/43→(dengan file lama) 43, E2E 19/19.
