@@ -558,7 +558,13 @@ export async function crawlDomain(rawDomain: string): Promise<CrawlResult> {
 
 // Short-lived in-memory crawl cache (5 min) so retries / repeated runs reuse a
 // recent crawl instead of hammering the same site again.
-const crawlCache = new Map<string, { at: number; result: CrawlResult }>();
+// Store the cache on globalThis so separate Next route bundles in the same
+// Node process (batch + row + precheck) share it.
+type CrawlCacheMap = Map<string, { at: number; result: CrawlResult }>;
+const globalCache = globalThis as unknown as { __salvoCrawlCache?: CrawlCacheMap };
+const crawlCache: CrawlCacheMap =
+  globalCache.__salvoCrawlCache ??
+  (globalCache.__salvoCrawlCache = new Map());
 const CRAWL_CACHE_TTL_MS = 5 * 60 * 1000;
 const CRAWL_CACHE_MAX = 100;
 
@@ -567,7 +573,10 @@ export async function crawlDomainCached(domain: string, opts?: { fresh?: boolean
   const now = Date.now();
   if (!opts?.fresh) {
     const hit = crawlCache.get(key);
-    if (hit && now - hit.at < CRAWL_CACHE_TTL_MS) return hit.result;
+    if (hit && now - hit.at < CRAWL_CACHE_TTL_MS) {
+      // Report 0ms crawl time for cache hits so telemetry stays honest.
+      return { ...hit.result, crawlMs: 0 };
+    }
   }
   const result = await crawlDomain(domain);
   if (result.status === "ok") {

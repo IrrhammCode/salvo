@@ -269,11 +269,14 @@ export async function* streamFireworksCompletion(
         candidateRetries += 1;
         const delay = 250 * 2 ** attempt + Math.floor(Math.random() * 120);
         await new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(resolve, delay);
           const onAbort = () => {
             clearTimeout(timer);
             reject(new Error("Aborted"));
           };
+          const timer = setTimeout(() => {
+            options.signal?.removeEventListener("abort", onAbort);
+            resolve();
+          }, delay);
           if (options.signal) {
             if (options.signal.aborted) onAbort();
             else options.signal.addEventListener("abort", onAbort, { once: true });

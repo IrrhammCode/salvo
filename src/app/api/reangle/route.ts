@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
               temperature: 0.35,
               maxTokens: 560,
               signal: req.signal,
-              hedgeAfterMs: 2500,
+              hedgeAfterMs: Number(process.env.SALVO_HEDGE_MS || 2500),
             })) {
               if (evt.type === "token") {
                 rawBuffer += evt.text;

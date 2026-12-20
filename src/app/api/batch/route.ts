@@ -151,6 +151,7 @@ export async function POST(req: NextRequest) {
             crawlMs: crawl.crawlMs,
           });
 
+          const rowAbort = new AbortController();
           try {
             const messages = buildRowMessages({
               domain,
@@ -167,7 +168,6 @@ export async function POST(req: NextRequest) {
             let lastEmitAt = 0;
             let lastTokens = 0;
 
-            const rowAbort = new AbortController();
             const onParentAbort = () => rowAbort.abort();
             if (req.signal.aborted) rowAbort.abort();
             else req.signal.addEventListener("abort", onParentAbort, { once: true });
@@ -181,7 +181,7 @@ export async function POST(req: NextRequest) {
               temperature: 0.3,
               maxTokens: 1120,
               signal: rowAbort.signal,
-              hedgeAfterMs: 2000,
+              hedgeAfterMs: Number(process.env.SALVO_HEDGE_MS || 2000),
             })) {
               if (evt.type === "start") {
                 if (!activeModel) {
@@ -277,8 +277,13 @@ export async function POST(req: NextRequest) {
             }
           } catch (err) {
             if (req.signal.aborted) return;
-            const message =
+            let message =
               err instanceof Error ? err.message : "Model generation failed.";
+            if (rowAbort.signal.aborted) {
+              message = batchAbort.signal.aborted
+                ? `Batch exceeded the ${MAX_BATCH_TOKENS}-token budget and was stopped.`
+                : `Row timed out after ${(ROW_TIMEOUT_MS / 1000).toFixed(0)}s.`;
+            }
             send("row_error", {
               rowId,
               index,

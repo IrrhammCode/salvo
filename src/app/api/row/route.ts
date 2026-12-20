@@ -61,6 +61,7 @@ export async function POST(req: NextRequest) {
 
   const stream = new ReadableStream({
     async start(controller) {
+      let rowAbort: AbortController | null = null;
       const send = (event: string, data: unknown) => {
         controller.enqueue(
           encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
@@ -133,18 +134,19 @@ export async function POST(req: NextRequest) {
         let rawBuffer = "";
         let lastEmitAt = 0;
 
-        const rowAbort = new AbortController();
-        const onParentAbort = () => rowAbort.abort();
-        if (req.signal.aborted) rowAbort.abort();
+        const controllerRow = new AbortController();
+        rowAbort = controllerRow;
+        const onParentAbort = () => controllerRow.abort();
+        if (req.signal.aborted) controllerRow.abort();
         else req.signal.addEventListener("abort", onParentAbort, { once: true });
-        const rowTimer = setTimeout(() => rowAbort.abort(), ROW_TIMEOUT_MS);
+        const rowTimer = setTimeout(() => controllerRow.abort(), ROW_TIMEOUT_MS);
 
         try {
         for await (const evt of streamFireworksCompletion({
           messages,
           temperature: 0.3,
           maxTokens: 1120,
-          signal: rowAbort.signal,
+          signal: controllerRow.signal,
         })) {
           if (evt.type === "token") {
             rawBuffer += evt.text;
@@ -190,10 +192,11 @@ export async function POST(req: NextRequest) {
         }
       } catch (err) {
         if (!req.signal.aborted) {
-          send("row_error", {
-            domain,
-            message: err instanceof Error ? err.message : "Generation failed.",
-          });
+          let message = err instanceof Error ? err.message : "Generation failed.";
+          if (rowAbort?.signal.aborted) {
+            message = `Row timed out after ${(ROW_TIMEOUT_MS / 1000).toFixed(0)}s.`;
+          }
+          send("row_error", { domain, message });
         }
       } finally {
         controller.close();

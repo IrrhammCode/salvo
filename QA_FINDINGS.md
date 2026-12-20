@@ -330,3 +330,31 @@ Re-verified: `pnpm typecheck && pnpm build && pnpm test` (21/21), `pnpm test:e2e
 - **Auth controls:** `deleteAccount(password)` (verifies PBKDF2 hash, removes account + snapshot, restores guest data) with inline Settings UI; show/hide password toggle; secure-context warning banner when `crypto.subtle` is unavailable (e.g. plain http on a LAN IP); backup JSON now includes offers library + suppression list and restores them.
 - **UI copy cleanup:** "Open in Researcher"/"Researcher" buttons renamed to "Open results"/"Results".
 - Tests: unit 41/41 (new `tests/auth.test.ts` + `tests/api-guard.test.ts`), E2E 19/19 (auth test now also covers show-password + delete-account flow), taste PASS.
+
+
+---
+
+## Pass #18 — Engine Re-Verification (live endpoints + edge cases)
+
+### Live checks (against `next start` on :3000 with real Fireworks key)
+- `/api/health` → configured; `/api/stream-test` → 200 stream.
+- **SSRF guard:** `/api/batch` with `127.0.0.1` / `localhost` → 400; `/api/precheck` private host → 400.
+- **Validation:** short offer → 400 with clear message.
+- **Guards:** 60KB body to `/api/precheck` → **413**; 21st quick precheck request → **429** (rate window works).
+- **Batch with suppression + customTone:** 5 domains with 1 suppressed → 4 crawled (`skippedSuppressed: 1`), 3 done + 1 blocked, 0 errors, all signals grounded (0 ungrounded), customTone applied.
+- **Re-angle:** 1.2s, 1 done, subject/body rewritten, `[[sig:N]]` markers preserved, customTone accepted.
+- **Verdict:** 1.3s, 200 with contactFirst/skipList/pattern keys, customTone accepted.
+- **Row manual fallback:** dead domain + manual note → drafted in 1.4s with grounded signals.
+- **Crawl cache:** batch → row same domain → row `crawlMs: 0` (shared cache hit across route bundles), 1.4s.
+- **Precheck:** live domain → redirect/live; dead domain → unreachable.
+- **Favicon proxy:** real domain → image/png 990B; dead domain → 200 transparent PNG fallback.
+
+### Issues found & fixed
+- Crawl cache lived in per-route module copies → moved to `globalThis` so batch/row share it; cache hits now report `crawlMs: 0` (honest telemetry).
+- Row-route timeout variable scoping → moved `rowAbort` to stream scope; batch/row now emit friendly `Row timed out after Xs.` / `Batch exceeded the N-token budget…` instead of raw abort errors.
+- Fireworks retry backoff now cleans up its abort listener on resolve.
+- Hedge delay configurable via `SALVO_HEDGE_MS` (default 2000 batch / 2500 re-angle).
+
+### Notes (not bugs)
+- Router variance: one batch routed to `glm-5p3-flash` took ~13s with 3 hedges (all rows hedged because the routed model was slower than the 2s hedge threshold); the deepseek ultra-fast route runs 4.5s. `SALVO_HEDGE_MS` / `SALVO_MAX_ROW_TOKENS` / `SALVO_MAX_BATCH_TOKENS` / `SALVO_ROW_TIMEOUT_MS` allow tuning per deployment.
+- Unit 41/41, E2E 19/19, taste gate PASS.
