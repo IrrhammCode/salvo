@@ -111,12 +111,26 @@ export function SendViaSmtpButton({
         </button>
         <button
           type="button"
-          onClick={() => setConfirming(false)}
+          onClick={() => {
+            setStatus(null);
+            setConfirming(false);
+          }}
           disabled={loading}
           className="cursor-pointer rounded border border-border bg-canvas px-1.5 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
         >
           Cancel
         </button>
+        {status && (
+          <span
+            role="alert"
+            className={`inline-flex max-w-full items-center gap-1 break-words font-mono text-[10px] font-bold ${
+              status.ok ? "text-emerald-700" : "text-red-700"
+            }`}
+          >
+            {status.ok && <Check className="h-3 w-3 shrink-0" />}
+            {status.message}
+          </span>
+        )}
       </span>
     );
   }
