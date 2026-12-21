@@ -601,3 +601,11 @@ Gate after fixes: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19, feat
 - **Bug ditemukan & diperbaiki saat tes prod:** `SendViaSmtpButton` tidak menampilkan pesan error saat kirim gagal karena masih di tampilan konfirmasi ("Send now?") — error hanya dirender di tampilan normal. Fix: pesan error (`role="alert"`) tampil inline di state konfirmasi + Cancel membersihkan status. Di-deploy ulang; tes prod: kredensial SMTP browser tersimpan → Connected · this browser → send gagal ke host tak terjangkau menampilkan "connect ECONNREFUSED 127.0.0.1:1" tanpa log thread (4/4).
 - `scripts/live-e2e.mjs` & `scripts/feature-audit.mjs` kini menerima `SALVO_BASE` untuk dijalankan lawan production.
 - Total cek production: **122/122**.
+
+## Pass #40 — Fully English demo video + English docs + stale copy fix
+
+- Demo video re-recorded in English: narration voice Samantha (en_US) for intro, 8 scenes and outro; English scene titles/subtitles/captions; Remotion intro tagline "The outbound researcher for solo founders", outro chips "10 accounts/week · grounded evidence · 3-touch drafts in ~5s · reply triage with memory"; English SRT (10 cues) + English transcript.
+- Fresh clean footage recorded live (117.4s, 890 frames, 0 page errors): signalcut.tech considered (3 grounded signals, 0 ungrounded), 4 domains skipped, multi-turn reply remembers "Tuesday 10am" + "target list".
+- Fixed stale landing copy found while reviewing frames: FAQ "Does Salvo send emails or sync my CRM?" now explains optional in-app integrations (Settings → Integrations: SMTP/IMAP/HubSpot, browser-local credentials, approve every send); CTA + how-it-works footer updated to match. Deployed to Vercel (verified on prod HTML).
+- Final deliverables refreshed: `docs/demo/salvo-demo.mp4` (2:05, 1080p, 26 MB, mean audio -19.1 dB), `salvo-demo-720p.mp4` (7 MB), poster, `salvo-demo.srt`, `salvo-demo-script.md`.
+- Docs translated to English: `docs/SUBMISSION.md`, `docs/DEPLOY-VERCEL.md`, `docs/screen-record-runbook.md`. (`QA_FINDINGS.md` older passes remain an internal Indonesian QA log.)
