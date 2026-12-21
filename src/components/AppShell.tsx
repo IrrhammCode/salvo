@@ -3837,9 +3837,11 @@ export function AppShell() {
             </ol>
 
             <p className="mt-4 border-t border-border pt-3 text-[11px] leading-relaxed text-ink-muted">
-              No password, no database, no sending. Saved weekly batches and
-              outcome memory live only in your browser. Salvo ends at drafts, a
-              Tuesday/Thursday weekly plan, and CSV export.
+              No password, no database, no mandatory sending. Saved weekly batches and
+              outcome memory live only in your browser. Connect your own SMTP, IMAP or
+              HubSpot in Settings → Integrations if you want Salvo to send, sync replies
+              and push contacts — otherwise it ends at drafts, a Tuesday/Thursday weekly
+              plan, and CSV export.
             </p>
           </div>
         </div>

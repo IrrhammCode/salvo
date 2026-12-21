@@ -42,67 +42,70 @@ const SCENES = [
   {
     id: "landing",
     title: "1 · Landing — judgment over volume",
-    sub: "Outbound researcher untuk solo founder: 10 akun/minggu, bukti grounded, draft 3-touch ~5 detik.",
+    sub: "Outbound researcher for solo founders: 10 accounts/week, grounded evidence, 3-touch drafts in ~5 seconds.",
     narration:
-      "Ini Salvo, outbound researcher untuk solo founder. Salvo menilai sepuluh akun per minggu langsung dari website mereka yang masih hidup, dengan bukti yang bisa dicek, lalu menulis email tiga sentuhan dalam lima detik. Tanpa data palsu, tanpa metrik karangan.",
+      "This is Salvo, an outbound researcher for solo founders. It judges ten accounts a week against their live websites, with evidence you can verify, then writes a three-touch email sequence in about five seconds. No fake data, no invented metrics.",
   },
   {
     id: "register",
-    title: "2 · Register — akun lokal di browser",
-    sub: "Password di-hash PBKDF2-SHA256 · tanpa server · tanpa database.",
+    title: "2 · Register — local account in your browser",
+    sub: "PBKDF2-SHA256 hashed password · no server · no database.",
     narration:
-      "Mulai dengan membuat akun lokal di browser. Password di-hash dengan PBKDF2, dan semua data tersimpan di perangkat ini. Tanpa server, tanpa database.",
+      "Start by creating a local account in your browser. The password is hashed with PBKDF2, and all your data stays on this device. No server, no database.",
   },
   {
     id: "login",
-    title: "3 · Login — sesi & workspace dipulihkan",
-    sub: "Sign out → sign in → workspace dan pengaturan kembali utuh.",
+    title: "3 · Login — session & workspace restored",
+    sub: "Sign out → sign in → workspace and settings come back intact.",
     narration:
-      "Sekarang keluar, lalu masuk lagi. Sesi dan seluruh workspace dipulihkan dari penyimpanan lokal.",
+      "Now sign out, then sign back in. Your session and the whole workspace are restored from local storage.",
   },
   {
     id: "run",
-    title: "4 · Run live — signalcut.tech + 4 domain lain",
-    sub: "Crawl live → skor explainable → draft 3-touch · model ultra-fast Fireworks.",
+    title: "4 · Live run — signalcut.tech + 4 more domains",
+    sub: "Live crawl → explainable score → 3-touch draft · Fireworks ultra-fast model.",
     narration:
-      "Isi offer, target buyer, dan domain prospek, termasuk signalcut.tech. Salvo crawl setiap situs secara live, menilai kecocokan, dan menulis draft.",
+      "Fill in your offer, target buyer, and prospect domains, including signalcut.tech. Salvo crawls every site live, judges the fit, and writes the drafts.",
   },
   {
     id: "result",
-    title: "5 · Hasil — SignalCut dinilai, sisanya di-skip dengan alasan",
-    sub: "Skor = 4 komponen · kutipan bukti terverifikasi · subject lint · audit kesiapan kirim.",
+    title: "5 · Results — SignalCut judged, the rest skipped with reasons",
+    sub: "Score = 4 components · verified evidence quotes · subject lint · send-readiness audit.",
     narration:
-      "SignalCut dinilai consider dengan tiga sinyal grounded, sementara situs besar dan yang tidak cocok di-skip dengan alasan yang jelas. Buka akunnya: skor bisa dijelaskan, kutipan bukti terverifikasi dari halaman asli, subject lolos lint, dan audit kesiapan kirim.",
+      "SignalCut is marked consider with three grounded signals, while the large and mismatched sites are skipped with a clear reason. Open the account: the score is explainable, evidence quotes are verified against the live page, the subject passes lint, and the send-readiness audit is all green.",
   },
   {
     id: "conversation",
-    title: "6 · Kirim → balasan → AI berpikir dengan riwayat",
-    sub: "Contacted → balasan Interested → draft editable → balasan kedua (multi-turn) → Replied.",
+    title: "6 · Send → reply → AI thinks with history",
+    sub: "Contacted → Interested reply → editable draft → second reply (multi-turn) → Replied.",
     narration:
-      "Tandai contacted, email pertama masuk riwayat. Balasan prospek di triage sebagai interested, dengan draft jawaban yang jujur soal harga. Log balasan terkirim, lalu balasan kedua. Dan AI ingat janji sebelumnya: undangan jam sepuluh, dan target list dikirim Senin.",
+      "Mark it contacted and the first email lands in the thread. The prospect's reply is triaged as interested, with an honest draft about pricing. Log the reply as sent, then a second reply comes in. And the AI remembers what it promised: the ten a.m. call, and the target list delivered Monday.",
   },
   {
     id: "today",
-    title: "7 · Today inbox & Reply outcomes",
-    sub: "Balasan menunggu jawaban · follow-up berhenti untuk akun replied · analitik triage.",
+    title: "7 · Today inbox & reply outcomes",
+    sub: "Replies awaiting your answer · follow-ups stop for replied accounts · triage analytics.",
     narration:
-      "Halaman Today jadi cockpit harian: balasan yang menunggu jawaban, follow-up, dan pengingat. Di Batches, hasil balasan direkap: kelas triage, dan sentuhan mana yang memicu balasan pertama.",
+      "Today becomes your daily cockpit: replies waiting for an answer, follow-ups, and reminders. In Batches, reply outcomes are summarized: triage classes, and which touch earned the first reply.",
   },
   {
     id: "settings",
-    title: "8 · Settings — sender health & integrasi opsional",
-    sub: "SPF/DKIM/DMARC via DoH · sending pace · SMTP/IMAP/HubSpot opsional · semua lokal.",
+    title: "8 · Settings — sender health & optional integrations",
+    sub: "SPF/DKIM/DMARC over DoH · sending pace · SMTP/IMAP/HubSpot optional · all local.",
     narration:
-      "Settings mengecek kesehatan domain pengirim: SPF, DKIM, DMARC, plus pace pengiriman harian. Integrasi SMTP, IMAP, dan HubSpot opsional. Semua lokal, dan bisa di-backup. Salvo: judgment over volume.",
+      "Settings checks your sending domain's health: SPF, DKIM, DMARC, plus daily sending pace. SMTP, IMAP, and HubSpot integrations are optional. Everything is local and backed up. Salvo: judgment over volume.",
   },
 ];
+
+const VOICE = process.env.SALVO_DEMO_VOICE || "Samantha";
+const VOICE_RATE = process.env.SALVO_DEMO_RATE || "175";
 
 // ---------- 1) Generate narration audio first so scene durations can match ----------
 const audioMs = {};
 for (const sc of SCENES) {
   const aiff = join(AUDIO, `${sc.id}.aiff`);
   const wav = join(AUDIO, `${sc.id}.wav`);
-  execFileSync("say", ["-v", "Damayanti", "-r", "180", "-o", aiff, sc.narration]);
+  execFileSync("say", ["-v", VOICE, "-r", VOICE_RATE, "-o", aiff, sc.narration]);
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", aiff, "-ar", "44100", "-ac", "1", wav]);
   const dur = Number(
     execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", wav]).toString().trim(),
@@ -619,13 +622,13 @@ async function main() {
     ]);
     // Intro/outro VO for the Remotion edit
     const extra = [
-      { id: "intro", rate: "215", text: "Salvo. Outbound researcher untuk solo founder." },
-      { id: "outro", rate: "180", text: "Salvo. Judgment over volume. Coba sekarang." },
+      { id: "intro", rate: "205", text: "Salvo. The outbound researcher for solo founders." },
+      { id: "outro", rate: "175", text: "Salvo. Judgment over volume. Try it now." },
     ];
     for (const e of extra) {
       const aiff = join(AUDIO, `${e.id}.aiff`);
       const wav = join(REMOTION_VO, `${e.id}.wav`);
-      execFileSync("say", ["-v", "Damayanti", "-r", e.rate, "-o", aiff, e.text]);
+      execFileSync("say", ["-v", VOICE, "-r", e.rate, "-o", aiff, e.text]);
       execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", aiff, "-ar", "44100", "-ac", "1", wav]);
     }
     for (const sc of sceneLog) {
@@ -637,7 +640,7 @@ async function main() {
         {
           width: 1920,
           height: 1080,
-          durationMs: Math.round(videoDur),
+          durationMs: Math.round(videoDur * 1000),
           recordedAt: new Date().toISOString(),
           scenes: sceneLog.map((sc) => ({
             id: sc.id,

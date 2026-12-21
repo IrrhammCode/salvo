@@ -101,7 +101,7 @@ const Intro: React.FC = () => {
           transform: `translateY(${interpolate(tagIn, [0, 1], [18, 0])}px)`,
         }}
       >
-        Outbound researcher untuk solo founder
+        The outbound researcher for solo founders
       </div>
       <div style={{ display: "flex", gap: 16, marginTop: 44 }}>
         {chips.map((c, i) => {
@@ -350,7 +350,7 @@ const Outro: React.FC = () => {
   const line1 = spring({ frame, fps, config: { damping: 16, stiffness: 110 }, durationInFrames: 26 });
   const line2 = spring({ frame: frame - 10, fps, config: { damping: 18 }, durationInFrames: 26 });
   const chipsIn = spring({ frame: frame - 22, fps, config: { damping: 18 }, durationInFrames: 24 });
-  const bullets = ["10 akun/minggu", "bukti grounded", "draft 3-touch ~5 detik", "reply triage dengan memori"];
+  const bullets = ["10 accounts/week", "grounded evidence", "3-touch drafts in ~5s", "reply triage with memory"];
   const fadeIn = interpolate(frame, [0, 8], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const fadeOut = interpolate(frame, [OUTRO_FRAMES - 12, OUTRO_FRAMES], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
 

@@ -402,7 +402,7 @@ export default function LandingPage() {
               </h2>
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-canvas/70">
                 Open your workspace, fill the setup form with your own offer and 10
-                domains, and run them live — no signup, no database, no sending.
+                domains, and run them live — local-first, no database, and you approve every send.
               </p>
             </div>
             <div className="flex shrink-0 flex-col gap-2.5 sm:flex-row">

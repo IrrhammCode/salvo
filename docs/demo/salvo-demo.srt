@@ -1,56 +1,57 @@
 1
-00:00:00,000 --> 00:00:03,191
+00:00:00,000 --> 00:00:03,023
 Salvo.
-Outbound researcher untuk solo founder.
+The outbound researcher for solo founders.
 
 2
-00:00:03,600 --> 00:00:22,405
-Ini Salvo, outbound researcher untuk solo founder.
-Salvo menilai sepuluh akun per minggu langsung dari website mereka yang masih hidup, dengan bukti yang bisa dicek, lalu menulis email tiga sentuhan dalam lima detik.
-Tanpa data palsu, tanpa metrik karangan.
+00:00:03,602 --> 00:00:18,531
+This is Salvo, an outbound researcher for solo founders.
+It judges ten accounts a week against their live websites, with evidence you can verify, then writes a three-touch email sequence in about five seconds.
+No fake data, no invented metrics.
 
 3
-00:00:23,545 --> 00:00:35,138
-Mulai dengan membuat akun lokal di browser.
-Password di-hash dengan PBKDF2, dan semua data tersimpan di perangkat ini.
-Tanpa server, tanpa database.
+00:00:19,676 --> 00:00:29,883
+Start by creating a local account in your browser.
+The password is hashed with PBKDF2, and all your data stays on this device.
+No server, no database.
 
 4
-00:00:36,337 --> 00:00:43,658
-Sekarang keluar, lalu masuk lagi.
-Sesi dan seluruh workspace dipulihkan dari penyimpanan lokal.
+00:00:31,027 --> 00:00:37,011
+Now sign out, then sign back in.
+Your session and the whole workspace are restored from local storage.
 
 5
-00:00:44,800 --> 00:00:56,242
-Isi offer, target buyer, dan domain prospek, termasuk signalcut.tech.
-Salvo crawl setiap situs secara live, menilai kecocokan, dan menulis draft.
+00:00:38,160 --> 00:00:48,239
+Fill in your offer, target buyer, and prospect domains, including signalcut.tech.
+Salvo crawls every site live, judges the fit, and writes the drafts.
 
 6
-00:00:57,407 --> 00:01:17,411
-SignalCut dinilai consider dengan tiga sinyal grounded, sementara situs besar dan yang tidak cocok di-skip dengan alasan yang jelas.
-Buka akunnya: skor bisa dijelaskan, kutipan bukti terverifikasi dari halaman asli, subject lolos lint, dan audit kesiapan kirim.
+00:00:51,470 --> 00:01:07,569
+SignalCut is marked consider with three grounded signals, while the large and mismatched sites are skipped with a clear reason.
+Open the account: the score is explainable, evidence quotes are verified against the live page, the subject passes lint, and the send-readiness audit is all green.
 
 7
-00:01:18,524 --> 00:01:38,180
-Tandai contacted, email pertama masuk riwayat.
-Balasan prospek di triage sebagai interested, dengan draft jawaban yang jujur soal harga.
-Log balasan terkirim, lalu balasan kedua.
-Dan AI ingat janji sebelumnya: undangan jam sepuluh, dan target list dikirim Senin.
+00:01:08,706 --> 00:01:25,505
+Mark it contacted and the first email lands in the thread.
+The prospect's reply is triaged as interested, with an honest draft about pricing.
+Log the reply as sent, then a second reply comes in.
+And the AI remembers what it promised: the ten a.m.
+call, and the target list delivered Monday.
 
 8
-00:01:41,651 --> 00:01:56,031
-Halaman Today jadi cockpit harian: balasan yang menunggu jawaban, follow-up, dan pengingat.
-Di Batches, hasil balasan direkap: kelas triage, dan sentuhan mana yang memicu balasan pertama.
+00:01:32,487 --> 00:01:44,724
+Today becomes your daily cockpit: replies waiting for an answer, follow-ups, and reminders.
+In Batches, reply outcomes are summarized: triage classes, and which touch earned the first reply.
 
 9
-00:01:57,221 --> 00:02:15,780
-Settings mengecek kesehatan domain pengirim: SPF, DKIM, DMARC, plus pace pengiriman harian.
-Integrasi SMTP, IMAP, dan HubSpot opsional.
-Semua lokal, dan bisa di-backup.
+00:01:45,872 --> 00:02:01,769
+Settings checks your sending domain's health: SPF, DKIM, DMARC, plus daily sending pace.
+SMTP, IMAP, and HubSpot integrations are optional.
+Everything is local and backed up.
 Salvo: judgment over volume.
 
 10
-00:02:17,227 --> 00:02:21,285
+00:02:03,187 --> 00:02:06,614
 Salvo.
 Judgment over volume.
-Coba sekarang.
+Try it now.

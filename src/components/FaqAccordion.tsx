@@ -10,7 +10,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Does Salvo send emails or sync my CRM?",
-    a: "No. Salvo ends at drafts, a Tuesday/Thursday weekly plan, and CSV or clipboard export. There is no sending, no inbox connection, and no CRM sync — you stay in control of every send.",
+    a: "Only if you connect it. By default Salvo ends at drafts, a Tuesday/Thursday weekly plan, and CSV or clipboard export. In Settings → Integrations you can optionally connect your own SMTP mailbox (send Email 1 and replies), IMAP (sync replies into threads) and HubSpot (push contacts) — credentials stay in your browser, and you approve every send.",
   },
   {
     q: "Where do the scores come from?",

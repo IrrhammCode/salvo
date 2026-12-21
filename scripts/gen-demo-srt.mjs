@@ -31,7 +31,7 @@ const fmt = (sec) => {
 
 const cues = [];
 const introMs = durMs(join(voDir, "intro.wav"));
-cues.push({ start: 0.0, end: (introMs || 3100) / 1000, text: "Salvo. Outbound researcher untuk solo founder." });
+cues.push({ start: 0.0, end: (introMs || 3100) / 1000, text: "Salvo. The outbound researcher for solo founders." });
 
 for (const sc of scenes.scenes) {
   const start = INTRO_S + sc.startMs / 1000 + 0.2;
@@ -42,7 +42,7 @@ for (const sc of scenes.scenes) {
 const footageEnd = INTRO_S + scenes.durationMs / 1000;
 const outroStart = footageEnd + 8 / 30;
 const outroMs = durMs(join(voDir, "outro.wav"));
-cues.push({ start: outroStart, end: outroStart + (outroMs || 3000) / 1000, text: "Salvo. Judgment over volume. Coba sekarang." });
+cues.push({ start: outroStart, end: outroStart + (outroMs || 3000) / 1000, text: "Salvo. Judgment over volume. Try it now." });
 
 const body = cues
   .map((c, i) => {
