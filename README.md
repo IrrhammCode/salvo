@@ -159,4 +159,4 @@ grep -rnE "purple|indigo|violet|backdrop-blur|trusted by|reply rate|🤖|🔥|�
 
 > Tip: if a `next dev` server is running in this folder concurrently, rebuild (`pnpm build`) right before `pnpm test:e2e` — dev and production share `.next/`.
 
-Design and product contracts live in [`AGENTS.md`](./AGENTS.md) and [`docs/`](./docs); adversarial QA history and resolutions live in [`QA_FINDINGS.md`](./QA_FINDINGS.md).
+Design and product contracts live in [`AGENTS.md`](./AGENTS.md) and [`docs/`](./docs); adversarial QA history and resolutions live in [`QA_FINDINGS.md`](./QA_FINDINGS.md). For recording a demo, follow [`docs/screen-record-runbook.md`](./docs/screen-record-runbook.md) — paste-ready inputs, scene-by-scene storyboard, and fallbacks.
