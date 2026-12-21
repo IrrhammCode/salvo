@@ -4,6 +4,12 @@
 
 Built for the **Fireworks Ultra-fast Buildathon (Startup Track, Dec 14–20, 2026)**.
 
+## Demo video (2:21)
+
+- **[`docs/demo/salvo-demo.mp4`](./docs/demo/salvo-demo.mp4)** — final edit (Remotion): animated intro/outro, live footage with chapter pills + lower-third captions + progress bar, Indonesian voice-over, synthesized background music.
+- Lightweight upload copy: [`docs/demo/salvo-demo-720p.mp4`](./docs/demo/salvo-demo-720p.mp4) · poster: [`salvo-demo-poster.jpg`](./docs/demo/salvo-demo-poster.jpg) · subtitles: [`salvo-demo.srt`](./docs/demo/salvo-demo.srt) · transcript: [`salvo-demo-script.md`](./docs/demo/salvo-demo-script.md).
+- Submission pack (problem → solution → verification evidence → honest limitations): [`docs/SUBMISSION.md`](./docs/SUBMISSION.md).
+
 ---
 
 ## Why judgment > volume for solo founders

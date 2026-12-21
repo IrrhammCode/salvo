@@ -577,3 +577,9 @@ Gate after fixes: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19, feat
 - `scripts/demo-record.mjs` dapat mode `SALVO_DEMO_CLEAN=1`: footage bersih (tanpa caption/brand bawaan, ripple klik tetap) + `docs/demo/raw/scenes.json` + VO wav ke `demo-video/public/vo/`.
 - Render via Chrome lokal (`--browser-executable`), hasil `docs/demo/salvo-demo.mp4` — 141.4s, 1920×1080, h264+aac, 27.3 MB, audio mean -17.4 dB; versi polos disimpan sebagai `docs/demo/salvo-demo-simple.mp4`.
 - Verifikasi frame: intro (t=2s), footage scene 5 (t=78s, caption + pill + progress + audit 7/7), outro (t=139s) sesuai.
+
+## Pass #37 — Final deliverables + full verification battery + merge ke main
+
+- Video deliverables: `docs/demo/salvo-demo.mp4` (2:21, Remotion edit; intro VO dipendekkan ke 3.19s agar tidak tumpang tindih dengan scene 1), `salvo-demo-720p.mp4` (7.1 MB), `salvo-demo-poster.jpg`, `salvo-demo.srt` (`scripts/gen-demo-srt.mjs`, 10 cue), `salvo-demo-simple.mp4`, `docs/SUBMISSION.md`, README demo section.
+- Full verification pada build final: typecheck + build bersih · unit **96/96** · UI E2E **21/21** · live E2E **17/17** · feature audit **41/41** · integrations E2E **14/14** · signalcut lifecycle **18/18** · engine scorecard **CLEAN** (run terakhir: signalcut.tech **contact**, draft 73 kata deep(2), 7/7 honesty, 0 ungrounded) · taste PASS.
+- Merge `design/bold-landing-motion` → `main` (fast-forward, lokal; tidak ada remote).

@@ -619,13 +619,13 @@ async function main() {
     ]);
     // Intro/outro VO for the Remotion edit
     const extra = [
-      { id: "intro", text: "Salvo. Outbound researcher untuk solo founder." },
-      { id: "outro", text: "Salvo. Judgment over volume. Coba sekarang." },
+      { id: "intro", rate: "215", text: "Salvo. Outbound researcher untuk solo founder." },
+      { id: "outro", rate: "180", text: "Salvo. Judgment over volume. Coba sekarang." },
     ];
     for (const e of extra) {
       const aiff = join(AUDIO, `${e.id}.aiff`);
       const wav = join(REMOTION_VO, `${e.id}.wav`);
-      execFileSync("say", ["-v", "Damayanti", "-r", "180", "-o", aiff, e.text]);
+      execFileSync("say", ["-v", "Damayanti", "-r", e.rate, "-o", aiff, e.text]);
       execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", aiff, "-ar", "44100", "-ac", "1", wav]);
     }
     for (const sc of sceneLog) {

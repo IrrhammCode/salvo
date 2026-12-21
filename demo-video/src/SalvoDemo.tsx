@@ -454,7 +454,7 @@ export const SalvoDemo: React.FC = () => {
       <Sequence from={0} durationInFrames={INTRO_FRAMES}>
         <Intro />
       </Sequence>
-      <Sequence from={6}>
+      <Sequence from={0}>
         <Audio src={staticFile("vo/intro.wav")} volume={1} />
       </Sequence>
 
