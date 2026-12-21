@@ -46,6 +46,16 @@ npx vercel env add NEXT_PUBLIC_SITE_URL production   # https://<domain>
 npx vercel --prod
 ```
 
+## 2b. Bantu set env otomatis (CLI helper)
+
+`scripts/setup-vercel-env.sh` membaca `.env.local` dan mendorong env wajib + opsional ke Vercel (production & preview):
+
+```bash
+npx vercel login
+bash scripts/setup-vercel-env.sh https://<project>.vercel.app
+npx vercel --prod
+```
+
 ## 3. Setelah deploy — smoke checks
 
 ```bash
