@@ -2,6 +2,9 @@
   "name": "salvo",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "UV_THREADPOOL_SIZE=16 next dev",
     "build": "next build",

@@ -127,6 +127,8 @@ curl -N -X POST http://localhost:3000/api/stream-test -d '{}'
 
 ## Vercel deploy
 
+Repo: `https://github.com/IrrhammCode/salvo` · Panduan lengkap: [`docs/DEPLOY-VERCEL.md`](./docs/DEPLOY-VERCEL.md).
+
 ```bash
 npx vercel login
 npx vercel link
@@ -135,6 +137,7 @@ npx vercel env add FIREWORKS_MODEL production        # value: nexus
 npx vercel env add UV_THREADPOOL_SIZE production     # value: 16
 npx vercel env add NEXT_PUBLIC_SITE_URL production   # value: https://<your-domain>
 # optional: UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN for persistent rate limits
+# optional integrations: SMTP_HOST/PORT/USER/PASS/FROM, IMAP_HOST/USER/PASS, HUBSPOT_ACCESS_TOKEN
 npx vercel --prod
 ```
 
