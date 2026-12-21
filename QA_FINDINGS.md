@@ -562,3 +562,10 @@ Gate after fixes: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19, feat
 - **Integrations card** di Settings menampilkan status SMTP/IMAP/HubSpot (Connected / Not configured + nama env).
 - **Uji mock penuh (`scripts/integrations-e2e.mjs`) — 14/14:** mock SMTP menerima Email 1 & reply (tanpa marker), mock HubSpot create→update, IMAP unconfigured 503, site-check live stripe.com OK, UI: enrichment phone/social tampil, konfirmasi penerima, Send Email 1 via SMTP → thread + Contacted, Send reply via SMTP → thread 3 msg, Push to HubSpot dari drawer, Integrations card akurat, 0 console error.
 - Gate: unit **96/96** (`tests/integrations.test.ts`), UI E2E **21/21**, integrations E2E **14/14**, live E2E **17/17**, feature audit **41/41**, signalcut lifecycle **18/18**, typecheck/build clean, taste PASS.
+
+## Pass #35 — Rekaman demo otomatis (video + narasi + caption)
+
+- `scripts/demo-record.mjs`: Chrome headless (1920×1080) menjalankan alur penuh — landing scroll + FAQ, register (akun lokal + recovery + buat workspace "SignalCut Outbound"), sign out → sign in (restore), isi setup (offer outbound AI SaaS, persona Founder, 5 domain termasuk signalcut.tech), run live, drawer SignalCut (score → 3-touch → evidence → audit → contact hints), Contacted → balasan Interested → log reply → balasan kedua (multi-turn) → Apply Replied, Today inbox, Reply outcomes, Sender health DNS stripe.com → READY TO SEND, Integrations, Quality lab.
+- Frame capture ~7fps dengan timestamp → ffmpeg concat VFR → H.264; narasi `say -v Damayanti` per scene di-align `adelay` + `amix` ke timestamp scene; caption overlay DOM + click ripple; crawl cache di-pre-warm sebelum rekam.
+- Hasil: `docs/demo/salvo-demo.mp4` — 135.1s, 1920×1080, h264+aac, 10 MB, 1031 frame, **0 page error**; run live: SignalCut **consider 54** (3 sinyal grounded, 0 ungrounded), 4 lainnya skip; multi-turn draft "Tuesday 10am it is — invite is on its way. I'll send the target list by Monday…"; transkrip `docs/demo/salvo-demo-script.md`.
+- Verifikasi frame di 12 titik (landing/register/workspace/login/setup/drawer/triage/today/reply outcomes/DNS/integrations/quality) — semua sesuai.

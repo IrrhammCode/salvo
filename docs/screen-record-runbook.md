@@ -2,6 +2,8 @@
 
 Panduan rekam demo Salvo (3–4 menit) supaya sekali jalan, tanpa malu-maluin: semua angka yang muncul berasal dari run live, tidak ada data mock.
 
+> **Sudah direkam otomatis:** [`docs/demo/salvo-demo.mp4`](./demo/salvo-demo.mp4) (135 detik, 1920×1080, 10 MB) — landing → register → login → run live `signalcut.tech` + 4 domain → hasil → conversation loop multi-turn → Today → Settings. Narasi suara bahasa Indonesia (macOS `say` voice Damayanti) + caption overlay + click ripple. Transkrip & timestamp: [`docs/demo/salvo-demo-script.md`](./demo/salvo-demo-script.md). Rekam ulang kapan saja: `node scripts/demo-record.mjs` (butuh server :3000, `ffmpeg`/`ffprobe`, dan `say`).
+
 ---
 
 ## 0. Pre-flight (5 menit sebelum rekam)
