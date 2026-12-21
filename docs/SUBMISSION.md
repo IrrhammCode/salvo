@@ -1,6 +1,6 @@
 # Salvo — Submission Pack
 
-**Fireworks Ultra-fast Buildathon · Startup Track · Dec 2026**
+**Fireworks Ultra-fast Buildathon · Startup Track · Dec 2026** · **Live:** https://salvo-snowy.vercel.app · **Repo:** https://github.com/IrrhammCode/salvo
 
 > Outbound researcher untuk solo founder: menilai 10 akun per minggu langsung dari website live mereka, dengan bukti grounded, lalu menulis email 3-touch dalam ~5 detik. Lalu menangani balasannya — dengan memori percakapan.
 

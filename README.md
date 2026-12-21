@@ -4,6 +4,8 @@
 
 Built for the **Fireworks Ultra-fast Buildathon (Startup Track, Dec 14–20, 2026)**.
 
+**Live demo:** https://salvo-snowy.vercel.app
+
 ## Demo video (2:21)
 
 - **[`docs/demo/salvo-demo.mp4`](./docs/demo/salvo-demo.mp4)** — final edit (Remotion): animated intro/outro, live footage with chapter pills + lower-third captions + progress bar, Indonesian voice-over, synthesized background music.
