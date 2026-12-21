@@ -4,34 +4,34 @@ Salvo.
 The outbound researcher for solo founders.
 
 2
-00:00:03,602 --> 00:00:18,531
+00:00:03,601 --> 00:00:18,530
 This is Salvo, an outbound researcher for solo founders.
 It judges ten accounts a week against their live websites, with evidence you can verify, then writes a three-touch email sequence in about five seconds.
 No fake data, no invented metrics.
 
 3
-00:00:19,676 --> 00:00:29,883
+00:00:19,713 --> 00:00:29,920
 Start by creating a local account in your browser.
 The password is hashed with PBKDF2, and all your data stays on this device.
 No server, no database.
 
 4
-00:00:31,027 --> 00:00:37,011
+00:00:31,132 --> 00:00:37,116
 Now sign out, then sign back in.
 Your session and the whole workspace are restored from local storage.
 
 5
-00:00:38,160 --> 00:00:48,239
+00:00:38,291 --> 00:00:48,370
 Fill in your offer, target buyer, and prospect domains, including signalcut.tech.
 Salvo crawls every site live, judges the fit, and writes the drafts.
 
 6
-00:00:51,470 --> 00:01:07,569
+00:00:49,492 --> 00:01:05,591
 SignalCut is marked consider with three grounded signals, while the large and mismatched sites are skipped with a clear reason.
 Open the account: the score is explainable, evidence quotes are verified against the live page, the subject passes lint, and the send-readiness audit is all green.
 
 7
-00:01:08,706 --> 00:01:25,505
+00:01:06,758 --> 00:01:23,557
 Mark it contacted and the first email lands in the thread.
 The prospect's reply is triaged as interested, with an honest draft about pricing.
 Log the reply as sent, then a second reply comes in.
@@ -39,19 +39,19 @@ And the AI remembers what it promised: the ten a.m.
 call, and the target list delivered Monday.
 
 8
-00:01:32,487 --> 00:01:44,724
+00:01:30,365 --> 00:01:42,602
 Today becomes your daily cockpit: replies waiting for an answer, follow-ups, and reminders.
 In Batches, reply outcomes are summarized: triage classes, and which touch earned the first reply.
 
 9
-00:01:45,872 --> 00:02:01,769
+00:01:43,801 --> 00:01:59,698
 Settings checks your sending domain's health: SPF, DKIM, DMARC, plus daily sending pace.
 SMTP, IMAP, and HubSpot integrations are optional.
 Everything is local and backed up.
 Salvo: judgment over volume.
 
 10
-00:02:03,187 --> 00:02:06,614
+00:02:01,027 --> 00:02:04,454
 Salvo.
 Judgment over volume.
 Try it now.
