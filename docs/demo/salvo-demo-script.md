@@ -12,3 +12,13 @@ Recorded automatically with `scripts/demo-record.mjs` · 2026-12-21T02:28:44.962
 | 74.9s–99.7s | 6 · Kirim → balasan → AI berpikir dengan riwayat | Tandai contacted, email pertama masuk riwayat. Balasan prospek di triage sebagai interested, dengan draft jawaban yang jujur soal harga. Log balasan terkirim, lalu balasan kedua. Dan AI ingat janji sebelumnya: undangan jam sepuluh, dan target list dikirim Senin. |
 | 99.7s–115.2s | 7 · Today inbox & Reply outcomes | Halaman Today jadi cockpit harian: balasan yang menunggu jawaban, follow-up, dan pengingat. Di Batches, hasil balasan direkap: kelas triage, dan sentuhan mana yang memicu balasan pertama. |
 | 115.2s–135.0s | 8 · Settings — sender health & integrasi opsional | Settings mengecek kesehatan domain pengirim: SPF, DKIM, DMARC, plus pace pengiriman harian. Integrasi SMTP, IMAP, dan HubSpot opsional. Semua lokal, dan bisa di-backup. Salvo: judgment over volume. |
+
+---
+
+## Remotion edit (final `salvo-demo.mp4`)
+
+- **Intro (0:00–0:03.4):** brand card animasi — mark Salvo, wordmark, tagline, chip fitur — VO intro "Salvo. Outbound researcher untuk solo founder."
+- **Footage (0:03.4–2:17):** screen recording bersih (tanpa caption bawaan) + overlay Remotion: chapter pill kiri-atas (scene x/8), watermark kanan-atas, lower-third caption card (judul + subjudul + badge nomor), progress bar bawah dengan tick scene, slow push-in.
+- **Voice-over:** file `demo-video/public/vo/<scene>.wav` (macOS `say` Damayanti, Indonesia), di-align ke timestamp scene dari `scenes.json`.
+- **Background music:** `demo-video/public/music.wav` — disintesis prosedural (pad Am9–Fmaj7–Cmaj7–G6, bass lembut, arpeggio pluck, pulse pelan), fade in/out, volume 0.42 di bawah VO.
+- **Outro (2:17–2:21):** "Judgment over volume." + chip fitur + kredit local-first/SMTP/IMAP/HubSpot/Fireworks — VO outro "Salvo. Judgment over volume. Coba sekarang."

@@ -2,7 +2,19 @@
 
 Panduan rekam demo Salvo (3–4 menit) supaya sekali jalan, tanpa malu-maluin: semua angka yang muncul berasal dari run live, tidak ada data mock.
 
-> **Sudah direkam otomatis:** [`docs/demo/salvo-demo.mp4`](./demo/salvo-demo.mp4) (135 detik, 1920×1080, 10 MB) — landing → register → login → run live `signalcut.tech` + 4 domain → hasil → conversation loop multi-turn → Today → Settings. Narasi suara bahasa Indonesia (macOS `say` voice Damayanti) + caption overlay + click ripple. Transkrip & timestamp: [`docs/demo/salvo-demo-script.md`](./demo/salvo-demo-script.md). Rekam ulang kapan saja: `node scripts/demo-record.mjs` (butuh server :3000, `ffmpeg`/`ffprobe`, dan `say`).
+> **Sudah direkam otomatis & diedit dengan Remotion:**
+> - [`docs/demo/salvo-demo.mp4`](./demo/salvo-demo.mp4) — **final edit (141 detik, 1920×1080, 27 MB)**: intro brand card animasi, footage screen-record (chapter pill + watermark + lower-third caption + progress bar), voice-over bahasa Indonesia per scene, background music sintetis (royalty-free, di-generate), outro "Judgment over volume".
+> - [`docs/demo/salvo-demo-simple.mp4`](./demo/salvo-demo-simple.mp4) — versi polos tanpa intro/outro/musik (135 detik, 10 MB).
+> - Transkrip & timestamp: [`docs/demo/salvo-demo-script.md`](./demo/salvo-demo-script.md).
+>
+> **Pipeline rekam ulang:**
+> 1. `node scripts/gen-bg-music.mjs 152` → `demo-video/public/music.wav`
+> 2. `SALVO_DEMO_CLEAN=1 node scripts/demo-record.mjs` → `docs/demo/raw/footage.mp4` + `scenes.json` + `demo-video/public/vo/*.wav`
+> 3. `cp docs/demo/raw/footage.mp4 demo-video/public/footage.mp4 && cp docs/demo/raw/scenes.json demo-video/src/scenes.json`
+> 4. `cd demo-video && pnpm exec remotion render src/index.ts SalvoDemo out/salvo-demo-edit.mp4 --codec h264 --crf 18 --browser-executable="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`
+> 5. `cp out/salvo-demo-edit.mp4 ../docs/demo/salvo-demo.mp4`
+>
+> Komposisi Remotion ada di `demo-video/src/SalvoDemo.tsx` (bisa diubah di Remotion Studio: `pnpm studio`).
 
 ---
 

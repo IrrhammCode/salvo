@@ -15,13 +15,20 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BASE = process.env.SALVO_BASE || "http://localhost:3000";
 const CHROME = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const OUT_DIR = join(ROOT, "docs", "demo");
-const OUT_FILE = join(OUT_DIR, "salvo-demo.mp4");
+const OUT_FILE = join(OUT_DIR, "salvo-demo-simple.mp4");
+const CLEAN = process.env.SALVO_DEMO_CLEAN === "1"; // raw footage for Remotion: no captions/brand, video only + scene log
+const RAW_DIR = join(OUT_DIR, "raw");
+const REMOTION_VO = join(ROOT, "demo-video", "public", "vo");
 const WORK = join(tmpdir(), `salvo-demo-${Date.now()}`);
 const FRAMES = join(WORK, "frames");
 const AUDIO = join(WORK, "audio");
 mkdirSync(FRAMES, { recursive: true });
 mkdirSync(AUDIO, { recursive: true });
 mkdirSync(OUT_DIR, { recursive: true });
+if (CLEAN) {
+  mkdirSync(RAW_DIR, { recursive: true });
+  mkdirSync(REMOTION_VO, { recursive: true });
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -223,6 +230,17 @@ const OVERLAY_CSS = `
 @keyframes demoRip{to{transform:translate(-50%,-50%) scale(1.7);opacity:0}}
 `;
 async function setCaption(scene, index) {
+  if (CLEAN) {
+    // Clean footage for Remotion: only the click ripple, no caption bar / brand chip.
+    await ev(`(() => {
+      if (document.getElementById('demo-style-ripple')) return true;
+      const st = document.createElement('style'); st.id = 'demo-style-ripple';
+      st.textContent = ${JSON.stringify(OVERLAY_CSS.slice(OVERLAY_CSS.indexOf(".demo-ripple")))};
+      document.head.appendChild(st);
+      return true;
+    })()`);
+    return;
+  }
   await ev(`(() => {
     if (!document.getElementById('demo-style')) {
       const st = document.createElement('style'); st.id = 'demo-style'; st.textContent = ${JSON.stringify(OVERLAY_CSS)};
@@ -588,6 +606,59 @@ async function main() {
   const videoDur = Number(
     execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", videoOnly]).toString().trim(),
   );
+
+  // ---------- 7b) CLEAN mode: raw footage + scene log + VO files for Remotion ----------
+  if (CLEAN) {
+    const rawVideo = join(RAW_DIR, "footage.mp4");
+    execFileSync("ffmpeg", [
+      "-y", "-loglevel", "error",
+      "-f", "concat", "-safe", "0", "-i", concatFile,
+      "-fps_mode", "vfr",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-preset", "medium",
+      rawVideo,
+    ]);
+    // Intro/outro VO for the Remotion edit
+    const extra = [
+      { id: "intro", text: "Salvo. Outbound researcher untuk solo founder." },
+      { id: "outro", text: "Salvo. Judgment over volume. Coba sekarang." },
+    ];
+    for (const e of extra) {
+      const aiff = join(AUDIO, `${e.id}.aiff`);
+      const wav = join(REMOTION_VO, `${e.id}.wav`);
+      execFileSync("say", ["-v", "Damayanti", "-r", "180", "-o", aiff, e.text]);
+      execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", aiff, "-ar", "44100", "-ac", "1", wav]);
+    }
+    for (const sc of sceneLog) {
+      execFileSync("cp", [join(AUDIO, `${sc.id}.wav`), join(REMOTION_VO, `${sc.id}.wav`)]);
+    }
+    writeFileSync(
+      join(RAW_DIR, "scenes.json"),
+      JSON.stringify(
+        {
+          width: 1920,
+          height: 1080,
+          durationMs: Math.round(videoDur),
+          recordedAt: new Date().toISOString(),
+          scenes: sceneLog.map((sc) => ({
+            id: sc.id,
+            title: sc.title,
+            sub: SCENES.find((x) => x.id === sc.id)?.sub ?? "",
+            narration: sc.narration,
+            startMs: Math.round(sc.startMs),
+            endMs: Math.round(sc.endMs),
+            audioMs: audioMs[sc.id],
+          })),
+        },
+        null,
+        2,
+      ),
+    );
+    if (!process.env.KEEP_FRAMES) {
+      try { rmSync(WORK, { recursive: true, force: true }); } catch {}
+    }
+    console.log("wrote clean footage:", rawVideo, "· scenes:", sceneLog.length, "· VO ->", REMOTION_VO);
+    return;
+  }
 
   // ---------- 8) Mux narration aligned to scene starts ----------
   const inputs = ["-i", videoOnly, "-f", "lavfi", "-t", String(videoDur), "-i", "anullsrc=r=44100:cl=mono"];

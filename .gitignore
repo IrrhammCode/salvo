@@ -25,3 +25,10 @@ next-env.d.ts
 # Autonomous QA & local loop logs
 .autonomous-logs/
 .qa-screenshots/
+
+# demo video build artifacts (regenerate with scripts/gen-bg-music.mjs + SALVO_DEMO_CLEAN=1 node scripts/demo-record.mjs)
+demo-video/node_modules/
+demo-video/out/
+demo-video/public/footage.mp4
+demo-video/public/music.wav
+docs/demo/raw/

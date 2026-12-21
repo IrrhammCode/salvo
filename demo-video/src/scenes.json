@@ -1,0 +1,80 @@
+{
+  "width": 1920,
+  "height": 1080,
+  "durationMs": 133560,
+  "recordedAt": "2026-12-21T02:36:04.781Z",
+  "scenes": [
+    {
+      "id": "landing",
+      "title": "1 \u00b7 Landing \u2014 judgment over volume",
+      "sub": "Outbound researcher untuk solo founder: 10 akun/minggu, bukti grounded, draft 3-touch ~5 detik.",
+      "narration": "Ini Salvo, outbound researcher untuk solo founder. Salvo menilai sepuluh akun per minggu langsung dari website mereka yang masih hidup, dengan bukti yang bisa dicek, lalu menulis email tiga sentuhan dalam lima detik. Tanpa data palsu, tanpa metrik karangan.",
+      "startMs": 0,
+      "endMs": 19944,
+      "audioMs": 18805
+    },
+    {
+      "id": "register",
+      "title": "2 \u00b7 Register \u2014 akun lokal di browser",
+      "sub": "Password di-hash PBKDF2-SHA256 \u00b7 tanpa server \u00b7 tanpa database.",
+      "narration": "Mulai dengan membuat akun lokal di browser. Password di-hash dengan PBKDF2, dan semua data tersimpan di perangkat ini. Tanpa server, tanpa database.",
+      "startMs": 19945,
+      "endMs": 32736,
+      "audioMs": 11593
+    },
+    {
+      "id": "login",
+      "title": "3 \u00b7 Login \u2014 sesi & workspace dipulihkan",
+      "sub": "Sign out \u2192 sign in \u2192 workspace dan pengaturan kembali utuh.",
+      "narration": "Sekarang keluar, lalu masuk lagi. Sesi dan seluruh workspace dipulihkan dari penyimpanan lokal.",
+      "startMs": 32737,
+      "endMs": 41199,
+      "audioMs": 7321
+    },
+    {
+      "id": "run",
+      "title": "4 \u00b7 Run live \u2014 signalcut.tech + 4 domain lain",
+      "sub": "Crawl live \u2192 skor explainable \u2192 draft 3-touch \u00b7 model ultra-fast Fireworks.",
+      "narration": "Isi offer, target buyer, dan domain prospek, termasuk signalcut.tech. Salvo crawl setiap situs secara live, menilai kecocokan, dan menulis draft.",
+      "startMs": 41200,
+      "endMs": 53806,
+      "audioMs": 11442
+    },
+    {
+      "id": "result",
+      "title": "5 \u00b7 Hasil \u2014 SignalCut dinilai, sisanya di-skip dengan alasan",
+      "sub": "Skor = 4 komponen \u00b7 kutipan bukti terverifikasi \u00b7 subject lint \u00b7 audit kesiapan kirim.",
+      "narration": "SignalCut dinilai consider dengan tiga sinyal grounded, sementara situs besar dan yang tidak cocok di-skip dengan alasan yang jelas. Buka akunnya: skor bisa dijelaskan, kutipan bukti terverifikasi dari halaman asli, subject lolos lint, dan audit kesiapan kirim.",
+      "startMs": 53807,
+      "endMs": 74919,
+      "audioMs": 20004
+    },
+    {
+      "id": "conversation",
+      "title": "6 \u00b7 Kirim \u2192 balasan \u2192 AI berpikir dengan riwayat",
+      "sub": "Contacted \u2192 balasan Interested \u2192 draft editable \u2192 balasan kedua (multi-turn) \u2192 Replied.",
+      "narration": "Tandai contacted, email pertama masuk riwayat. Balasan prospek di triage sebagai interested, dengan draft jawaban yang jujur soal harga. Log balasan terkirim, lalu balasan kedua. Dan AI ingat janji sebelumnya: undangan jam sepuluh, dan target list dikirim Senin.",
+      "startMs": 74924,
+      "endMs": 98051,
+      "audioMs": 19656
+    },
+    {
+      "id": "today",
+      "title": "7 \u00b7 Today inbox & Reply outcomes",
+      "sub": "Balasan menunggu jawaban \u00b7 follow-up berhenti untuk akun replied \u00b7 analitik triage.",
+      "narration": "Halaman Today jadi cockpit harian: balasan yang menunggu jawaban, follow-up, dan pengingat. Di Batches, hasil balasan direkap: kelas triage, dan sentuhan mana yang memicu balasan pertama.",
+      "startMs": 98051,
+      "endMs": 113620,
+      "audioMs": 14380
+    },
+    {
+      "id": "settings",
+      "title": "8 \u00b7 Settings \u2014 sender health & integrasi opsional",
+      "sub": "SPF/DKIM/DMARC via DoH \u00b7 sending pace \u00b7 SMTP/IMAP/HubSpot opsional \u00b7 semua lokal.",
+      "narration": "Settings mengecek kesehatan domain pengirim: SPF, DKIM, DMARC, plus pace pengiriman harian. Integrasi SMTP, IMAP, dan HubSpot opsional. Semua lokal, dan bisa di-backup. Salvo: judgment over volume.",
+      "startMs": 113621,
+      "endMs": 133391,
+      "audioMs": 18559
+    }
+  ]
+}

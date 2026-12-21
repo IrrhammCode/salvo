@@ -569,3 +569,11 @@ Gate after fixes: typecheck/build clean, taste PASS, unit 42/42, E2E 19/19, feat
 - Frame capture ~7fps dengan timestamp → ffmpeg concat VFR → H.264; narasi `say -v Damayanti` per scene di-align `adelay` + `amix` ke timestamp scene; caption overlay DOM + click ripple; crawl cache di-pre-warm sebelum rekam.
 - Hasil: `docs/demo/salvo-demo.mp4` — 135.1s, 1920×1080, h264+aac, 10 MB, 1031 frame, **0 page error**; run live: SignalCut **consider 54** (3 sinyal grounded, 0 ungrounded), 4 lainnya skip; multi-turn draft "Tuesday 10am it is — invite is on its way. I'll send the target list by Monday…"; transkrip `docs/demo/salvo-demo-script.md`.
 - Verifikasi frame di 12 titik (landing/register/workspace/login/setup/drawer/triage/today/reply outcomes/DNS/integrations/quality) — semua sesuai.
+
+## Pass #36 — Remotion edit: intro/outro, lower-third, VO baru, background music
+
+- `demo-video/` (subproject Remotion 4, terpisah dari tsconfig Next): `src/SalvoDemo.tsx` + `Root.tsx` — 1920×1080 @30fps, 4241 frame (141.4s): Intro brand card animasi (spring tile/wordmark/chips), FootageLayer (OffthreadVideo + slow push-in + chapter pill + watermark + lower-third caption card + progress bar dengan tick scene), Outro "Judgment over volume."; font Archivo + JetBrains Mono di-bundle lokal (`public/fonts/*.woff2`).
+- Audio: VO `say -v Damayanti` per scene + intro/outro di-align ke timestamp scene (`scenes.json`); background music royalty-free hasil sintesis `scripts/gen-bg-music.mjs` (pad Am9–Fmaj7–Cmaj7–G6, bass, pluck, pulse; 152s stereo 44.1k), volume 0.42 dengan fade in/out.
+- `scripts/demo-record.mjs` dapat mode `SALVO_DEMO_CLEAN=1`: footage bersih (tanpa caption/brand bawaan, ripple klik tetap) + `docs/demo/raw/scenes.json` + VO wav ke `demo-video/public/vo/`.
+- Render via Chrome lokal (`--browser-executable`), hasil `docs/demo/salvo-demo.mp4` — 141.4s, 1920×1080, h264+aac, 27.3 MB, audio mean -17.4 dB; versi polos disimpan sebagai `docs/demo/salvo-demo-simple.mp4`.
+- Verifikasi frame: intro (t=2s), footage scene 5 (t=78s, caption + pill + progress + audit 7/7), outro (t=139s) sesuai.
