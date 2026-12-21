@@ -17,6 +17,7 @@ const DATA_KEYS = [
   "salvo_angle_memory_v1",
   "salvo_offer_library_v1",
   "salvo_suppression_v1",
+  "salvo_integrations_v1",
   "salvo_storage_reset_v2",
 ];
 

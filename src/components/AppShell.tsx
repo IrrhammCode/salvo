@@ -36,6 +36,7 @@ import {
 } from "@/lib/threads";
 import { recordCrawlSnapshot } from "@/lib/site-changes";
 import { IntegrationsCard } from "@/components/IntegrationsCard";
+import { imapPayload, loadIntegrations } from "@/lib/integrations-store";
 import {
   addReminder,
   daysFromNow,
@@ -191,7 +192,8 @@ export function AppShell() {
   const [threadTick, setThreadTick] = useState(0);
   const [remindersTick, setRemindersTick] = useState(0);
   const [openAccountRequest, setOpenAccountRequest] = useState<{ domain: string; nonce: number } | null>(null);
-  const [imapConfigured, setImapConfigured] = useState<boolean | null>(null);
+  const [imapEnvConfigured, setImapEnvConfigured] = useState<boolean | null>(null);
+  const [integrationsTick, setIntegrationsTick] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const [siteChecking, setSiteChecking] = useState(false);
@@ -549,15 +551,20 @@ export function AppShell() {
     fetch("/api/sync-replies")
       .then((r) => r.json())
       .then((d: { configured?: boolean }) => {
-        if (!cancelled) setImapConfigured(Boolean(d.configured));
+        if (!cancelled) setImapEnvConfigured(Boolean(d.configured));
       })
       .catch(() => {
-        if (!cancelled) setImapConfigured(false);
+        if (!cancelled) setImapEnvConfigured(false);
       });
+    const bump = () => setIntegrationsTick((t) => t + 1);
+    window.addEventListener("salvo-integrations-change", bump);
     return () => {
       cancelled = true;
+      window.removeEventListener("salvo-integrations-change", bump);
     };
   }, []);
+
+  const imapConfigured = Boolean(loadIntegrations().imap) || imapEnvConfigured === true;
 
   // Domains worth re-checking for site changes: accounts already contacted (or beyond).
   const monitoredDomains = useMemo(() => {
@@ -608,10 +615,11 @@ export function AppShell() {
       } catch {
         // ignore
       }
+      const imap = imapPayload();
       const res = await fetch("/api/sync-replies", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ domains, since }),
+        body: JSON.stringify({ domains, since, ...(imap ? { imap } : {}) }),
       });
       const data = (await res.json()) as {
         replies?: Array<{ externalId: string; from: string; domain: string; subject: string; text: string; date: string }>;

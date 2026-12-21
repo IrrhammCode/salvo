@@ -26,25 +26,45 @@ export interface SyncedReply {
   date: string;
 }
 
-export function getImapConfig(): ImapConfig | null {
-  const host = (process.env.IMAP_HOST || "").trim();
-  const user = (process.env.IMAP_USER || "").trim();
-  const pass = process.env.IMAP_PASS || "";
+/** Per-request IMAP settings entered by the user in Settings → Integrations. */
+export interface ImapOverride {
+  host?: string;
+  port?: number | string;
+  secure?: boolean;
+  user?: string;
+  pass?: string;
+  mailbox?: string;
+}
+
+export function resolveImapConfig(override?: ImapOverride | null): ImapConfig | null {
+  const o = override && typeof override === "object" ? override : null;
+  const host = String(o?.host ?? process.env.IMAP_HOST ?? "").trim().slice(0, 200);
+  const user = String(o?.user ?? process.env.IMAP_USER ?? "").trim().slice(0, 160);
+  const pass = String(o?.pass ?? process.env.IMAP_PASS ?? "").slice(0, 300);
   if (!host || !user || !pass) return null;
-  const portRaw = Number(process.env.IMAP_PORT || 993);
-  const port = Number.isFinite(portRaw) && portRaw > 0 && portRaw < 65536 ? portRaw : 993;
+  const portRaw = Number(o?.port ?? process.env.IMAP_PORT ?? 993);
+  const port = Number.isFinite(portRaw) && portRaw > 0 && portRaw < 65536 ? Math.round(portRaw) : 993;
   return {
     host,
     port,
-    secure: process.env.IMAP_SECURE ? process.env.IMAP_SECURE === "true" : port === 993,
+    secure:
+      typeof o?.secure === "boolean"
+        ? o.secure
+        : process.env.IMAP_SECURE
+          ? process.env.IMAP_SECURE === "true"
+          : port === 993,
     user,
     pass,
-    mailbox: (process.env.IMAP_MAILBOX || "INBOX").trim() || "INBOX",
+    mailbox: (String(o?.mailbox ?? process.env.IMAP_MAILBOX ?? "INBOX").trim() || "INBOX").slice(0, 60),
   };
 }
 
-export function imapConfigured(): boolean {
-  return getImapConfig() !== null;
+export function getImapConfig(): ImapConfig | null {
+  return resolveImapConfig(null);
+}
+
+export function imapConfigured(override?: ImapOverride | null): boolean {
+  return resolveImapConfig(override) !== null;
 }
 
 /** Pull the bare email address out of `"Name" <a@b.com>` and return its domain. */
@@ -103,8 +123,9 @@ export async function fetchRecentReplies(input: {
   domains: string[];
   since?: Date;
   maxMessages?: number;
+  imap?: ImapOverride | null;
 }): Promise<{ replies: SyncedReply[]; scanned: number }> {
-  const config = getImapConfig();
+  const config = resolveImapConfig(input.imap);
   if (!config) throw new Error("IMAP is not configured.");
   const since = input.since ?? new Date(Date.now() - 7 * 86_400_000);
   const maxMessages = Math.min(Math.max(input.maxMessages ?? 120, 1), 300);

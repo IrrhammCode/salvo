@@ -29,8 +29,18 @@ export type CrmPushResult =
 
 const EMAIL_SYNTAX = /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 
-export function crmConfigured(): boolean {
-  return Boolean((process.env.HUBSPOT_ACCESS_TOKEN || "").trim());
+export interface CrmOverride {
+  token?: string;
+}
+
+/** Per-request token from Settings → Integrations wins; env is the fallback. */
+export function resolveCrmToken(override?: CrmOverride | null): string {
+  const fromBody = override && typeof override === "object" && typeof override.token === "string" ? override.token.trim() : "";
+  return (fromBody || (process.env.HUBSPOT_ACCESS_TOKEN || "").trim()).slice(0, 300);
+}
+
+export function crmConfigured(override?: CrmOverride | null): boolean {
+  return resolveCrmToken(override).length > 0;
 }
 
 function apiBase(): string {
@@ -86,8 +96,8 @@ export function buildContactProperties(input: CrmPushInput): Record<string, stri
 async function hubspotFetch(
   path: string,
   init: { method: string; body?: unknown },
+  token: string,
 ): Promise<{ status: number; json: Record<string, unknown> | null }> {
-  const token = (process.env.HUBSPOT_ACCESS_TOKEN || "").trim();
   const res = await fetch(`${apiBase()}${path}`, {
     method: init.method,
     headers: {
@@ -105,12 +115,16 @@ async function hubspotFetch(
   return { status: res.status, json };
 }
 
-export async function pushContactToHubSpot(input: CrmPushInput): Promise<CrmPushResult> {
-  if (!crmConfigured()) {
+export async function pushContactToHubSpot(
+  input: CrmPushInput,
+  override?: CrmOverride | null,
+): Promise<CrmPushResult> {
+  const token = resolveCrmToken(override);
+  if (!token) {
     return {
       ok: false,
       code: "unconfigured",
-      error: "HubSpot is not configured. Add HUBSPOT_ACCESS_TOKEN to .env.local and restart.",
+      error: "HubSpot is not connected. Add your access token in Settings → Integrations (or set HUBSPOT_ACCESS_TOKEN).",
     };
   }
   const email = (input.contact.email || "").trim().toLowerCase();
@@ -127,7 +141,7 @@ export async function pushContactToHubSpot(input: CrmPushInput): Promise<CrmPush
         properties: ["email"],
         limit: 1,
       },
-    });
+    }, token);
     if (search.status >= 400) {
       return { ok: false, code: "hubspot", error: `HubSpot search failed (HTTP ${search.status}).` };
     }
@@ -137,7 +151,7 @@ export async function pushContactToHubSpot(input: CrmPushInput): Promise<CrmPush
       const patch = await hubspotFetch(`/crm/v3/objects/contacts/${existingId}`, {
         method: "PATCH",
         body: { properties },
-      });
+      }, token);
       if (patch.status >= 400) {
         return { ok: false, code: "hubspot", error: `HubSpot update failed (HTTP ${patch.status}).` };
       }
@@ -146,7 +160,7 @@ export async function pushContactToHubSpot(input: CrmPushInput): Promise<CrmPush
     const create = await hubspotFetch("/crm/v3/objects/contacts", {
       method: "POST",
       body: { properties },
-    });
+    }, token);
     if (create.status >= 400) {
       return { ok: false, code: "hubspot", error: `HubSpot create failed (HTTP ${create.status}).` };
     }

@@ -16,6 +16,7 @@ export const USER_DATA_KEYS = [
   "salvo_quality_log_v1",
   "salvo_threads_v1",
   "salvo_reminders_v1",
+  "salvo_integrations_v1",
   "salvo_storage_reset_v2",
 ];
 

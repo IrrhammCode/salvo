@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { guardApi, logEvent } from "@/lib/api-guard";
-import { fetchRecentReplies, imapConfigured } from "@/lib/imap-sync";
+import { fetchRecentReplies, imapConfigured, resolveImapConfig } from "@/lib/imap-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,16 +21,21 @@ export async function POST(req: NextRequest) {
   });
   if (guarded) return guarded;
 
-  let body: { domains?: unknown; since?: unknown };
+  let body: {
+    domains?: unknown;
+    since?: unknown;
+    imap?: { host?: string; port?: number | string; secure?: boolean; user?: string; pass?: string; mailbox?: string };
+  };
   try {
-    body = (await req.json()) as { domains?: unknown; since?: unknown };
+    body = (await req.json()) as typeof body;
   } catch {
     return Response.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
-  if (!imapConfigured()) {
+  const imapOverride = body.imap && typeof body.imap === "object" ? body.imap : null;
+  if (!resolveImapConfig(imapOverride)) {
     return Response.json(
       {
-        error: "IMAP is not configured. Add IMAP_HOST, IMAP_USER and IMAP_PASS to .env.local and restart.",
+        error: "IMAP is not connected. Add your mailbox settings in Settings → Integrations (or set IMAP_* env vars).",
         code: "imap_unconfigured",
       },
       { status: 503 },
@@ -50,7 +55,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { replies, scanned } = await fetchRecentReplies({ domains, since });
+    const { replies, scanned } = await fetchRecentReplies({ domains, since, imap: imapOverride });
     logEvent("imap_synced", { domains: domains.length, scanned, matched: replies.length });
     return Response.json({ replies, scanned });
   } catch (err) {

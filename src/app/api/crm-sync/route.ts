@@ -24,12 +24,13 @@ export async function POST(req: NextRequest) {
   });
   if (guarded) return guarded;
 
-  let body: Partial<CrmPushInput>;
+  let body: Partial<CrmPushInput> & { crm?: { token?: string } };
   try {
-    body = (await req.json()) as Partial<CrmPushInput>;
+    body = (await req.json()) as Partial<CrmPushInput> & { crm?: { token?: string } };
   } catch {
     return Response.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
+  const crmOverride = body.crm && typeof body.crm === "object" ? body.crm : null;
   const contact = body.contact;
   if (!contact || typeof contact.domain !== "string" || typeof contact.companyName !== "string") {
     return Response.json({ error: "Missing contact details." }, { status: 400 });
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
     icpScore: typeof body.icpScore === "number" ? body.icpScore : undefined,
     verdict: body.verdict ? String(body.verdict).slice(0, 20) : undefined,
     note: body.note ? String(body.note).slice(0, 600) : undefined,
-  });
+  }, crmOverride);
 
   if (!result.ok) {
     logEvent("crm_sync_failed", { code: result.code || "hubspot" });

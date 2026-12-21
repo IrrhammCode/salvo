@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Check, Loader2, Send } from "lucide-react";
+import { loadIntegrations, smtpPayload } from "@/lib/integrations-store";
 
 interface SendViaSmtpButtonProps {
   to?: string;
@@ -14,9 +15,9 @@ interface SendViaSmtpButtonProps {
   className?: string;
 }
 
-let cachedConfigured: boolean | null = null;
+let envConfiguredCache: boolean | null = null;
 
-/** Two-step "send via your SMTP mailbox" button — hidden entirely when SMTP is not configured. */
+/** Two-step "send via your SMTP mailbox" button — hidden when neither browser nor server SMTP is configured. */
 export function SendViaSmtpButton({
   to,
   subject,
@@ -26,27 +27,36 @@ export function SendViaSmtpButton({
   showMissingHint = false,
   className = "",
 }: SendViaSmtpButtonProps) {
-  const [configured, setConfigured] = useState<boolean | null>(cachedConfigured);
+  const [envConfigured, setEnvConfigured] = useState<boolean | null>(envConfiguredCache);
+  const [localTick, setLocalTick] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const userConfigured = Boolean(loadIntegrations().smtp);
+  const configured = userConfigured ? true : envConfigured;
 
   useEffect(() => {
-    if (cachedConfigured !== null) return;
+    const bump = () => setLocalTick((t) => t + 1);
+    window.addEventListener("salvo-integrations-change", bump);
+    return () => window.removeEventListener("salvo-integrations-change", bump);
+  }, []);
+
+  useEffect(() => {
+    if (envConfiguredCache !== null || userConfigured) return;
     let cancelled = false;
     fetch("/api/send-email")
       .then((r) => r.json())
       .then((d: { configured?: boolean }) => {
-        cachedConfigured = Boolean(d.configured);
-        if (!cancelled) setConfigured(cachedConfigured);
+        envConfiguredCache = Boolean(d.configured);
+        if (!cancelled) setEnvConfigured(envConfiguredCache);
       })
       .catch(() => {
-        if (!cancelled) setConfigured(false);
+        if (!cancelled) setEnvConfigured(false);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [userConfigured, localTick]);
 
   useEffect(() => {
     setConfirming(false);
@@ -65,10 +75,11 @@ export function SendViaSmtpButton({
     setLoading(true);
     setStatus(null);
     try {
+      const smtp = smtpPayload();
       const res = await fetch("/api/send-email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to, subject, body }),
+        body: JSON.stringify({ to, subject, body, ...(smtp ? { smtp } : {}) }),
       });
       const data = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {

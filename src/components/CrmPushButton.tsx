@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Check, Loader2, UploadCloud } from "lucide-react";
 import type { FounderOutcomeStatus } from "@/lib/types";
+import { crmPayload, loadIntegrations } from "@/lib/integrations-store";
 
 interface CrmPushButtonProps {
   domain: string;
@@ -18,30 +19,39 @@ interface CrmPushButtonProps {
   note?: string;
 }
 
-let cachedCrm: boolean | null = null;
+let envCrmCache: boolean | null = null;
 
-/** "Push to HubSpot" — hidden unless HUBSPOT_ACCESS_TOKEN is configured. */
+/** "Push to HubSpot" — hidden unless a token is saved in Settings → Integrations or set via env. */
 export function CrmPushButton(props: CrmPushButtonProps) {
-  const [configured, setConfigured] = useState<boolean | null>(cachedCrm);
+  const [envConfigured, setEnvConfigured] = useState<boolean | null>(envCrmCache);
+  const [localTick, setLocalTick] = useState(0);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const userConfigured = Boolean(loadIntegrations().crm);
+  const configured = userConfigured ? true : envConfigured;
 
   useEffect(() => {
-    if (cachedCrm !== null) return;
+    const bump = () => setLocalTick((t) => t + 1);
+    window.addEventListener("salvo-integrations-change", bump);
+    return () => window.removeEventListener("salvo-integrations-change", bump);
+  }, []);
+
+  useEffect(() => {
+    if (envCrmCache !== null || userConfigured) return;
     let cancelled = false;
     fetch("/api/crm-sync")
       .then((r) => r.json())
       .then((d: { configured?: boolean }) => {
-        cachedCrm = Boolean(d.configured);
-        if (!cancelled) setConfigured(cachedCrm);
+        envCrmCache = Boolean(d.configured);
+        if (!cancelled) setEnvConfigured(envCrmCache);
       })
       .catch(() => {
-        if (!cancelled) setConfigured(false);
+        if (!cancelled) setEnvConfigured(false);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [userConfigured, localTick]);
 
   useEffect(() => {
     setStatus(null);
@@ -71,6 +81,7 @@ export function CrmPushButton(props: CrmPushButtonProps) {
           icpScore: props.icpScore,
           verdict: props.verdict,
           note: props.note,
+          ...(crmPayload() ? { crm: crmPayload() } : {}),
         }),
       });
       const data = (await res.json()) as { ok?: boolean; action?: string; error?: string };

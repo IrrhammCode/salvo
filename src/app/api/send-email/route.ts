@@ -26,9 +26,23 @@ export async function POST(req: NextRequest) {
   });
   if (guarded) return guarded;
 
-  let body: { to?: string; subject?: string; body?: string; replyTo?: string };
+  let body: {
+    to?: string;
+    subject?: string;
+    body?: string;
+    replyTo?: string;
+    smtp?: {
+      host?: string;
+      port?: number | string;
+      secure?: boolean;
+      user?: string;
+      pass?: string;
+      from?: string;
+      fromName?: string;
+    };
+  };
   try {
-    body = (await req.json()) as { to?: string; subject?: string; body?: string; replyTo?: string };
+    body = (await req.json()) as typeof body;
   } catch {
     return Response.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
@@ -38,6 +52,7 @@ export async function POST(req: NextRequest) {
     subject: String(body.subject ?? ""),
     body: String(body.body ?? ""),
     replyTo: body.replyTo ? String(body.replyTo) : undefined,
+    smtp: body.smtp && typeof body.smtp === "object" ? body.smtp : null,
   });
 
   if (!result.ok) {

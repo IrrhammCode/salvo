@@ -307,3 +307,80 @@ test("crawler extracts social links and phones; client hints extract them from c
   const socials = extractSocialLinks(row);
   assert.deepEqual(socials, ["https://www.linkedin.com/company/acme-hvac", "https://instagram.com/acmehvac"]);
 });
+
+// ---------------- per-request credential overrides (Settings → Integrations) ----------------
+
+test("resolveSmtpConfig / resolveImapConfig / resolveCrmToken: browser override beats env, env is fallback", async () => {
+  const { resolveSmtpConfig } = await import("../src/lib/email-send.ts");
+  const { resolveImapConfig } = await import("../src/lib/imap-sync.ts");
+  const { resolveCrmToken } = await import("../src/lib/crm-sync.ts");
+
+  // clear env
+  for (const k of ["SMTP_HOST", "SMTP_PORT", "SMTP_FROM", "SMTP_USER", "SMTP_PASS", "SMTP_FROM_NAME", "IMAP_HOST", "IMAP_USER", "IMAP_PASS", "HUBSPOT_ACCESS_TOKEN"]) delete process.env[k];
+
+  // override only
+  const smtp = resolveSmtpConfig({ host: "smtp.gmail.com", port: "465", user: "me@gmail.com", pass: "app-pass", from: "me@gmail.com", fromName: "Irham" });
+  assert.equal(smtp?.host, "smtp.gmail.com");
+  assert.equal(smtp?.port, 465);
+  assert.equal(smtp?.secure, true);
+  assert.equal(smtp?.fromName, "Irham");
+  assert.equal(resolveSmtpConfig({ host: "smtp.x.com" }), null, "from is required");
+  assert.equal(resolveSmtpConfig({ host: "smtp.x.com", from: "not-an-email" }), null);
+
+  // env fallback + override precedence
+  process.env.SMTP_HOST = "env.smtp.test";
+  process.env.SMTP_FROM = "env@test.dev";
+  assert.equal(resolveSmtpConfig(null)?.host, "env.smtp.test");
+  assert.equal(resolveSmtpConfig({ host: "user.smtp.test", from: "user@test.dev" })?.host, "user.smtp.test");
+  delete process.env.SMTP_HOST;
+  delete process.env.SMTP_FROM;
+
+  // imap
+  const imap = resolveImapConfig({ host: "imap.gmail.com", port: 993, user: "me@gmail.com", pass: "p", mailbox: "" });
+  assert.equal(imap?.host, "imap.gmail.com");
+  assert.equal(imap?.mailbox, "INBOX");
+  assert.equal(resolveImapConfig({ host: "imap.x.com", user: "u" }), null, "password required");
+  process.env.IMAP_HOST = "env.imap.test";
+  process.env.IMAP_USER = "env-user";
+  process.env.IMAP_PASS = "env-pass";
+  assert.equal(resolveImapConfig(null)?.host, "env.imap.test");
+  assert.equal(resolveImapConfig({ host: "user.imap.test", user: "u", pass: "p" })?.host, "user.imap.test");
+  delete process.env.IMAP_HOST; delete process.env.IMAP_USER; delete process.env.IMAP_PASS;
+
+  // crm token
+  assert.equal(resolveCrmToken(null), "");
+  assert.equal(resolveCrmToken({ token: " pat-user " }), "pat-user");
+  process.env.HUBSPOT_ACCESS_TOKEN = "pat-env";
+  assert.equal(resolveCrmToken(null), "pat-env");
+  assert.equal(resolveCrmToken({ token: "pat-user" }), "pat-user");
+  delete process.env.HUBSPOT_ACCESS_TOKEN;
+});
+
+test("integrations store saves, sanitizes, and clears browser credentials", async () => {
+  storage.clear();
+  const store = await import("../src/lib/integrations-store.ts");
+  assert.deepEqual(store.loadIntegrations(), {});
+
+  store.saveSmtpConfig({ host: " smtp.gmail.com ", port: "465", user: "me@gmail.com", pass: "pw", from: "me@gmail.com", fromName: " Irham " });
+  store.saveImapConfig({ host: "imap.gmail.com", port: 993, user: "me@gmail.com", pass: "pw", mailbox: "" });
+  store.saveCrmConfig({ token: "pat-123" });
+  const loaded = store.loadIntegrations();
+  assert.equal(loaded.smtp?.host, "smtp.gmail.com");
+  assert.equal(loaded.smtp?.port, 465);
+  assert.equal(loaded.smtp?.secure, true);
+  assert.equal(loaded.smtp?.fromName, "Irham");
+  assert.equal(loaded.imap?.mailbox, "INBOX");
+  assert.equal(loaded.crm?.token, "pat-123");
+  assert.equal(store.smtpPayload()?.host, "smtp.gmail.com");
+  assert.equal(store.imapPayload()?.host, "imap.gmail.com");
+  assert.equal(store.crmPayload()?.token, "pat-123");
+
+  // missing required fields are dropped on load
+  storage.setItem(store.INTEGRATIONS_STORAGE_KEY, JSON.stringify({ smtp: { host: "x" }, imap: { host: "y", user: "u" }, crm: { token: "  " } }));
+  assert.deepEqual(store.loadIntegrations(), {});
+
+  store.saveSmtpConfig(null);
+  assert.equal(store.smtpPayload(), undefined);
+  store.clearAllIntegrations();
+  assert.deepEqual(store.loadIntegrations(), {});
+});

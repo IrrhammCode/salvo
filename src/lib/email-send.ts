@@ -16,27 +16,53 @@ export interface SmtpConfig {
   fromName: string;
 }
 
+/** Per-request SMTP settings entered by the user in Settings → Integrations. */
+export interface SmtpOverride {
+  host?: string;
+  port?: number | string;
+  secure?: boolean;
+  user?: string;
+  pass?: string;
+  from?: string;
+  fromName?: string;
+}
+
 const EMAIL_SYNTAX = /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 
-export function getSmtpConfig(): SmtpConfig | null {
-  const host = (process.env.SMTP_HOST || "").trim();
-  const from = (process.env.SMTP_FROM || process.env.SMTP_USER || "").trim();
+/**
+ * Resolve SMTP settings: an explicit per-request override (user-filled in the
+ * browser) wins; otherwise fall back to server env vars.
+ */
+export function resolveSmtpConfig(override?: SmtpOverride | null): SmtpConfig | null {
+  const o = override && typeof override === "object" ? override : null;
+  const host = String(o?.host ?? process.env.SMTP_HOST ?? "").trim().slice(0, 200);
+  const from = String(o?.from ?? process.env.SMTP_FROM ?? process.env.SMTP_USER ?? "").trim().slice(0, 160);
   if (!host || !from || !EMAIL_SYNTAX.test(from)) return null;
-  const portRaw = Number(process.env.SMTP_PORT || 587);
-  const port = Number.isFinite(portRaw) && portRaw > 0 && portRaw < 65536 ? portRaw : 587;
+  const portRaw = Number(o?.port ?? process.env.SMTP_PORT ?? 587);
+  const port = Number.isFinite(portRaw) && portRaw > 0 && portRaw < 65536 ? Math.round(portRaw) : 587;
+  const secure =
+    typeof o?.secure === "boolean"
+      ? o.secure
+      : process.env.SMTP_SECURE
+        ? process.env.SMTP_SECURE === "true"
+        : port === 465;
   return {
     host,
     port,
-    secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : port === 465,
-    user: (process.env.SMTP_USER || "").trim(),
-    pass: process.env.SMTP_PASS || "",
+    secure,
+    user: String(o?.user ?? process.env.SMTP_USER ?? "").trim().slice(0, 160),
+    pass: String(o?.pass ?? process.env.SMTP_PASS ?? "").slice(0, 300),
     from,
-    fromName: (process.env.SMTP_FROM_NAME || "").trim(),
+    fromName: String(o?.fromName ?? process.env.SMTP_FROM_NAME ?? "").trim().slice(0, 80),
   };
 }
 
-export function smtpConfigured(): boolean {
-  return getSmtpConfig() !== null;
+export function getSmtpConfig(): SmtpConfig | null {
+  return resolveSmtpConfig(null);
+}
+
+export function smtpConfigured(override?: SmtpOverride | null): boolean {
+  return resolveSmtpConfig(override) !== null;
 }
 
 export interface SendEmailInput {
@@ -44,6 +70,7 @@ export interface SendEmailInput {
   subject: string;
   body: string;
   replyTo?: string;
+  smtp?: SmtpOverride | null;
 }
 
 export type SendEmailResult =
@@ -67,7 +94,7 @@ export function validateOutboundEmail(input: SendEmailInput): { ok: true; to: st
 }
 
 export async function sendEmailViaSmtp(input: SendEmailInput): Promise<SendEmailResult> {
-  const config = getSmtpConfig();
+  const config = resolveSmtpConfig(input.smtp);
   if (!config) {
     return {
       ok: false,

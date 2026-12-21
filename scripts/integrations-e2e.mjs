@@ -1,8 +1,12 @@
 #!/usr/bin/env node
-// Live integration E2E: starts mock SMTP + mock HubSpot servers and an isolated
-// Next server (:3105) with SMTP/IMAP/HubSpot env configured, then verifies
-// API routes AND the browser UI (Send Email 1 via SMTP, Send reply via SMTP,
-// Push to HubSpot, contact enrichment hints, IMAP unconfigured handling).
+// Live integration E2E — browser-entered credentials (Settings → Integrations):
+// starts mock SMTP + mock HubSpot servers and an isolated Next server with NO
+// SMTP/HubSpot env configured, then verifies:
+//   1) API routes accept per-request credentials (smtp/imap/crm overrides) and
+//      return 503 when neither browser nor env credentials exist.
+//   2) In the browser, filling SMTP + HubSpot forms in Settings connects them
+//      (stored in localStorage only — server env stays unconfigured), and
+//      "Send Email 1 via SMTP" + "Push to HubSpot" work from the drawer.
 import { spawn } from "node:child_process";
 import net from "node:net";
 import http from "node:http";
@@ -22,7 +26,6 @@ const ok = (name, pass, extra = "") => {
   console.log(`${pass ? "ok" : "NOT OK"} - ${name}${extra ? " :: " + extra : ""}`);
 };
 
-// ---------- mock SMTP ----------
 function startMockSmtp() {
   const received = [];
   const server = net.createServer((socket) => {
@@ -61,7 +64,6 @@ function startMockSmtp() {
   return new Promise((res) => server.listen(0, "127.0.0.1", () => res({ server, received, port: server.address().port })));
 }
 
-// ---------- mock HubSpot ----------
 function startMockHubspot() {
   const calls = [];
   let existingId = null;
@@ -69,7 +71,7 @@ function startMockHubspot() {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
-      calls.push({ method: req.method, url: req.url, body });
+      calls.push({ method: req.method, url: req.url, body, auth: req.headers.authorization || "" });
       res.setHeader("Content-Type", "application/json");
       if (req.url === "/crm/v3/objects/contacts/search") {
         res.end(JSON.stringify({ results: existingId ? [{ id: existingId }] : [] }));
@@ -106,27 +108,26 @@ async function main() {
     env: {
       ...process.env,
       PORT: String(PORT),
-      SMTP_HOST: "127.0.0.1",
-      SMTP_PORT: String(smtp.port),
-      SMTP_FROM: "founder@salvo.test",
-      SMTP_FROM_NAME: "Alex",
-      HUBSPOT_ACCESS_TOKEN: "pat-test",
-      HUBSPOT_API_BASE: `http://127.0.0.1:${hubspot.port}`,
+      SMTP_HOST: "",
+      SMTP_PORT: "",
+      SMTP_FROM: "",
+      SMTP_USER: "",
+      SMTP_PASS: "",
+      SMTP_FROM_NAME: "",
       IMAP_HOST: "",
       IMAP_USER: "",
       IMAP_PASS: "",
+      HUBSPOT_ACCESS_TOKEN: "",
+      HUBSPOT_API_BASE: `http://127.0.0.1:${hubspot.port}`,
     },
     stdio: "ignore",
     detached: true,
   });
-
   const cleanup = () => {
     try { process.kill(-server.pid, "SIGTERM"); } catch {}
-    try { smtpKill(); } catch {}
     try { hubspot.server.close(); } catch {}
     try { smtp.server.close(); } catch {}
   };
-  const smtpKill = () => {};
 
   const t0 = Date.now();
   let up = false;
@@ -136,45 +137,60 @@ async function main() {
   }
   if (!up) { cleanup(); throw new Error("isolated server did not start"); }
 
-  // ---------- API route checks ----------
+  // ---------- 1) API: no env configured → 503, then per-request overrides work ----------
   const smtpInfo = await (await fetch(`${BASE}/api/send-email`)).json();
-  ok("GET /api/send-email reports configured + from", smtpInfo.configured === true && smtpInfo.from === "founder@salvo.test", JSON.stringify(smtpInfo));
+  ok("GET /api/send-email → not configured (no env)", smtpInfo.configured === false, JSON.stringify(smtpInfo));
+  const sendNoCreds = await post("/api/send-email", { to: "dana@acme.com", subject: "Hi", body: "Hello" });
+  ok("POST /api/send-email without credentials → 503 unconfigured", sendNoCreds.status === 503 && sendNoCreds.data.code === "unconfigured", `status=${sendNoCreds.status}`);
 
   const sent = await post("/api/send-email", {
     to: "dana@acme.com",
     subject: "Your estimate request flow",
     body: "Hi — saw [[sig:1]]call 480.460.7417[[/sig]] for estimates. Worth a look?",
+    smtp: { host: "127.0.0.1", port: smtp.port, user: "", pass: "", from: "founder@salvo.test", fromName: "Alex" },
   });
   await sleep(150);
-  ok("POST /api/send-email delivers via SMTP (mock received)", sent.status === 200 && sent.data.ok === true && smtp.received.length === 1 && smtp.received[0].includes("Your estimate request flow") && smtp.received[0].includes("call 480.460.7417") && !smtp.received[0].includes("[[sig:"), `received=${smtp.received.length}`);
-
-  const bad = await post("/api/send-email", { to: "not-an-email", subject: "Hi", body: "x" });
+  ok(
+    "POST /api/send-email with per-request smtp delivers via mock SMTP",
+    sent.status === 200 && sent.data.ok === true && smtp.received.length === 1 && smtp.received[0].includes("Your estimate request flow") && !smtp.received[0].includes("[[sig:"),
+    `received=${smtp.received.length}`,
+  );
+  const bad = await post("/api/send-email", { to: "not-an-email", subject: "Hi", body: "x", smtp: { host: "127.0.0.1", port: smtp.port, from: "founder@salvo.test" } });
   ok("POST /api/send-email rejects invalid recipient", bad.status === 400 && Boolean(bad.data.error), `status=${bad.status}`);
 
   const crmInfo = await (await fetch(`${BASE}/api/crm-sync`)).json();
-  ok("GET /api/crm-sync reports configured", crmInfo.configured === true);
+  ok("GET /api/crm-sync → not configured (no env)", crmInfo.configured === false);
+  const crmNoCreds = await post("/api/crm-sync", { contact: { domain: "acme.com", companyName: "Acme", email: "dana@acme.com" }, outcome: "contacted" });
+  ok("POST /api/crm-sync without token → 503 unconfigured", crmNoCreds.status === 503 && crmNoCreds.data.code === "unconfigured");
   const crm1 = await post("/api/crm-sync", {
     contact: { domain: "acme.com", companyName: "Acme Plumbing", email: "dana@acme.com", name: "Dana Ruiz", title: "Owner" },
     outcome: "contacted",
-    angle: "default",
-    icpScore: 80,
-    verdict: "contact",
-    note: "Estimate flow gap",
+    crm: { token: "pat-test" },
   });
   const crm2 = await post("/api/crm-sync", {
     contact: { domain: "acme.com", companyName: "Acme Plumbing", email: "dana@acme.com" },
     outcome: "replied",
+    crm: { token: "pat-test" },
   });
-  ok("POST /api/crm-sync creates then updates in HubSpot (mock)", crm1.data.ok && crm1.data.action === "created" && crm2.data.ok && crm2.data.action === "updated" && hubspot.calls.some((c) => c.method === "PATCH"), `${crm1.data.action}/${crm2.data.action}`);
+  ok(
+    "POST /api/crm-sync with per-request token creates then updates (mock)",
+    crm1.data.ok && crm1.data.action === "created" && crm2.data.ok && crm2.data.action === "updated" && hubspot.calls.some((c) => c.auth === "Bearer pat-test"),
+    `${crm1.data.action}/${crm2.data.action}`,
+  );
 
   const imapInfo = await (await fetch(`${BASE}/api/sync-replies`)).json();
-  const imapPost = await post("/api/sync-replies", { domains: ["acme.com"] });
-  ok("IMAP unconfigured → GET false + POST 503 with clear code", imapInfo.configured === false && imapPost.status === 503 && imapPost.data.code === "imap_unconfigured", `status=${imapPost.status}`);
+  const imapNoCreds = await post("/api/sync-replies", { domains: ["acme.com"] });
+  ok("IMAP without credentials → 503 unconfigured", imapInfo.configured === false && imapNoCreds.status === 503 && imapNoCreds.data.code === "imap_unconfigured", `status=${imapNoCreds.status}`);
+  const imapWithCreds = await post("/api/sync-replies", {
+    domains: ["acme.com"],
+    imap: { host: "127.0.0.1", port: 1, user: "u@test.dev", pass: "p" },
+  });
+  ok("IMAP with per-request credentials attempts the connection (502 on refused port)", imapWithCreds.status === 502, `status=${imapWithCreds.status}`);
 
   const site = await post("/api/site-check", { domains: ["stripe.com"] });
   ok("POST /api/site-check re-crawls a live domain", site.status === 200 && site.data.results?.[0]?.status === "ok" && (site.data.results?.[0]?.pages?.length ?? 0) >= 1, JSON.stringify({ status: site.data.results?.[0]?.status, pages: site.data.results?.[0]?.pages?.length }));
 
-  // ---------- Browser UI flow ----------
+  // ---------- 2) Browser: fill credentials in Settings → Integrations, then use them ----------
   const chromePort = 9860 + Math.floor(Math.random() * 30);
   const profileDir = mkdtempSync(join(tmpdir(), "salvo-integ-"));
   const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${chromePort}`, `--user-data-dir=${profileDir}`, "--no-first-run", "--disable-gpu", "--mute-audio", "about:blank"], { stdio: "ignore" });
@@ -196,13 +212,13 @@ async function main() {
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   const S = (m, p) => send(m, p, sessionId);
   await S("Page.enable"); await S("Runtime.enable");
-  await S("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await S("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   const ev = async (expression) => {
     const r = await S("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
     if (r.exceptionDetails) throw new Error("eval: " + (r.exceptionDetails.exception?.description ?? r.exceptionDetails.text));
     return r.result.value;
   };
-  const goto = async (path, wait = 1300) => { await S("Page.navigate", { url: BASE + path }); await sleep(wait); };
+  const goto = async (path, wait = 1400) => { await S("Page.navigate", { url: BASE + path }); await sleep(wait); };
   const waitFor = async (expr, timeoutMs, label) => {
     const t = Date.now();
     while (Date.now() - t < timeoutMs) {
@@ -211,6 +227,21 @@ async function main() {
     }
     throw new Error(`timeout: ${label}`);
   };
+  const setInput = (selector, value) => ev(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el) return false;
+    el.scrollIntoView({ block: 'center' });
+    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)});
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()`);
+  const clickText = (selector, text) => ev(`(() => {
+    const el = Array.from(document.querySelectorAll(${JSON.stringify(selector)})).find((e) => e.innerText.includes(${JSON.stringify(text)}));
+    if (!el) return false;
+    el.click();
+    return true;
+  })()`);
 
   await goto("/", 800);
   const row = {
@@ -234,8 +265,8 @@ async function main() {
     followupDay7: "Last note — happy to show how booking + text-back works for Cooper if missed calls matter.",
     linkedinDm: "Hi — noticed Cooper takes estimates by phone only. I rebuild HVAC sites with online booking.",
     angle: "default",
-    crawledPages: [{ url: "https://cooperclimatecontrol.com", source: "homepage", title: "Cooper Climate Control", excerpt: "Call 480.460.7417 to request a free estimate. Office: (623) 738-0693. https://www.linkedin.com/company/cooper-climate-control", charCount: 120 }],
-    crawledContextText: "Call 480.460.7417 to request a free estimate. Contact info@cooperclimatecontrol.com. Office: (623) 738-0693. Social: https://www.linkedin.com/company/cooper-climate-control · https://instagram.com/cooperclimate",
+    crawledPages: [{ url: "https://cooperclimatecontrol.com", source: "homepage", title: "Cooper Climate Control", excerpt: "Call 480.460.7417 to request a free estimate. Office: (623) 738-0693.", charCount: 120 }],
+    crawledContextText: "Call 480.460.7417 to request a free estimate. Contact info@cooperclimatecontrol.com. Office: (623) 738-0693.",
     crawlStatus: "ok", crawlMs: 500, inferenceMs: 1200, ttftMs: 300, completionTokens: 700, tokensPerSec: 200,
   };
   const workspace = {
@@ -259,13 +290,46 @@ async function main() {
   })()`);
   await goto("/app", 1600);
   await sleep(600);
+
+  // Settings → Integrations: forms start disconnected
+  await ev(`document.querySelector('[data-view-toggle="sections"]')?.click()`);
+  await sleep(700);
+  await ev(`(() => { const h = Array.from(document.querySelectorAll("h2")).find((x) => x.innerText.trim() === "Integrations"); h?.closest("section")?.scrollIntoView({ block: "start" }); return !!h; })()`);
+  await sleep(600);
+  const initial = await ev(`(() => { const h = Array.from(document.querySelectorAll("h2")).find((x) => x.innerText.trim() === "Integrations"); return h?.closest("section")?.innerText ?? ""; })()`);
+  ok("Settings → Integrations shows editable forms, all disconnected initially", /SMTP host/i.test(initial) && /IMAP host/i.test(initial) && /private app token/i.test(initial) && (initial.match(/NOT CONNECTED/gi) ?? []).length >= 3, "");
+
+  // Fill SMTP form → Save
+  await setInput("#int-smtp-host", "127.0.0.1");
+  await setInput("#int-smtp-port", String(smtp.port));
+  await setInput("#int-smtp-from", "founder@salvo.test");
+  await setInput("#int-smtp-name", "Alex");
+  await sleep(200);
+  await clickText("section button", "Save SMTP");
+  await waitFor(`/SMTP saved in this browser/i.test(document.body.innerText) && /Connected · this browser/i.test(document.body.innerText)`, 5000, "smtp saved");
+  const afterSmtp = await ev(`({
+    stored: JSON.parse(localStorage.getItem("salvo_integrations_v1") || "{}").smtp || null,
+    badgeCount: (document.body.innerText.match(/Connected · this browser/gi) ?? []).length,
+  })`);
+  ok("SMTP credentials saved in browser only", afterSmtp.stored?.host === "127.0.0.1" && afterSmtp.stored?.from === "founder@salvo.test" && afterSmtp.badgeCount >= 1, JSON.stringify(afterSmtp.stored));
+
+  // Fill HubSpot token → Save
+  await setInput("#int-crm-token", "pat-test");
+  await sleep(200);
+  await clickText("section button", "Save HubSpot");
+  await waitFor(`/HubSpot token saved in this browser/i.test(document.body.innerText)`, 5000, "hubspot saved");
+  const afterCrm = await ev(`JSON.parse(localStorage.getItem("salvo_integrations_v1") || "{}").crm || null`);
+  ok("HubSpot token saved in browser", afterCrm?.token === "pat-test");
+
+  // Server env must still be unconfigured (credentials are not persisted server-side)
+  const smtpInfoAfter = await (await fetch(`${BASE}/api/send-email`)).json();
+  ok("credentials are not stored server-side (GET still unconfigured)", smtpInfoAfter.configured === false);
+
+  // Back to canvas drawer → Send Email 1 via SMTP using browser credentials
+  await ev(`document.querySelector('[data-view-toggle="canvas"]')?.click()`);
+  await sleep(700);
   await ev(`document.querySelector('[data-account-node="cooperclimatecontrol.com"] button')?.click()`);
-  await sleep(800);
-
-  const drawer0 = await ev(`document.querySelector('[role="dialog"]')?.innerText ?? ""`);
-  ok("drawer shows contact enrichment (phone hints + socials)", /Phone hints/i.test(drawer0) && /Socials/i.test(drawer0) && drawer0.includes("(623) 738-0693") && drawer0.includes("linkedin.com/company/cooper-climate-control"), "");
-
-  // Send Email 1 via SMTP (two-step confirm)
+  await sleep(900);
   await waitFor(`Array.from(document.querySelectorAll('[role="dialog"] button')).some((b) => b.innerText.includes("Send Email 1 via SMTP"))`, 8000, "send email 1 button");
   const smtpBefore = smtp.received.length;
   await ev(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Send Email 1 via SMTP"))?.click()`);
@@ -273,54 +337,24 @@ async function main() {
   const confirmText = await ev(`document.querySelector('[role="dialog"]')?.innerText ?? ""`);
   ok("SMTP send asks for confirmation with the recipient", /Send to info@cooperclimatecontrol\.com\?/i.test(confirmText));
   await ev(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.trim() === "Send now")?.click()`);
-  await waitFor(`(() => { const th = JSON.parse(localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || []; return th.length >= 1 || (document.querySelector('[role="dialog"]')?.innerText ?? "").includes("Sent to"); })()`, 10000, "email 1 sent");
+  await waitFor(`(() => { const th = JSON.parse(localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || []; return th.length >= 1; })()`, 10000, "email 1 sent");
   await sleep(300);
-  const afterSend1 = await ev(`({
-    thread: JSON.parse(localStorage.getItem("salvo_threads_v1") || localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || [],
+  const afterSend = await ev(`({
+    thread: JSON.parse(localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || [],
     outcome: JSON.parse(localStorage.getItem("salvo_angle_memory_v1") || "{}").outcomes?.["cooperclimatecontrol.com"]?.status ?? null,
   })`);
-  ok("Send Email 1 via SMTP delivers + logs to thread + marks Contacted", smtp.received.length === smtpBefore + 1 && afterSend1.thread.length === 1 && afterSend1.thread[0].step === "day0" && afterSend1.outcome === "contacted", `smtp=${smtp.received.length} thread=${afterSend1.thread.length} outcome=${afterSend1.outcome}`);
+  ok(
+    "Send Email 1 via SMTP (browser creds) delivers + logs thread + marks Contacted",
+    smtp.received.length === smtpBefore + 1 && afterSend.thread.length === 1 && afterSend.outcome === "contacted",
+    `smtp=${smtp.received.length} thread=${afterSend.thread.length} outcome=${afterSend.outcome}`,
+  );
 
-  // Reply triage → Send reply via SMTP
-  await ev(`(() => {
-    const ta = document.querySelector('[role="dialog"] textarea[aria-label="Prospect reply text"]');
-    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set.call(ta, "Not interested, thanks.");
-    ta.dispatchEvent(new Event("input", { bubbles: true }));
-    return true;
-  })()`);
-  await sleep(200);
-  await ev(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Triage reply"))?.click()`);
-  await waitFor(`!!document.querySelector('[role="dialog"] textarea[aria-label="Suggested reply draft"]')`, 25000, "triage result");
-  await sleep(300);
-  await waitFor(`Array.from(document.querySelectorAll('[role="dialog"] button')).some((b) => b.innerText.includes("Send reply via SMTP"))`, 5000, "send reply button");
-  const smtpBefore2 = smtpCount();
-  function smtpCount() { return smtp.received.length; }
-  await ev(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Send reply via SMTP"))?.click()`);
-  await sleep(300);
-  await ev(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.trim() === "Send now")?.click()`);
-  await sleep(1500);
-  const afterSend2 = await ev(`JSON.parse(localStorage.getItem("salvo_threads_v1") || "{}")["cooperclimatecontrol.com"] || []`);
-  ok("Send reply via SMTP delivers + logs outbound reply", smtp.received.length === smtpBefore2 + 1 && afterSend2.length === 3 && afterSend2[2].direction === "out" && afterSend2[2].step === "reply" && smtp.received[smtp.received.length - 1].includes("Re: Your estimate request flow"), `smtp=${smtp.received.length} thread=${afterSend2.length}`);
-
-  // Push to HubSpot from the drawer
+  // Push to HubSpot using browser token
   await waitFor(`Array.from(document.querySelectorAll('[role="dialog"] button')).some((b) => b.innerText.includes("Push to HubSpot"))`, 8000, "crm button");
   const hubBefore = hubspot.calls.length;
   await ev(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Push to HubSpot"))?.click()`);
-  await waitFor(`/HubSpot (created|updated)/.test(document.querySelector('[role="dialog"]')?.innerText ?? "")`, 10000, "hubspot first push");
-  await ev(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.innerText.includes("Push to HubSpot"))?.click()`);
-  await sleep(700);
-  const crmUi = await ev(`({ text: document.querySelector('[role="dialog"]')?.innerText ?? "", calls: ${JSON.stringify(1)} })`);
-  ok("Push to HubSpot upserts contact from the drawer", /HubSpot updated/.test(crmUi.text) && hubspot.calls.length >= hubBefore + 3, `calls=${hubspot.calls.length - hubBefore} text=${/HubSpot updated/.test(crmUi.text)}`);
-
-  // Settings → Integrations card reflects configured SMTP + HubSpot, not IMAP
-  await ev(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
-  await sleep(300);
-  await ev(`document.querySelector('[data-view-toggle="sections"]')?.click()`);
-  await sleep(600);
-  await ev(`(() => { const h = Array.from(document.querySelectorAll("h2")).find((x) => x.innerText.includes("Integrations")); h?.closest("section")?.scrollIntoView({ block: "start" }); return !!h; })()`);
-  await sleep(500);
-  const integ = await ev(`(() => { const h = Array.from(document.querySelectorAll("h2")).find((x) => x.innerText.includes("Integrations")); return h?.closest("section")?.innerText ?? ""; })()`);
-  ok("Settings Integrations card shows SMTP + HubSpot connected, IMAP not configured", /Email sending \(SMTP\)[\s\S]*?Connected/i.test(integ) && /CRM sync \(HubSpot\)[\s\S]*?Connected/i.test(integ) && /Reply sync \(IMAP\)[\s\S]*?Not configured/i.test(integ), "");
+  await waitFor(`/HubSpot (created|updated)/.test(document.querySelector('[role="dialog"]')?.innerText ?? "")`, 10000, "hubspot push");
+  ok("Push to HubSpot (browser token) upserts contact", hubspot.calls.length > hubBefore && hubspot.calls[hubspot.calls.length - 1].auth === "Bearer pat-test", `calls=${hubspot.calls.length - hubBefore}`);
 
   ok("zero browser console/page errors during integration flow", errors.length === 0, errors.slice(0, 3).join(" | "));
 

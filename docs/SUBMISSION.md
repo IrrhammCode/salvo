@@ -27,7 +27,7 @@ Salvo adalah **local-first outbound researcher + reply desk** untuk satu founder
 | **Conversation loop** | Thread lokal per akun: Email 1 (saat **Contacted**), Day 3/7/break-up (saat **Mark sent**), balasan terkirim, balasan prospek + **AI triage** (Interested / Not now / Not interested / Unsubscribe / Out of office / Referral / Unclear) + ringkasan + next step + draft editable. **Memori multi-turn**: model membaca 8 pesan terakhir; keputusan status/suppress deterministik (unsubscribe & OOO selalu menang). Override manual kelas. Reconnect reminders untuk "not now". |
 | **Cockpit harian** | Today inbox (Replies awaiting your answer, reconnect reminders, follow-up queue, re-check contacted sites), Batches (Angle × outcome, Reply outcomes: median first reply, touch pemenang, distribusi triage). |
 | **Kualitas & deliverability** | Sender health (MX/SPF/DKIM/DMARC via DNS-over-HTTPS) + sending pace 7-hari, contact quality (Named/Free-mail/Shared inbox/Invalid) + Check MX, subject lint, Quality Lab (golden evals + trace log), Engine scorecard CLI. |
-| **Opsional (env)** | **SMTP** kirim Email 1 & reply langsung dari mailbox sendiri, **IMAP** sync balasan masuk ke thread + auto-triage, **HubSpot** push kontak + outcome. Tanpa env tetap jalan penuh (copy/export + log manual). |
+| **Integrasi (opsional, diatur di Settings → Integrations)** | **SMTP** kirim Email 1 & reply langsung dari mailbox sendiri, **IMAP** sync balasan masuk ke thread + auto-triage, **HubSpot** push kontak + outcome. Kredensial tersimpan di browser & dikirim per-request (env server tetap jadi fallback). Tanpa integrasi tetap jalan penuh (copy/export + log manual). |
 | **Data** | Akun lokal PBKDF2, workspace tunggal, backup/restore JSON, export CSV/Markdown/ICS, webhook, suppression, right-to-erasure, retention purge, PWA. |
 
 ## 3. Demo video
@@ -71,7 +71,7 @@ Detail arsitektur: `docs/architecture.md` · desain: `docs/taste-and-design.md` 
 
 ## 6. Batasan jujur
 
-- **Salvo tidak mengirim email kecuali kamu menghubungkan SMTP sendiri** (dan tidak membaca mailbox kecuali IMAP diisi). Default: local-first, salin draft, log ke thread.
+- **Salvo tidak mengirim email kecuali kamu menghubungkan SMTP sendiri** (Settings → Integrations, tersimpan di browser — atau env server). Hal yang sama untuk IMAP (sync balasan) dan HubSpot. Default: local-first, salin draft, log ke thread.
 - **IMAP sync** diuji untuk parsing/matching/dedupe + perilaku route; koneksi ke mailbox IMAP asli butuh kredensialmu.
 - **Lead database & enrichment berbayar** (Clay/Apollo) sengaja tidak disertakan; Salvo meng-enrich dari website prospek (email/telepon/sosial/teks).
 - **Akun & data lokal di browser** — belum ada sync server/multi-device (butuh backend + auth server).

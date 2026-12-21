@@ -27,9 +27,7 @@ Repo: `https://github.com/IrrhammCode/salvo` · Framework: Next.js 15 (App Route
 | `NEXT_PUBLIC_SITE_URL` | ✅ | `https://<project>.vercel.app` atau domain sendiri |
 | `UV_THREADPOOL_SIZE` | ✅ | `16` (biar 10 crawl paralel tidak antre di threadpool DNS) |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | opsional | rate limit persisten |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` / `SMTP_FROM_NAME` | opsional | kirim email dari mailbox sendiri |
-| `IMAP_HOST` / `IMAP_PORT` / `IMAP_USER` / `IMAP_PASS` / `IMAP_MAILBOX` | opsional | sync balasan masuk |
-| `HUBSPOT_ACCESS_TOKEN` | opsional | push kontak ke HubSpot |
+| `SMTP_*` / `IMAP_*` / `HUBSPOT_ACCESS_TOKEN` | **tidak perlu** | Pengguna mengisi kredensial integrasi sendiri di **Settings → Integrations** (tersimpan di browser, dikirim per-request). Env hanya fallback server-wide. |
 | `SALVO_HEDGE_MS` / `SALVO_ROW_TIMEOUT_MS` / `SALVO_MAX_ROW_TOKENS` / `SALVO_MAX_BATCH_TOKENS` / `SALVO_GROUNDING_MIN_OVERLAP` | opsional | tuning engine |
 
 4. Klik **Deploy**. Build ±1–2 menit (`pnpm install` → `next build`).
